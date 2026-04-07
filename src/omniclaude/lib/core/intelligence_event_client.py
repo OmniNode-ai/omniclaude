@@ -38,11 +38,6 @@ class IntelligenceEventClient:
     TOPIC_COMPLETED = "onex.evt.omniintelligence.code-analysis-completed.v1"  # noqa: arch-topic-naming
     TOPIC_FAILED = "onex.evt.omniintelligence.code-analysis-failed.v1"  # noqa: arch-topic-naming
 
-    # Legacy topic — stable constant during dual-publish migration window (OMN-2368).
-    # Public so tests can pin the exact value and guard against silent renames.
-    # TODO(OMN-2367): remove after migration complete
-    TOPIC_REQUEST_LEGACY = "omninode.intelligence.code-analysis.requested.v1"  # noqa: arch-topic-naming
-
     _INSTANCE_NAME = "intelligence"
 
     def __init__(
@@ -104,7 +99,9 @@ class IntelligenceEventClient:
                         reply_topics=ModelReplyTopics(
                             completed=self.TOPIC_COMPLETED, failed=self.TOPIC_FAILED
                         ),
-                        timeout_seconds=max(1, math.ceil(self.request_timeout_ms / 1000)),
+                        timeout_seconds=max(
+                            1, math.ceil(self.request_timeout_ms / 1000)
+                        ),
                     )
                 ]
             )
@@ -174,7 +171,9 @@ class IntelligenceEventClient:
                 details={"component": "IntelligenceEventClient"},
             )
         # Ceiling division: 500ms → 1s, 1500ms → 2s. Floor would silently truncate caller intent.
-        timeout_seconds = max(1, math.ceil((timeout_ms or self.request_timeout_ms) / 1000))
+        timeout_seconds = max(
+            1, math.ceil((timeout_ms or self.request_timeout_ms) / 1000)
+        )
         correlation_id = str(uuid4())
         timestamp = (
             emitted_at if emitted_at is not None else datetime.now(UTC)
@@ -206,24 +205,6 @@ class IntelligenceEventClient:
             },
         }
         try:
-            # Dual-publish: mirror to legacy topic during migration window (remove after migration, OMN-2367).
-            # Feature flag: DUAL_PUBLISH_LEGACY_TOPICS=1 — see CLAUDE.md canonical env-var table.
-            if (
-                settings.dual_publish_legacy_topics
-                and self._event_bus is not None
-            ):
-                try:
-                    legacy_payload = {
-                        **payload,
-                        "event_type": self.TOPIC_REQUEST_LEGACY,
-                        "event_id": str(uuid4()),  # distinct id; avoids broker-side dedup conflicts
-                    }
-                    await self._event_bus.publish(self.TOPIC_REQUEST_LEGACY, legacy_payload)
-                except Exception as legacy_err:
-                    self.logger.warning(
-                        f"Dual-publish to legacy topic failed (non-fatal): {legacy_err}"
-                    )
-
             result = await self._wiring.send_request(
                 instance_name=self._INSTANCE_NAME,
                 payload=payload,
