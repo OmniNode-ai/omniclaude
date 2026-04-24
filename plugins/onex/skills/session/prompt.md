@@ -10,7 +10,8 @@ Dispatch to `node_session_orchestrator` in omnimarket. Do not reimplement phases
 | `--phase <0\|1\|2\|3>` | `0` |
 | `--dry-run` | unset |
 | `--skip-health` | unset |
-| `--standing-orders <path>` | `.onex_state/session/standing_orders.json` |
+
+Standing orders are read by the handler from `.onex_state/session/standing_orders.json`; the path is handler-owned and not exposed as a shim flag.
 
 ## Dispatch
 

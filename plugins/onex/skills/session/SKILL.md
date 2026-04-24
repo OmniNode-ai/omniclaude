@@ -21,9 +21,6 @@ args:
   - name: --skip-health
     description: "Skip Phase 1 health gate (emergency only, default: false)"
     required: false
-  - name: --standing-orders
-    description: "Path to standing_orders.json (default: .onex_state/session/standing_orders.json)"
-    required: false
 inputs:
   - name: mode
     description: "interactive | autonomous"
