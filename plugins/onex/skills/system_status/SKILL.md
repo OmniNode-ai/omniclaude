@@ -17,13 +17,17 @@ boundary_exempt: true
 Primary fast path dispatches to `node_platform_diagnostics` for runtime node and hook health:
 
 ```bash
-onex run node_platform_diagnostics -- --dimensions=RUNTIME_NODES,HOOK_HEALTH
+uv run --project "${OMNI_HOME:?set OMNI_HOME}/omniclaude" \
+  python -m omnimarket.nodes.node_platform_diagnostics \
+  --dimensions=RUNTIME_NODES,HOOK_HEALTH
 ```
 
 For a full 7-dimension platform check:
 
 ```bash
-onex run node_platform_diagnostics -- --dry-run
+uv run --project "${OMNI_HOME:?set OMNI_HOME}/omniclaude" \
+  python -m omnimarket.nodes.node_platform_diagnostics \
+  --dry-run
 ```
 
 Results are returned as `ModelDiagnosticsResult` JSON with per-dimension PASS/WARN/FAIL status.

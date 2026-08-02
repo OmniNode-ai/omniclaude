@@ -34,13 +34,17 @@ args:
 Dispatches to `node_platform_diagnostics` for the HOOK_HEALTH dimension:
 
 ```bash
-onex run node_platform_diagnostics -- --dimensions=HOOK_HEALTH
+uv run --project "${OMNI_HOME:?set OMNI_HOME}/omniclaude" \
+  python -m omnimarket.nodes.node_platform_diagnostics \
+  --dimensions=HOOK_HEALTH
 ```
 
 With dry-run (reads cached artifacts, no live HTTP):
 
 ```bash
-onex run node_platform_diagnostics -- --dimensions=HOOK_HEALTH --dry-run
+uv run --project "${OMNI_HOME:?set OMNI_HOME}/omniclaude" \
+  python -m omnimarket.nodes.node_platform_diagnostics \
+  --dimensions=HOOK_HEALTH --dry-run
 ```
 
 Returns `ModelDiagnosticsResult` with `HOOK_HEALTH` dimension status (PASS/WARN/FAIL),
