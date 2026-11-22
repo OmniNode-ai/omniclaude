@@ -92,22 +92,18 @@ class ForbiddenUsageVisitor(ast.NodeVisitor):
         self.violations: list[str] = []
         self._docstring_nodes: set[int] = set()
 
-    def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
-        # Pre-pass: collect docstring constants (first statement of a Module,
-        # ClassDef, FunctionDef or AsyncFunctionDef when it is a string expression).
-        for scope in ast.walk(node):
-            if not isinstance(
+    def collect_docstrings(self, tree: ast.Module) -> None:
+        """Record docstring constants: the first statement of a scope when a string."""
+        for scope in ast.walk(tree):
+            if isinstance(
                 scope, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
             ):
-                continue
-            first = scope.body[0] if scope.body else None
-            if (
-                isinstance(first, ast.Expr)
-                and isinstance(first.value, ast.Constant)
-                and isinstance(first.value.value, str)
-            ):
-                self._docstring_nodes.add(id(first.value))
-        self.generic_visit(node)
+                first = scope.body[0] if scope.body else None
+                if isinstance(first, ast.Expr) and isinstance(
+                    first.value, ast.Constant
+                ):
+                    if isinstance(first.value.value, str):
+                        self._docstring_nodes.add(id(first.value))
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -183,6 +179,7 @@ def check_file(filepath: Path) -> list[str]:
         return [f"{filepath}: SyntaxError while parsing: {exc}"]
 
     visitor = ForbiddenUsageVisitor(filepath)
+    visitor.collect_docstrings(tree)
     visitor.visit(tree)
     return visitor.violations
 

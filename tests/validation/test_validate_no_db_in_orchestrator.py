@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
 
@@ -12,7 +13,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "validation"))
-from validate_no_db_in_orchestrator import check_file  # noqa: E402
+check_file = importlib.import_module("validate_no_db_in_orchestrator").check_file
 
 PROSE = "Delete the pending rows FROM the cache WHERE the prompt matches."
 SQL = "DELETE FROM pending WHERE id = 1"
