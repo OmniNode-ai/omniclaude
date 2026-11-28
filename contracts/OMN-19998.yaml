@@ -497,16 +497,6 @@ dod_evidence:
         cwd: "."
     binds_ac: ["AC1"]
   - id: dod-omn19998-local-hygiene-no-vocabulary
-    description: "The local public-repo hygiene hook, given no private vocabulary, passes a clean change with a notice that CI runs the private classes and still runs the shape classes; without --local-hook, or in a CI environment, it still fails closed; with a vocabulary it still refuses a private name (synthetic vocabulary only)."
-    source: "manual"
-    checks:
-      - check_type: "test_passes"
-        check_value: "uv run pytest tests/scripts/test_public_repo_hygiene_gate.py -q --no-cov -k 'local_hook or ci_mode_without'"
-      - check_type: "command"
-        check_value: "grep -c -e '--local-hook' .pre-commit-config.yaml .pre-commit-hooks.yaml"
-        cwd: "."
-    binds_ac: ["AC1"]
-  - id: dod-omn19998-local-hygiene-no-vocabulary
     description: "The local public-repo hygiene hook entry, run with no private vocabulary and no CI environment, passes a clean staged change with a notice that CI runs the private classes and still refuses a shape-based finding; in a CI environment or when the gate is run directly it still fails closed (exit 2); with a synthetic vocabulary it still refuses a private name. Synthetic names only."
     source: "manual"
     checks:
