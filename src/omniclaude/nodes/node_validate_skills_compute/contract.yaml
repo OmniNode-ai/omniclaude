@@ -51,6 +51,14 @@ handler_routing:
       handler:
         name: HandlerWholeFileHygiene
         module: omniclaude.nodes.node_validate_skills_compute.handlers.handler_whole_file_hygiene
+    # OMN-19998: the exported public-repo-hygiene hook's entry. pre-commit runs this
+    # module as a script from the hook repository's checkout in a consumer
+    # repository, so it is standard library only; it runs the strict gate unchanged
+    # and adds the no-vocabulary fallback for a contributor outside CI.
+    - operation: public_repo_hygiene_local_hook
+      handler:
+        name: run
+        module: omniclaude.nodes.node_validate_skills_compute.handlers.handler_public_repo_hygiene_local_hook
 
 error_handling:
   retry_policy:
