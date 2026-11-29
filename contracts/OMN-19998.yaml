@@ -496,3 +496,10 @@ dod_evidence:
         check_value: "! git grep -n -i 'omnibase.compat' -- .github/workflows/hostile-reviewer.yml .github/workflows/release.yml .github/workflows/security-scan.yml .github/workflows/sibling-lock-refresh.yml .github/actions/deploy-gate/deploy_gate_package_only_repositories.yaml tests/workflows/test_validate_pr_deploy_required.py tests/hooks/test_pr_body_stamp_guard.py tests/ci/test_sibling_reads_pinned_omn20001.py"
         cwd: "."
     binds_ac: ["AC1"]
+  - id: dod-omn19998-local-hygiene-no-vocabulary
+    description: "The local public-repo hygiene hook entry, run with no private vocabulary and no CI environment, passes a clean staged change with a notice that CI runs the private classes and still refuses a shape-based finding; in a CI environment or when the gate is run directly it still fails closed (exit 2); with a synthetic vocabulary it still refuses a private name. Synthetic names only."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/scripts/test_public_repo_hygiene_local_hook_omn19998.py -q --no-cov"
+    binds_ac: ["AC1"]

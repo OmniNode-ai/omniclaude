@@ -1,0 +1,55 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-26763
+title: "The shared public-repo hygiene check resolves its diff base on a one-parent pull request checkout and still scans"
+summary: >
+  A pull_request run re-run after its pull request merged checks out the base tip, one parent, and the
+  "Resolve the diff base" step refused it, turning CI Summary red. The step now keeps the two-parent merge-ref
+  behaviour and otherwise fetches the pull request head and base by the event's shas, checks the head out and
+  diffs it against the base. A head that cannot be fetched, or no merge base, fails closed with a named error.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn26763-hygiene-diff-base
+    statement: The hygiene gate's diff-base step never skips the scan on a re-run of a merged pull request.
+    acceptance:
+      - id: "AC1"
+        statement: "AC1: a one-parent pull_request checkout resolves the diff base from the event head and base shas and still runs the hygiene scan -- falsifier: the workflow test for the one-parent case in omniclaude, run with uv run pytest"
+      - id: "AC2"
+        statement: "AC2: a two-parent merge checkout keeps today's behaviour -- falsifier: the workflow test for the two-parent case"
+      - id: "AC3"
+        statement: "AC3: a head that cannot be fetched, or no merge base, fails closed with a named error -- falsifier: the workflow test for the unfetchable case"
+evidence_requirements:
+  - kind: tests
+    description: "The hygiene workflow suite passes, with the one-parent, two-parent, unfetchable-head and no-merge-base cases"
+    command: "uv run pytest tests/workflows/test_public_repo_hygiene_workflows.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-ac1-one-parent-scans-head
+    description: "AC1: both copies of the diff-base step, run on a depth-2 checkout of the base tip with the event's head and base shas, fetch the head, check it out and output the event base as the diff base"
+    source: manual
+    binds_ac: [AC1]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/workflows/test_public_repo_hygiene_workflows.py -q --no-cov -k one_parent_checkout"
+        cwd: "."
+  - id: dod-ac2-two-parent-unchanged
+    description: "AC2: a merge ref whose second parent is the head still resolves its first parent, HEAD unmoved"
+    source: manual
+    binds_ac: [AC2]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/workflows/test_public_repo_hygiene_workflows.py -q --no-cov -k two_parent_merge_ref"
+        cwd: "."
+  - id: dod-ac3-unfetchable-fails-closed
+    description: "AC3: a head the remote does not hold, and a head with no merge base, each exit non-zero with the gate-did-not-run error and write no output"
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/workflows/test_public_repo_hygiene_workflows.py -q --no-cov -k 'cannot_be_fetched or no_merge_base'"
+        cwd: "."

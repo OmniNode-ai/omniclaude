@@ -454,3 +454,23 @@ def test_deployment_ci_and_hook_enforce_whole_tree_ratchet() -> None:
     assert hook["always_run"] is True
     assert hook["pass_filenames"] is False
     assert (REPO_ROOT / ".public-repo-hygiene.yaml").is_file()
+
+
+@pytest.mark.parametrize("job", _DIFF_BASE_JOBS)
+def test_diff_base_step_refuses_a_head_with_no_merge_base(
+    tmp_path: Path, job: str
+) -> None:
+    """Known bad: a head sharing no history with the base is a refusal, not a skip."""
+    remote, _, base, _ = _pull_request_remote(tmp_path)
+    _git(remote, "checkout", "-q", "--orphan", "unrelated")
+    unrelated_head = _commit(remote, "u.txt", "no shared history\n")
+    _git(remote, "checkout", "-q", "main")
+    workspace = tmp_path / "workspace"
+    _git(tmp_path, "clone", "-q", "--depth", "2", f"file://{remote}", str(workspace))
+    returncode, combined, outputs = _run_diff_base_step(
+        tmp_path, job, workspace, unrelated_head, base
+    )
+    assert returncode != 0
+    assert "no merge base" in combined
+    assert "THE GATE DID NOT RUN" in combined
+    assert outputs == {}
