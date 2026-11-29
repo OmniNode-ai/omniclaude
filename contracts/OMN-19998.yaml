@@ -503,3 +503,10 @@ dod_evidence:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/scripts/test_public_repo_hygiene_local_hook_omn19998.py -q --no-cov"
     binds_ac: ["AC1"]
+  - id: dod-omn19998-exported-hygiene-no-vocabulary
+    description: "The exported public-repo-hygiene hook entry, run the way pre-commit runs a script hook from a consumer repository with no private vocabulary and no CI environment, passes a clean staged change with a notice that CI runs the private classes and still refuses a shape-based finding; in a CI environment without a vocabulary it still exits 2, and with a vocabulary it still refuses a private name."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/scripts/test_public_repo_hygiene_local_hook_omn19998.py -q --no-cov -k exported"
+    binds_ac: ["AC1"]

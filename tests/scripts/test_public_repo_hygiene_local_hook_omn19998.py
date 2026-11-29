@@ -55,7 +55,13 @@ def _gate_command(entry: str) -> str:
 def test_local_hook_runs_the_exported_hooks_command() -> None:
     local = _local_hooks()
     assert len(local) == 1, "exactly one local public-repo-hygiene hook is declared"
-    assert _gate_command(local[0]["entry"]) == _exported_hook()["entry"]
+    exported = _exported_hook()["entry"]
+    handler = "src/omniclaude/nodes/node_validate_skills_compute/handlers/handler_public_repo_hygiene_local_hook.py"
+    assert exported.startswith(handler + " ")
+    gate = "scripts/public_repo_hygiene_gate.py "
+    assert _gate_command(local[0]["entry"]).removeprefix(gate) == exported.removeprefix(
+        handler + " "
+    )
 
 
 def test_local_hook_skips_only_an_empty_index_without_a_vocabulary() -> None:
@@ -250,6 +256,74 @@ def test_local_hook_with_a_vocabulary_still_refuses_a_private_name(
         SYNTHETIC_LAB, encoding="utf-8"
     )
     result = _run_entry(
+        root,
+        OMNI_HYGIENE_VOCAB_PATH=str(vocab_dir / "public_repo_hygiene_vocabulary.yaml"),
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "person-name" in result.stdout
+    assert "CI runs them" not in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# The exported hook, run the way pre-commit runs a ``language: script`` hook
+# from a consumer repository: the entry's script resolves inside the hook
+# repository, the working directory is the consumer's root.
+# ---------------------------------------------------------------------------
+
+
+def _run_exported(root: Path, **extra: str) -> subprocess.CompletedProcess[str]:
+    hook = _exported_hook()
+    assert hook["language"] == "script"
+    command = shlex.split(hook["entry"])
+    command[0] = str(REPO_ROOT / command[0])
+    env = scrub_git_location_env(os.environ)
+    for key in ("OMNI_HYGIENE_VOCAB_PATH", "CI", "GITHUB_ACTIONS"):
+        env.pop(key, None)
+    env.update(extra)
+    return subprocess.run(
+        command, cwd=root, env=env, capture_output=True, text=True, check=False
+    )
+
+
+def test_exported_hook_without_vocabulary_passes_a_clean_change_with_a_notice(
+    tmp_path: Path,
+) -> None:
+    result = _run_exported(_contributor_repo(tmp_path, "hello\n"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "CI runs them" in result.stderr
+
+
+def test_exported_hook_without_vocabulary_still_runs_the_shape_classes(
+    tmp_path: Path,
+) -> None:
+    result = _run_exported(_contributor_repo(tmp_path, f"HOST = '{LAN_ADDRESS}'\n"))
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "private-network" in result.stdout
+
+
+def test_exported_hook_in_ci_without_vocabulary_still_fails_closed(
+    tmp_path: Path,
+) -> None:
+    root = _contributor_repo(tmp_path, "hello\n")
+    for marker in ("CI", "GITHUB_ACTIONS"):
+        result = _run_exported(root, **{marker: "true"})
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "THE GATE DID NOT RUN" in result.stderr
+
+
+def test_exported_hook_with_a_vocabulary_still_refuses_a_private_name(
+    tmp_path: Path,
+) -> None:
+    root = _contributor_repo(tmp_path, "contact syntheticpersonhandle\n")
+    vocab_dir = tmp_path / "vocab"
+    vocab_dir.mkdir()
+    (vocab_dir / "public_repo_hygiene_vocabulary.yaml").write_text(
+        SYNTHETIC_VOCAB, encoding="utf-8"
+    )
+    (vocab_dir / "public_repo_hygiene_lab_vocabulary.yaml").write_text(
+        SYNTHETIC_LAB, encoding="utf-8"
+    )
+    result = _run_exported(
         root,
         OMNI_HYGIENE_VOCAB_PATH=str(vocab_dir / "public_repo_hygiene_vocabulary.yaml"),
     )
