@@ -1,0 +1,40 @@
+schema_version: "1.0.0"
+ticket_id: OMN-19837
+title: "omniclaude: private-network joins the enforced hygiene classes on added lines"
+summary: >
+  Evidence-only acceptance record for OMN-19837. omniclaude#2383 (b4d0825e8) added private-network to the
+  enforce_classes of .public-repo-hygiene.yaml under the added-lines scope. This contract lists AC3 only: its
+  bound test reads the repository's own hygiene config and fails when private-network is missing from
+  enforce_classes or the scope is not added-lines. AC1 and AC2 need a proof-red and a proof-green CI run of
+  the hygiene gate on the CI-fetched private vocabulary, and AC4's Linear read needs a key the hosted gate
+  does not pass, so none of them is bound here.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn19837-ac3-accepted-20261130t2145z:
+    - label: AC3
+      criterion_hash: "sha256:26db6da45f48da0d905de686832bb5eb0d31f8fe11c67078aeed113f8d48e2df"
+      proposed_by: lane=dod-closeout-bind-2026-11-30T2145Z-c0
+      accepted_by: lane=dod-closeout-accept-2026-11-30T2145Z-c0
+requirements:
+  - id: req-omn19837-private-network-enforced
+    statement: "omniclaude's public-repo hygiene gate enforces private-network on the lines a pull request adds."
+    acceptance:
+      - id: AC3
+        statement: "AC3: omniclaude .public-repo-hygiene.yaml lists private-network in enforce_classes -- falsifier: tests/scripts/test_public_repo_hygiene_gate.py::test_the_repo_enforces_the_five_classes_on_added_lines fails when private-network is missing from enforce_classes or enforce_scope is not added-lines"
+evidence_requirements: []
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn19837-ac3-accepted-20261130t2145z
+    description: "AC3 accepted binding: the repository's own hygiene config has enforce_scope added-lines and an enforce_classes that includes private-network. Fails with the b4d0825e8 config change reverted, where private-network is absent."
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_public_repo_hygiene_gate.py::test_the_repo_enforces_the_five_classes_on_added_lines -q --no-cov"
+        cwd: "."
