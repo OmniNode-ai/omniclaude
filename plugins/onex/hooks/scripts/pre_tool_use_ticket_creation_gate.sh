@@ -230,7 +230,10 @@ if ! GUARD_PYTHON="$(_resolve_python)"; then
 fi
 
 set +e
-GUARD_OUT=$(printf '%s' "$TOOL_INFO" | env -u PYTHONPATH "$GUARD_PYTHON" "$GUARD_PY" 2>&1)
+# OMN-19998: a lane's CLAIM appended over the bus reads back from the reader node up to the
+# ledger's 180 s durability deadline later; a named lane with no open CLAIM yet is read again
+# for this long before it is refused. A lane with no CLAIM at all is still refused.
+GUARD_OUT=$(printf '%s' "$TOOL_INFO" | ONEX_LANE_CLAIM_SETTLE_S="${ONEX_LANE_CLAIM_SETTLE_S:-120}" env -u PYTHONPATH "$GUARD_PYTHON" "$GUARD_PY" 2>&1)
 GUARD_RC=$?
 set -e
 
