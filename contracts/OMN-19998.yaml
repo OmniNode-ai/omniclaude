@@ -510,3 +510,10 @@ dod_evidence:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/scripts/test_public_repo_hygiene_local_hook_omn19998.py -q --no-cov -k exported"
     binds_ac: ["AC1"]
+  - id: dod-omn19998-push-guard-reads-queued-ack
+    description: "The publish-time ruling re-read counts the lane's own ACK queued in its relay outbox when the central ledger holds none yet (the recorded refusal of 2026-12-01), still refuses without the outbox, with a wrong digest and with another lane's ACK, and takes only ACK rows from it."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/unit/handlers/test_ruling_reread_queued_ack_omn19998.py tests/unit/handlers/test_ruling_reread_rows_omn26330.py -q --no-cov"
+    binds_ac: ["AC1"]
