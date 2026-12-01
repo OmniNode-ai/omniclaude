@@ -44,11 +44,13 @@ CHANNEL = "C0FROMFILE"
 class FakeSlack:
     url: str
     requests: list[dict[str, str]] = field(default_factory=list)
+    payload: bytes = b'{"ok": true}'
 
 
 @pytest.fixture
 def slack() -> Iterator[FakeSlack]:
     seen: list[dict[str, str]] = []
+    fake = FakeSlack(url="", requests=seen)
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self) -> None:  # noqa: N802
@@ -62,7 +64,7 @@ def slack() -> Iterator[FakeSlack]:
                     "text": str(body.get("text", "")),
                 }
             )
-            payload = b'{"ok": true}'
+            payload = fake.payload
             self.send_response(200)
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
@@ -74,9 +76,8 @@ def slack() -> Iterator[FakeSlack]:
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        yield FakeSlack(
-            url=f"http://127.0.0.1:{server.server_address[1]}", requests=seen
-        )
+        fake.url = f"http://127.0.0.1:{server.server_address[1]}"
+        yield fake
     finally:
         server.shutdown()
 
@@ -309,3 +310,39 @@ def test_shell_reader_matches_the_python_resolver(tmp_path: Path) -> None:
             check=False,
         ).stdout
         assert shell == parsed.get(key, ""), key
+
+
+# What chat.postMessage really answers. The lab alarm scores a delivery from the
+# last stdout line (a Slack message timestamp); hp-gen8 logged 17 channel=failed
+# and its digest "alert_channel_alarm returned 0 but printed no Slack message
+# timestamp" while ~/.omnibase/alert_delivery_failures.log held no failure after
+# 2026-11-27T23:17:55Z, so the send had succeeded and printed nothing (OMN-26216).
+_SLACK_OK = (
+    b'{"ok":true,"channel":"C0ALARM","ts":"1764600000.123456",'
+    b'"message":{"type":"message","text":"lab alarm","ts":"1764600000.123456"}}'
+)
+
+
+def test_a_delivered_alarm_prints_the_slack_message_timestamp(
+    home: Path, tmp_path: Path, slack: FakeSlack
+) -> None:
+    (home / ".omnibase" / ".env").write_text(
+        f"SLACK_BOT_TOKEN={TOKEN}\nSLACK_CHANNEL_ID={CHANNEL}\n"
+    )
+    slack.payload = _SLACK_OK
+    result = _alarm(_env(home, tmp_path, slack))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "1764600000.123456"
+    assert TOKEN not in result.stdout + result.stderr
+
+
+def test_a_refused_alarm_prints_no_timestamp(
+    home: Path, tmp_path: Path, slack: FakeSlack
+) -> None:
+    (home / ".omnibase" / ".env").write_text(
+        f"SLACK_BOT_TOKEN={TOKEN}\nSLACK_CHANNEL_ID={CHANNEL}\n"
+    )
+    slack.payload = b'{"ok":false,"error":"invalid_auth","ts":"1764600000.123456"}'
+    result = _alarm(_env(home, tmp_path, slack))
+    assert result.returncode == 1
+    assert result.stdout.strip() == ""

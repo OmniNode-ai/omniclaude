@@ -1,0 +1,27 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-26216
+title: "A delivered lab alarm prints the Slack message timestamp its sender scores by"
+summary: >
+  alert_channel_alarm returned 0 and printed nothing when Slack accepted a
+  message, and the lab alarm sender scores a delivery by the timestamp on the
+  last stdout line, so every accepted alarm was scored channel=failed. The send
+  now prints the Slack message timestamp on a delivery and nothing on a refusal.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+evidence_requirements:
+  - kind: tests
+    description: "alert-channel alarm tests pass, including the delivered-prints-timestamp case"
+    command: "uv run pytest tests/unit/hooks/scripts/test_alert_channel_alarm_creds_omn20109.py -q"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-alarm-delivery-prints-slack-ts
+    description: "A delivered alarm prints the Slack message timestamp and a refused one prints nothing"
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/unit/hooks/scripts/test_alert_channel_alarm_creds_omn20109.py -k 'prints' -q"

@@ -214,6 +214,8 @@ alert_channel_send() {
         # Slack answers HTTP 200 with {"ok":false,"error":"..."} for a revoked
         # token — a status-code-only check would score that as delivered.
         if [[ "$code" == "200" && "$compact" == *'"ok":true'* ]]; then
+            # The first "ts" is the message timestamp; alert_channel_alarm prints it (OMN-26216).
+            _ALERT_CHANNEL_LAST_TS=$(printf '%s' "$compact" | sed -n 's/.*"ts":"\([0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' | head -1)
             return 0
         fi
         local slack_err
@@ -297,8 +299,10 @@ alert_channel_alarm() {
         return 1
     fi
 
-    local rc=0
-    SLACK_BOT_TOKEN="$token" SLACK_CHANNEL_ID="$channel" alert_channel_send "$category" "$text" || rc=$?
-    [[ "$rc" -eq 0 ]] && return 0
-    return 1
+    # A delivery prints the Slack message timestamp, which the lab alarm sender
+    # scores by; a send that reached Slack printed nothing and was scored failed
+    # (OMN-26216). A refusal prints nothing.
+    _ALERT_CHANNEL_LAST_TS=""
+    SLACK_BOT_TOKEN="$token" SLACK_CHANNEL_ID="$channel" alert_channel_send "$category" "$text" || return 1
+    printf '%s' "$_ALERT_CHANNEL_LAST_TS"
 }
