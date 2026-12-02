@@ -83,7 +83,7 @@ dod_evidence:
       - "AC1"
     checks:
       - check_type: test_passes
-        check_value: "uv run pytest tests/scripts/test_lane_identity.py::test_registry_clones_skip_an_unreadable_clone_and_still_enumerate_the_readable_ones -q --no-cov"
+        check_value: "uv run pytest tests/scripts/test_lane_identity.py -q --no-cov -k test_registry_clones_skip_an_unreadable_clone_and_still_enumerate_the_readable_ones"
         cwd: "${OMNI_HOME}/omniclaude"
   - id: dod-omn24035-ac2-accepted-20261202t1145z
     description: "AC2: the control enumerates a readable extra clone, and the unreadable variant drops exactly that clone while keeping child_repo and the root. The unreadable variant fails with the scripts/lane_identity.py change of ce2d471fa reverted."
@@ -92,5 +92,5 @@ dod_evidence:
       - "AC2"
     checks:
       - check_type: test_passes
-        check_value: "uv run pytest tests/scripts/test_lane_identity.py::test_control_registry_clones_enumerate_a_readable_clone_when_nothing_is_unreadable tests/scripts/test_lane_identity.py::test_registry_clones_skip_an_unreadable_clone_and_still_enumerate_the_readable_ones -q --no-cov"
+        check_value: "uv run pytest tests/scripts/test_lane_identity.py -q --no-cov -k 'test_control_registry_clones_enumerate_a_readable_clone_when_nothing_is_unreadable or test_registry_clones_skip_an_unreadable_clone_and_still_enumerate_the_readable_ones'"
         cwd: "${OMNI_HOME}/omniclaude"
