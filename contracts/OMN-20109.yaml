@@ -1,0 +1,32 @@
+---
+schema_version: 1.0.0
+ticket_id: OMN-20109
+title: Hook system tests and a live canary (drainer start cost and state-folder check slice)
+summary: The hook-emit drainer migrates its legacy journal by streaming, so start cost no longer grows with the backlog, and the installer refuses
+  a state folder that differs from the hooks' own. The ticket's AC1 to AC5 are carried by other changes and are not bound here.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+evidence_requirements:
+- kind: tests
+  description: Streaming migration holds flat memory over a large fixture journal and only examines the head window.
+  command: uv run pytest tests/unit/hooks/test_hook_emit_drainer_streaming_omn20109.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+- id: dod-omn20109-drainer-streams-journal
+  description: migrate_legacy_journal streams the journal with a flat memory bound and the drain loop migrates only the head window
+  source: manual
+  checks:
+  - check_type: test_passes
+    check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_streaming_omn20109.py -q --no-cov
+    cwd: ${OMNI_HOME}/omniclaude
+- id: dod-omn20109-installer-state-dir-check
+  description: the drainer installer refuses and alarms when its ONEX_STATE_DIR differs from the hooks' state folder
+  source: manual
+  checks:
+  - check_type: test_passes
+    check_value: uv run pytest tests/scripts/test_install_hook_emit_drainer_config_root.py -q --no-cov -k state_dir
+    cwd: ${OMNI_HOME}/omniclaude

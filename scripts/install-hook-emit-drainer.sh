@@ -80,10 +80,9 @@ if [[ "${1:-}" != "--status" && "${1:-}" != "--uninstall" ]]; then
     echo "ERROR: ONEX_STATE_DIR must be absolute." >&2
     exit 1
   fi
-  case "${ONEX_HOOK_EMIT_PRESERVE_BACKLOG:-0}" in
-    0|1) ;;
-    *) echo "ERROR: ONEX_HOOK_EMIT_PRESERVE_BACKLOG must be 0 or 1." >&2; exit 1 ;;
-  esac
+  [[ "${ONEX_HOOK_EMIT_PRESERVE_BACKLOG:-0}" =~ ^[01]$ ]] || { echo "ERROR: ONEX_HOOK_EMIT_PRESERVE_BACKLOG must be 0 or 1." >&2; exit 1; }
+  # OMN-20109: refuse a state folder that differs from the hooks' own (the 2026-11-25 plist pointed elsewhere).
+  python3 -I "${OMNICLAUDE_ROOT}/src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_drainer_state_dir_check.py" "${ONEX_STATE_DIR:-${OMNI_HOME_RESOLVED}/.onex_state}" "${PLUGIN_ROOT}/hooks/scripts/alert-channel.sh" || exit 1
 fi
 
 if [[ "${SUPERVISOR}" == "systemd" ]]; then
