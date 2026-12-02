@@ -24,9 +24,6 @@ if str(_LIB_DIR) not in sys.path:
 
 drainer = importlib.import_module("hook_emit_drainer")
 journal = importlib.import_module("hook_emit_journal")
-legacy_migration = importlib.import_module(
-    "omniclaude.nodes.node_hook_refusal_record_effect.handlers.handler_journal_legacy_migration"
-)
 
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("hook_lane_overlay")]
 
@@ -56,6 +53,8 @@ def test_migration_memory_is_flat_over_a_large_journal(
         drainer, "_legacy_topic_to_semantic_event", lambda: {LEGACY: "tool.executed"}
     )
 
+    # Import the handler first: its module load is not the journal's footprint.
+    drainer.migrate_legacy_journal(tmp_path / "absent")
     tracemalloc.start()
     try:
         migrated, quarantined = drainer.migrate_legacy_journal(jdir)
@@ -100,7 +99,7 @@ def test_head_migration_refills_the_window_after_a_quarantine(
         drainer, "_legacy_topic_to_semantic_event", lambda: {LEGACY: "tool.executed"}
     )
 
-    assert legacy_migration.migrate_head(drainer.migrate_legacy_journal, jdir, 4) == (
+    assert drainer.migrate_legacy_journal(jdir, limit=4) == (
         4,
         3,
     )

@@ -52,7 +52,7 @@ def oldest_record_names(journal_dir: Path, limit: int | None) -> Iterator[str]:
             yield from heapq.nsmallest(limit, names)
 
 
-def migrate(
+def migrate_pass(
     journal_dir: Path,
     *,
     limit: int | None,
@@ -118,20 +118,31 @@ def migrate(
     return migrated, quarantined
 
 
-def migrate_head(
-    migrate_pass: Callable[..., tuple[int, int]], journal_dir: Path, window: int
+def migrate(
+    journal_dir: Path,
+    limit: int | None,
+    journal: ModuleType,
+    resolve_topics: Callable[[], dict[str, str] | None],
+    quarantine_dirname: str = "quarantine",
 ) -> tuple[int, int]:
-    """Migrate the oldest ``window`` records, repeating while any are quarantined.
+    """One pass, or with ``limit`` the oldest ``limit`` records made clean.
 
     A quarantined record leaves the head, so the next-oldest moves into the
-    window unexamined; repeat until a pass quarantines nothing.
+    window unexamined; repeat until a pass quarantines nothing. Returns the
+    (migrated, quarantined) totals.
     """
     migrated = quarantined = 0
     while True:
-        m, q = migrate_pass(journal_dir, limit=window)
+        m, q = migrate_pass(
+            journal_dir,
+            limit=limit,
+            journal=journal,
+            resolve_topics=resolve_topics,
+            quarantine_dirname=quarantine_dirname,
+        )
         migrated += m
         quarantined += q
-        if not q:
+        if limit is None or not q:
             return migrated, quarantined
 
 
@@ -158,10 +169,10 @@ class HandlerJournalLegacyMigration:
 
         migrated, quarantined = migrate(
             Path(request.journal_dir),
-            limit=request.limit,
-            journal=self._journal,
-            resolve_topics=self._resolve_topics,
-            quarantine_dirname=request.quarantine_dirname,
+            request.limit,
+            self._journal,
+            self._resolve_topics,
+            request.quarantine_dirname,
         )
         return ModelJournalLegacyMigrationResult(
             migrated=migrated, quarantined=quarantined

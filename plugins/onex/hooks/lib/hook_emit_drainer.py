@@ -108,6 +108,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import importlib
 import importlib.metadata
 import json
 import logging
@@ -121,10 +122,6 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-
-from omniclaude.nodes.node_hook_refusal_record_effect.handlers import (
-    handler_journal_legacy_migration as legacy_migration,
-)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -609,17 +606,22 @@ def _legacy_topic_to_semantic_event() -> dict[str, str] | None:
     }
 
 
+_MIGRATION_HANDLER = (
+    "omniclaude.nodes.node_hook_refusal_record_effect.handlers"
+    ".handler_journal_legacy_migration"
+)
+
+
 def migrate_legacy_journal(
     journal_dir: Path, *, limit: int | None = None
 ) -> tuple[int, int]:
-    """Convert known FQ journal records once and quarantine the rest (streamed)."""
-    return legacy_migration.migrate(
-        journal_dir,
-        limit=limit,
-        journal=journal,
-        resolve_topics=_legacy_topic_to_semantic_event,
-        quarantine_dirname=_QUARANTINE_DIRNAME,
-    )
+    """Convert known FQ journal records once and quarantine the rest (streamed).
+
+    The handler is imported at call time: the plugin venv carries omniclaude, and
+    this module must still load under a bare interpreter.
+    """
+    h = importlib.import_module(_MIGRATION_HANDLER)
+    return h.migrate(journal_dir, limit, journal, _legacy_topic_to_semantic_event)
 
 
 def _overtaken_by_phrase(overtaken_by: journal.JournalEntry | None) -> str:
@@ -1034,8 +1036,8 @@ def run(
                         RELOAD_EXIT_CODE,
                     )
                     return RELOAD_EXIT_CODE
-            migrated, quarantined = legacy_migration.migrate_head(
-                migrate_legacy_journal, journal_dir, DEFAULT_BATCH_LIMIT
+            migrated, quarantined = migrate_legacy_journal(
+                journal_dir, limit=DEFAULT_BATCH_LIMIT
             )
             if migrated or quarantined:
                 logger.info(
