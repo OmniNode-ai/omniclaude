@@ -12,6 +12,18 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn24035-ac1-accepted-20261202t1145z:
+      - label: "AC1"
+        criterion_hash: "sha256:8058051638a44087112c2dd374eb54f299345e364e3d892128cb0b0b8a873db2"
+        proposed_by: lane=dod-closeout-bind-2026-12-02T1145Z-c1
+        accepted_by: lane=dod-closeout-accept-2026-12-02T1145Z-c1
+    dod-omn24035-ac2-accepted-20261202t1145z:
+      - label: "AC2"
+        criterion_hash: "sha256:289b9e931027cc3ffd6e65ea08d77a94c26a879a5ee5269449f5fd4360ec0a17"
+        proposed_by: lane=dod-closeout-bind-2026-12-02T1145Z-c1
+        accepted_by: lane=dod-closeout-accept-2026-12-02T1145Z-c1
 requirements:
   - id: req-omn24035-skip-unreadable
     statement: The clone enumeration skips a child folder it cannot read instead of raising.
@@ -63,4 +75,22 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "grep -qF 'is skipped, not fatal (OMN-24035)' scripts/lane_identity.py"
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn24035-ac1-accepted-20261202t1145z
+    description: "AC1: with Path.is_dir raising PermissionError for one child's .git, _registry_clones skips that child and still returns the readable clones and the root. Fails with the scripts/lane_identity.py change of ce2d471fa reverted (PermissionError)."
+    source: manual
+    binds_ac:
+      - "AC1"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_lane_identity.py -q --no-cov -k test_registry_clones_skip_an_unreadable_clone_and_still_enumerate_the_readable_ones"
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn24035-ac2-accepted-20261202t1145z
+    description: "AC2: the control enumerates a readable extra clone, and the unreadable variant drops exactly that clone while keeping child_repo and the root. The unreadable variant fails with the scripts/lane_identity.py change of ce2d471fa reverted."
+    source: manual
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_lane_identity.py -q --no-cov -k 'test_control_registry_clones_enumerate_a_readable_clone_when_nothing_is_unreadable or test_registry_clones_skip_an_unreadable_clone_and_still_enumerate_the_readable_ones'"
         cwd: "${OMNI_HOME}/omniclaude"
