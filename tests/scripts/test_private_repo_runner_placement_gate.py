@@ -1671,9 +1671,9 @@ def _run_eligible(
         "[]",
         "--hosted-rulings",
         str(rulings),
-        # An empty value disables the ledger read, so a lane's own
-        # ONEX_LEDGER_PATH never decides a fixture's verdict.
-        "--ledger",
+        # An empty value disables the ledger read, so a lane's own reader node
+        # never decides a fixture's verdict.
+        "--ledger-reader",
         str(ledger) if ledger else "",
     ]
     return _fixture_call(lambda: module.main(argv))
@@ -1734,7 +1734,16 @@ def test_an_entry_naming_another_repository_is_refused(tmp_path: Path) -> None:
     assert _run_eligible(module, root, tmp_path, _rulings_file(tmp_path)) == 2
 
 
-def test_the_ruling_must_be_on_the_ledger_when_a_ledger_is_readable(
+def _fake_reader(path: Path, rows: str, exit_code: int = 0) -> Path:
+    """The work-ledger reader node's interpreter, faked: it answers ``rows`` to the point read."""
+    path.write_text(
+        f"#!/bin/sh\ncat <<'ROWS'\n{rows}ROWS\nexit {exit_code}\n", encoding="utf-8"
+    )
+    path.chmod(0o755)
+    return path
+
+
+def test_the_ruling_must_be_on_the_ledger_when_a_reader_is_given(
     tmp_path: Path,
 ) -> None:
     module = _module()
@@ -1742,15 +1751,20 @@ def test_the_ruling_must_be_on_the_ledger_when_a_ledger_is_readable(
     _declare(root, ("ci.yml", "lint", RULING_TS))
     rulings = _rulings_file(tmp_path)
 
-    ledger = tmp_path / "ledger" / "ROLLING_WORK_LEDGER.md"
-    ledger.parent.mkdir()
-    ledger.write_text("2026-10-16T17:44:31Z | STATUS | lane=x | not a ruling\n")
-    assert _run_eligible(module, root, tmp_path, rulings, ledger=ledger) == 2
+    # The reader node answers a row that is not the ruling: refused.
+    other = _fake_reader(
+        tmp_path / "reader-other",
+        "2026-10-16T17:44:31Z | STATUS | lane=x | not a ruling\n",
+    )
+    assert _run_eligible(module, root, tmp_path, rulings, ledger=other) == 2
 
-    # A rolled ledger keeps the row in archive/, which is read too.
-    (ledger.parent / "archive").mkdir()
-    (ledger.parent / "archive" / "ROLLING_WORK_LEDGER_roll.md").write_text(RULING_ROW)
-    assert _run_eligible(module, root, tmp_path, rulings, ledger=ledger) == 0
+    # It answers the RULING row, at any age: accepted.
+    holds = _fake_reader(tmp_path / "reader-holds", RULING_ROW)
+    assert _run_eligible(module, root, tmp_path, rulings, ledger=holds) == 0
+
+    # A reader that did not answer is a gate that did not run, never a pass.
+    down = _fake_reader(tmp_path / "reader-down", RULING_ROW, exit_code=69)
+    assert _run_eligible(module, root, tmp_path, rulings, ledger=down) == 2
 
 
 def test_a_listed_job_on_a_non_linux_hosted_image_still_fails(
@@ -2285,7 +2299,7 @@ def _every_branch_eligible(
         "dev",
         "--hosted-rulings",
         str(rulings),
-        "--ledger",
+        "--ledger-reader",
         "",
     ]
     return _fixture_call(lambda: module.main(argv))
@@ -2527,3 +2541,146 @@ def test_other_branches_reusable_warns_only_on_pull_request_events() -> None:
         "|| github.event_name == 'merge_group') && 'warn' || 'fail' }}"
     ) in reusable
     assert 'args+=(--other-branches "${OTHER_BRANCHES}")' in reusable
+
+
+# OMN-21348 closed the deadlock for a hosted placement on another branch. The
+# same deadlock came back through the READER: a `uses:` pin another branch
+# carries that no longer resolves raised GateError from inside
+# scan_every_workflow_branch, escaped it, and returned 2 for the whole run, so
+# the pull request failed on a branch it cannot change. Measured in a private
+# infrastructure repository on 2026-11-24: ~140 stale branches carry a workflow
+# pinned to a reusable this repository deleted on 2026-10-17, one push brought a
+# branch back into the enumeration at 18:15:51Z, and every run from 18:16:34Z
+# exited 2 with THE GATE DID NOT RUN on every pull request there, main's own
+# push included.
+
+#: A caller whose cross-repository `uses:` the fixture will not carry, so the
+#: reader refuses it the way a deleted reusable refuses live.
+DEAD_PIN_CI = (
+    "name: CI\non:\n  push:\n    branches: [dev, main]\n"
+    "  pull_request:\n    branches: [main, dev]\n"
+    "jobs:\n  autobind:\n"
+    "    uses: OmniNode-ai/other/.github/workflows/gone-reusable.yml@dev\n"
+)
+
+_DEAD_PIN = "OmniNode-ai/other/.github/workflows/gone-reusable.yml@dev"
+
+
+def _run_every_branch_with_fixture(
+    module,
+    root: Path,
+    tmp_path: Path,
+    event_branch: str,
+    branches: list[str],
+    mode: str,
+) -> int:
+    """`_run_every_branch_mode` plus a called-workflow fixture with no entry
+    for `_DEAD_PIN`, which is how an unresolvable pin is produced offline."""
+    vars_file = tmp_path / "vars-dead.json"
+    vars_file.write_text(json.dumps(dict(SEAM_VARIABLES)), encoding="utf-8")
+    called_file = tmp_path / "called-dead.json"
+    called_file.write_text(json.dumps({}), encoding="utf-8")
+    argv = [
+        "--repo-root",
+        str(root),
+        "--repo",
+        "OmniNode-ai/fixture",
+        "--assume-visibility",
+        "private",
+        "--variables-json",
+        str(vars_file),
+        "--called-workflows-json",
+        str(called_file),
+        "--branches-json",
+        json.dumps(branches),
+        "--every-workflow-branch",
+        "--event-branch",
+        event_branch,
+        "--other-branches",
+        mode,
+    ]
+    return _fixture_call(lambda: module.main(argv))
+
+
+def test_another_branchs_unresolvable_pin_warns_instead_of_killing_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The regression: exit 0, not 2, and the warning names the branch."""
+    module = _module()
+    origin = _origin_with_branches(
+        tmp_path,
+        "dev",
+        {"dev": {"ci.yml": FLEET_CI}, "main": {"ci.yml": DEAD_PIN_CI}},
+    )
+    work = _checkout(tmp_path, origin, "dev")
+    assert (
+        _run_every_branch_with_fixture(
+            module, work, tmp_path, "dev", ["dev", "main"], "warn"
+        )
+        == 0
+    )
+    err = capsys.readouterr().err
+    assert "::warning::" in err
+    assert "main:(tree not judged)" in err
+    assert _DEAD_PIN in err
+
+
+def test_another_branchs_unresolvable_pin_is_named_in_the_judged_list(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A verdict over every branch stays re-derivable: the branch that could
+    not be judged says so, rather than reading as judged and clean."""
+    module = _module()
+    origin = _origin_with_branches(
+        tmp_path,
+        "dev",
+        {"dev": {"ci.yml": FLEET_CI}, "main": {"ci.yml": DEAD_PIN_CI}},
+    )
+    work = _checkout(tmp_path, origin, "dev")
+    _run_every_branch_with_fixture(
+        module, work, tmp_path, "dev", ["dev", "main"], "warn"
+    )
+    captured = capsys.readouterr()
+    assert "branch main" in captured.out + captured.err
+    assert "NOT JUDGED" in captured.out + captured.err
+
+
+def test_fail_mode_still_fails_on_another_branchs_unresolvable_pin(
+    tmp_path: Path,
+) -> None:
+    """Demoted on a pull request, never excused: a push or scheduled run, which
+    runs with `fail`, still reports it -- as 1, a finding, not 2."""
+    module = _module()
+    origin = _origin_with_branches(
+        tmp_path,
+        "dev",
+        {"dev": {"ci.yml": FLEET_CI}, "main": {"ci.yml": DEAD_PIN_CI}},
+    )
+    work = _checkout(tmp_path, origin, "dev")
+    assert (
+        _run_every_branch_with_fixture(
+            module, work, tmp_path, "dev", ["dev", "main"], "fail"
+        )
+        == 1
+    )
+
+
+def test_the_checkouts_own_unresolvable_pin_still_returns_two(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The fail-closed half is untouched. A pull request CAN change its own
+    tree, so an unreadable pin there is still THE GATE DID NOT RUN."""
+    module = _module()
+    origin = _origin_with_branches(
+        tmp_path,
+        "dev",
+        {"dev": {"ci.yml": DEAD_PIN_CI}, "main": {"ci.yml": FLEET_CI}},
+    )
+    work = _checkout(tmp_path, origin, "dev")
+    assert (
+        _run_every_branch_with_fixture(
+            module, work, tmp_path, "dev", ["dev", "main"], "warn"
+        )
+        == 2
+    )
+    assert "THE GATE DID NOT RUN" in capsys.readouterr().err
