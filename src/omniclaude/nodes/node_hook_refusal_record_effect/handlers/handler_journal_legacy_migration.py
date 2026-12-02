@@ -22,7 +22,8 @@ import os
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from types import ModuleType
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from omniclaude.nodes.node_hook_refusal_record_effect.models import (
@@ -55,7 +56,7 @@ def migrate(
     journal_dir: Path,
     *,
     limit: int | None,
-    journal: Any,
+    journal: ModuleType,
     resolve_topics: Callable[[], dict[str, str] | None],
     quarantine_dirname: str,
 ) -> tuple[int, int]:
@@ -138,7 +139,10 @@ class HandlerJournalLegacyMigration:
     """One migration pass over the journal, with the journal module and registry injected."""
 
     def __init__(
-        self, *, journal: Any, resolve_topics: Callable[[], dict[str, str] | None]
+        self,
+        *,
+        journal: ModuleType,
+        resolve_topics: Callable[[], dict[str, str] | None],
     ) -> None:
         self._journal = journal
         self._resolve_topics = resolve_topics

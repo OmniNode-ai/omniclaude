@@ -18,7 +18,6 @@ Exit 0 when the folders agree or the hooks name none; exit 1 on a mismatch.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -44,8 +43,7 @@ def _err(text: str) -> None:
 
 
 def operator_env_file() -> Path:
-    override = os.environ.get("OMNIBASE_ENV_FILE")
-    return Path(override) if override else Path.home() / ".omnibase" / ".env"
+    return Path.home() / ".omnibase" / ".env"
 
 
 def hooks_state_dir(env_file: Path) -> str:
