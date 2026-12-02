@@ -332,6 +332,75 @@ def test_removing_an_owned_row_keeps_non_ascii_values_as_written(
     )
 
 
+def _classic_manifest(tmp_path: Path, settings_value: dict) -> tuple[Path, Path]:
+    """A classic install's manifest and hook config, with settings written as given."""
+    root = tmp_path / "delegation"
+    root.mkdir()
+    settings = tmp_path / "settings.json"
+    settings.write_bytes(
+        json.dumps(settings_value, separators=(",", ":"), ensure_ascii=False).encode()
+    )
+    owned_row = {"hooks": [{"type": "command", "command": "/owned/delegate.sh"}]}
+    (root / "hooks-delegation.json").write_text(
+        json.dumps({"hooks": {"UserPromptSubmit": [owned_row]}})
+    )
+    manifest = root / "rollback-manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "install_root": str(root),
+                "claude_settings": str(settings),
+                "settings_backup": None,
+                "installed_hook_config": str(root / "hooks-delegation.json"),
+            }
+        )
+    )
+    return manifest, settings
+
+
+@pytest.mark.unit
+def test_classic_rollback_keeps_non_ascii_values_as_written(tmp_path: Path) -> None:
+    """--uninstall and --pause on a classic install remove the owned row and keep
+    every unowned value, non-ASCII included, as written, not escaped."""
+    from omniclaude.nodes.node_skill_omninode_dev_setup_orchestrator.handler_native_delegation import (
+        _classic_rollback,
+    )
+
+    owned_row = {"hooks": [{"type": "command", "command": "/owned/delegate.sh"}]}
+    manifest, settings = _classic_manifest(
+        tmp_path,
+        {"model": "kept-é→✓", "hooks": {"UserPromptSubmit": [GUARD, owned_row]}},
+    )
+
+    _classic_rollback(manifest, preserve_history=False)
+
+    expected = {"model": "kept-é→✓", "hooks": {"UserPromptSubmit": [GUARD]}}
+    assert (
+        settings.read_bytes()
+        == (json.dumps(expected, indent=2, ensure_ascii=False) + "\n").encode()
+    )
+
+
+@pytest.mark.unit
+def test_classic_rollback_leaves_a_file_with_no_owned_row_untouched(
+    tmp_path: Path,
+) -> None:
+    """A classic rollback that finds no owned row does not rewrite the user's file."""
+    from omniclaude.nodes.node_skill_omninode_dev_setup_orchestrator.handler_native_delegation import (
+        _classic_rollback,
+    )
+
+    manifest, settings = _classic_manifest(
+        tmp_path, {"model": "kept-é→✓", "hooks": {"UserPromptSubmit": [GUARD]}}
+    )
+    before = settings.read_bytes()
+
+    _classic_rollback(manifest, preserve_history=False)
+
+    assert settings.read_bytes() == before
+
+
 # Needs the real Claude Code CLI, an external tool CI's split runners do not
 # carry, so it is an integration test ("not integration" deselects it there)
 # rather than a skip the Skip Count Ratchet counts; it still skips, saying so,

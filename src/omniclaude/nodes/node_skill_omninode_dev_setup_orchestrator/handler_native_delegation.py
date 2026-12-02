@@ -287,10 +287,10 @@ def _classic_rollback(manifest_path: Path, preserve_history: bool) -> str:
     if not settings_path.exists():
         if backup and Path(backup).exists():
             settings_path.parent.mkdir(parents=True, exist_ok=True)
-            settings_path.write_text(Path(backup).read_text())
+            settings_path.write_bytes(Path(backup).read_bytes())
             return f"restored missing {settings} from {backup}"
         return ""
-    current = json.loads(settings_path.read_text())
+    current = json.loads(settings_path.read_text(encoding="utf-8"))
     hook_cfg = {}
     if hooks_config and Path(hooks_config).exists():
         hook_cfg = json.loads(Path(hooks_config).read_text()).get("hooks", {})
@@ -303,22 +303,28 @@ def _classic_rollback(manifest_path: Path, preserve_history: bool) -> str:
         and not (preserve_history and "--history-only" in hook["command"])
     }
     hooks = current.get("hooks", {})
+    removed = False
     for event in list(hooks):
         filtered = []
         for group in hooks.get(event, []):
             kept = [h for h in group.get("hooks", []) if h.get("command") not in owned]
+            removed = removed or len(kept) != len(group.get("hooks", []))
             if kept:
                 filtered.append({**group, "hooks": kept})
         if filtered:
             hooks[event] = filtered
         else:
             hooks.pop(event, None)
+    if not removed:
+        return ""
     if hooks:
         current["hooks"] = hooks
     else:
         current.pop("hooks", None)
     if current:
-        settings_path.write_text(json.dumps(current, indent=2) + "\n")
+        settings_path.write_text(
+            json.dumps(current, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
         return f"removed delegation hooks from {settings}"
     settings_path.unlink()
     return f"removed {settings} after clearing installer-managed hooks"
