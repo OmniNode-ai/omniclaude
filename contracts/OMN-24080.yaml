@@ -13,6 +13,13 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn24080-ac2-accepted-20261202t1545z:
+      - label: "AC2"
+        criterion_hash: "sha256:a2e1683384957f79da04074438385f7fd91e880a2ea2e9cca586885f738b0a50"
+        proposed_by: lane=dod-closeout-bind-2026-12-02T1545Z-c3
+        accepted_by: lane=dod-closeout-accept-2026-12-02T1545Z-c3
 requirements:
   - id: req-omn24080-unregistered-ignored
     statement: A folder beside the registry that is not a registry clone is left out of the sibling list and cannot raise the refusal bound.
@@ -64,4 +71,13 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "grep -qF 'ONEX_REGISTRY_OWNERS' plugins/onex/hooks/lib/canonical_clone_sync.py"
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn24080-ac2-accepted-20261202t1545z
+    description: "AC2: the module keeps a registry-owner clone (test_a_registered_clone_still_raises_the_refusal_bound) and a *_INTERNAL_HOME path (test_declared_internal_home_is_kept_whatever_its_owner) in the clone list. With the plugins/onex/hooks/lib/canonical_clone_sync.py change of 050ae06ee reverted, the module's owner-filter tests fail."
+    source: manual
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_canonical_clone_sync.py -q --no-cov"
         cwd: "${OMNI_HOME}/omniclaude"
