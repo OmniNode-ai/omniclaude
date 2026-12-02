@@ -54,6 +54,8 @@ requirements:
     statement: "The Linux hook drainer installer carries the selected recovery mode and journal state root into the restarted systemd user unit."
   - id: req-omn19998-shared-clone-refusal-no-fetch-advice
     statement: "The shared-clone git refusal does not advise a fetch to a caller the lane git-fetch guard would refuse, and keeps its fetch advice outside a lane."
+  - id: req-omn19998-runner-label-gate-offline-reread
+    statement: "The runner-label-exists gate re-reads an organisation listing with no online runner up to three times 20 s apart before refusing, and keeps the refusal when every read is empty or all-offline."
   - id: req-omn19998-gh-shim-readonly-budget
     statement: "The gh shim repairs a lane read budget directory or hour file that the lane itself owns and that is read-only, keeps the hour's count, and still refuses with its cause when the file cannot be written."
   - id: req-omn19998-sibling-pins-precommit-hook
@@ -516,4 +518,11 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/unit/handlers/test_ruling_reread_queued_ack_omn19998.py tests/unit/handlers/test_ruling_reread_rows_omn26330.py -q --no-cov"
+    binds_ac: ["AC1"]
+  - id: dod-omn19998-runner-label-gate-rereads-offline-listing
+    description: "The runner-label-exists gate reads an organisation listing with no online runner up to three times 20 s apart before refusing: one all-offline page then a normal page passes, and three all-offline pages still exit 2 with THE GATE DID NOT RUN. The same two tests fail against the previous script."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/scripts/test_runner_label_exists_gate_omn18408.py -q --no-cov"
     binds_ac: ["AC1"]
