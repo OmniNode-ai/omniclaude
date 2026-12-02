@@ -68,9 +68,10 @@ import socket
 import sys
 import time
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 
 __all__ = [
@@ -549,36 +550,43 @@ def enforce_bound(
     return dropped
 
 
-def list_pending(
-    journal_dir: Path | str, *, limit: int | None = None
-) -> list[JournalEntry]:
-    """Return up to ``limit`` pending records in FIFO order.
+# OMN-20109: list_pending materialised every record, 4.5 GB on a 603k backlog.
+# iter_pending holds the sorted file names and the record being yielded.
+# head_filter sees the first HEAD_BYTES of each file and returns False to skip
+# it unparsed; keys are written sorted, so event_type sits ahead of the payload.
+# Corrupt files are skipped: one unreadable record must never stall the drain.
+HEAD_BYTES = 512
 
-    Only the records returned are read and parsed. Before OMN-20110 the
-    drainer parsed the whole journal to publish a 200-record batch, so a
-    backlog made every cycle slower, which grew the backlog. Corrupt files
-    are skipped: a single unreadable record must never stall the drain.
-    """
+
+def iter_pending(
+    journal_dir: Path | str,
+    *,
+    head_filter: Callable[[bytes], bool] | None = None,
+) -> Iterator[JournalEntry]:
     journal_dir = Path(journal_dir)
     try:
         names = _sorted_record_names(journal_dir)
     except FileNotFoundError:
-        return []
-
-    entries: list[JournalEntry] = []
+        return
     for name in names:
-        if limit is not None and len(entries) >= limit:
-            break
         path = journal_dir / name
         try:
-            entries.append(
-                JournalEntry(
-                    record=JournalRecord.from_json(path.read_text()), path=path
-                )
+            if head_filter is not None:
+                with path.open("rb") as handle:
+                    if not head_filter(handle.read(HEAD_BYTES)):
+                        continue
+            yield JournalEntry(
+                record=JournalRecord.from_json(path.read_text()), path=path
             )
         except (OSError, ValueError, KeyError):
             continue
-    return entries
+
+
+def list_pending(
+    journal_dir: Path | str, *, limit: int | None = None
+) -> list[JournalEntry]:
+    # Up to ``limit`` records in FIFO order; only those are parsed.
+    return list(islice(iter_pending(journal_dir), limit))
 
 
 def ack(entry: JournalEntry) -> None:

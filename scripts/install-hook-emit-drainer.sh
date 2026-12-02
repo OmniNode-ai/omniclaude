@@ -74,6 +74,23 @@ print_backlog() {
   shopt -u nullglob
 }
 
+fail() { echo "ERROR: $1" >&2; exit 1; }
+
+# OMN-20109: the drainer must watch the folder the hooks write to. The hooks'
+# folder is the last ONEX_STATE_DIR in the operator env file; this install's is
+# ONEX_STATE_DIR from the environment, else the workspace default. A declared
+# folder that differs is refused and alarmed, never installed.
+check_state_dir_matches_hooks() {
+  local hooks mine msg
+  hooks="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ONEX_STATE_DIR[[:space:]]*=[[:space:]]*//p' "${OMNIBASE_OPERATOR_ENV_FILE:-${HOME}/.omnibase/.env}" 2>/dev/null | tail -n 1 | tr -d "'\"")" || hooks=""
+  mine="${ONEX_STATE_DIR:-${OMNI_HOME_RESOLVED}/.onex_state}"
+  [[ -z "${hooks}" || "${hooks%/}" == "${mine%/}" ]] && return 0
+  msg="state folder mismatch: the hooks write to ${hooks} but this install would watch ${mine}; set ONEX_STATE_DIR=${hooks} and rerun."
+  echo "ERROR: ${msg}" >&2
+  bash "${SCRIPT_DIR}/hook_canary_notify.sh" "hook-emit-drainer install refused" "${msg}" || true
+  exit 1
+}
+
 # Read-only status and uninstall do not consume recovery settings.
 if [[ "${1:-}" != "--status" && "${1:-}" != "--uninstall" ]]; then
   if [[ -n "${ONEX_STATE_DIR:-}" && "${ONEX_STATE_DIR}" != /* ]]; then
@@ -84,6 +101,9 @@ if [[ "${1:-}" != "--status" && "${1:-}" != "--uninstall" ]]; then
     0|1) ;;
     *) echo "ERROR: ONEX_HOOK_EMIT_PRESERVE_BACKLOG must be 0 or 1." >&2; exit 1 ;;
   esac
+  # From 2026-11-25 the plist named another state folder than the hooks', so
+  # about 603k events piled up unwatched (OMN-20109).
+  check_state_dir_matches_hooks
 fi
 
 if [[ "${SUPERVISOR}" == "systemd" ]]; then
@@ -383,17 +403,12 @@ mkdir -p "${HOME}/.omninode/hook-emit-drainer/logs"
 had_previous_plist=0
 if [[ -e "${DST_PLIST}" ]]; then
   BACKUP_PLIST="$(mktemp "${LAUNCH_AGENTS}/.${LABEL}.previous.XXXXXX")"
-  if ! cp "${DST_PLIST}" "${BACKUP_PLIST}"; then
-    echo "ERROR: could not preserve the current LaunchAgent plist." >&2
-    exit 1
-  fi
+  cp "${DST_PLIST}" "${BACKUP_PLIST}" || fail "could not preserve the current LaunchAgent plist."
   had_previous_plist=1
 fi
 
 was_loaded=0
-if launchctl print "gui/${UID_GUI}/${LABEL}" >/dev/null 2>&1; then
-  was_loaded=1
-fi
+launchctl print "gui/${UID_GUI}/${LABEL}" >/dev/null 2>&1 && was_loaded=1
 
 # OMN-17284: `launchctl bootout` returns BEFORE the domain has released the
 # label. A bootstrap issued immediately after it fails with
@@ -441,22 +456,16 @@ fi
 
 # Stop the old instance only after the candidate plist and its rollback copy
 # are ready. Any activation error restores the prior plist and loaded service.
+fail_and_restore() {
+  echo "ERROR: $1; restoring prior service." >&2
+  restore_previous_service || echo "ERROR: prior LaunchAgent restoration failed." >&2
+  exit 1
+}
+
 launchctl bootout "gui/${UID_GUI}/${LABEL}" 2>/dev/null || true
-if ! wait_for_label_released; then
-  echo "ERROR: could not unload the running ${LABEL}; restoring prior service." >&2
-  restore_previous_service || echo "ERROR: prior LaunchAgent restoration failed." >&2
-  exit 1
-fi
-if ! launchctl bootstrap "gui/${UID_GUI}" "${DST_PLIST}"; then
-  echo "ERROR: could not bootstrap ${LABEL}; restoring prior service." >&2
-  restore_previous_service || echo "ERROR: prior LaunchAgent restoration failed." >&2
-  exit 1
-fi
-if ! launchctl enable "gui/${UID_GUI}/${LABEL}"; then
-  echo "ERROR: could not enable ${LABEL}; restoring prior service." >&2
-  restore_previous_service || echo "ERROR: prior LaunchAgent restoration failed." >&2
-  exit 1
-fi
+wait_for_label_released || fail_and_restore "could not unload the running ${LABEL}"
+launchctl bootstrap "gui/${UID_GUI}" "${DST_PLIST}" || fail_and_restore "could not bootstrap ${LABEL}"
+launchctl enable "gui/${UID_GUI}/${LABEL}" || fail_and_restore "could not enable ${LABEL}"
 
 echo "Loaded ${LABEL}."
 echo
