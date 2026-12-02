@@ -40,7 +40,7 @@ they want different repairs and the message names the difference rather than
 leaving the reader to check.
 
 FAIL-CLOSED, ALWAYS. An unreadable runner listing, an empty one, or one with no
-online runner at all is exit 2 and "THE GATE DID NOT RUN" -- never a pass. An
+online runner at all is exit 2  (the last two after three reads 20 s apart all say so) and "THE GATE DID NOT RUN" -- never a pass. An
 empty result is not evidence of absence, and a gate whose input failed to load
 has not judged anything. Every run also executes a POSITIVE CONTROL built from
 the live listing itself: an online runner's own label set must match itself. A
@@ -56,6 +56,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -89,11 +90,7 @@ REDACTED = "<redacted>"
 
 
 def redact(text: str) -> str:
-    """Mask credential-shaped substrings, and the live token value if set.
-
-    Both halves matter. The pattern catches a token this process never held;
-    the literal match catches one whose shape GitHub changes tomorrow.
-    """
+    """Mask credential-shaped substrings, and the live token value if set."""
     scrubbed = CREDENTIAL_SHAPES.sub(REDACTED, text)
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN_VARIABLES"):
         value = os.environ.get(name, "")
@@ -143,14 +140,8 @@ def _labels_lower(values: Any) -> frozenset[str]:
 def runner_listing_command(org: str) -> list[str]:
     """The argv used to read the organisation's runner listing.
 
-    Split out so the no-credential-on-argv property is testable rather than
-    asserted in a comment. The credential reaches `gh` ONLY through the
-    inherited environment: every element of this list is a literal or the
-    organisation slug, and a test pins that against a sentinel token.
-
-    Why it matters: an argument list is world-readable through `ps` for the
-    life of the process, on a host shared with every other job on the runner.
-    An environment variable is readable only by the process and its children.
+    The credential reaches `gh` ONLY through the inherited environment, never
+    argv (world-readable through `ps`); a test pins that against a sentinel.
     """
     return [
         "gh",
@@ -160,16 +151,46 @@ def runner_listing_command(org: str) -> list[str]:
     ]
 
 
-def load_runners(org: str) -> list[Runner]:
-    """Every runner registered to the organisation, live.
+LISTING_READS = 3
+LISTING_RETRY_INTERVAL_S = 20.0
+RETRY_ENV = "RUNNER_LABEL_GATE_RETRY_INTERVAL_S"  # tests only
 
-    Deliberately not wrapped in a try/except that returns an empty list: a
-    listing that failed to load and a fleet with no runners are the same value
-    and must not be the same verdict.
-    """
-    command = runner_listing_command(org)
+
+def runners_from_page(page: Any) -> list[Runner]:
+    return [
+        Runner(
+            name=str(entry.get("name", "")),
+            status=str(entry.get("status", "")),
+            labels=_labels_lower(
+                label.get("name", "") for label in entry.get("labels", [])
+            ),
+        )
+        for entry in page.get("runners", [])
+    ]
+
+
+def require_usable(runners: list[Runner], source: str) -> None:
+    """Refuse a listing that cannot be judged against: empty, or all offline."""
+    if not runners:
+        raise GateError(
+            f"{source} came back empty. An organisation with no registered "
+            "runners cannot be distinguished here from a listing that failed to "
+            "load, and neither is a pass. THE GATE DID NOT RUN."
+        )
+    if not any(runner.online for runner in runners):
+        raise GateError(
+            f"none of {source}'s {len(runners)} registered runners is online. "
+            "Every self-hosted pin would fail, which is a fleet outage rather "
+            "than a set of bad pins. THE GATE DID NOT RUN."
+        )
+
+
+def _read_listing(org: str) -> list[Runner]:
+    """One read of the organisation's runner listing, judged by nothing."""
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        completed = subprocess.run(
+            runner_listing_command(org), capture_output=True, text=True, check=False
+        )
     except FileNotFoundError as error:  # pragma: no cover - environment guard
         raise GateError(
             f"`gh` is not on PATH ({error}); the runner listing cannot be read. "
@@ -197,42 +218,37 @@ def load_runners(org: str) -> list[Runner]:
                 f"{org}'s runner listing is not valid JSON: {error}. "
                 "THE GATE DID NOT RUN."
             ) from error
-        for entry in page.get("runners", []):
-            runners.append(
-                Runner(
-                    name=str(entry.get("name", "")),
-                    status=str(entry.get("status", "")),
-                    labels=_labels_lower(
-                        label.get("name", "") for label in entry.get("labels", [])
-                    ),
-                )
-            )
-        index = offset
-        while index < len(text) and text[index] in " \t\r\n":
-            index += 1
-
-    if not runners:
-        raise GateError(
-            f"{org}'s runner listing came back empty. An organisation with no "
-            "registered runners cannot be distinguished here from a listing "
-            "that failed to load, and neither is a pass. THE GATE DID NOT RUN."
-        )
-    if not any(runner.online for runner in runners):
-        raise GateError(
-            f"none of {org}'s {len(runners)} registered runners is online. "
-            "Every self-hosted pin would fail, which is a fleet outage rather "
-            "than a set of bad pins. THE GATE DID NOT RUN."
-        )
+        runners += runners_from_page(page)
+        index = len(text) - len(text[offset:].lstrip())
     return runners
 
 
-def positive_control(runners: list[Runner]) -> None:
-    """An online runner's own label set must match itself.
+def load_runners(
+    org: str,
+    *,
+    reads: int = LISTING_READS,
+    interval_s: float = LISTING_RETRY_INTERVAL_S,
+) -> list[Runner]:
+    """Every runner registered to the organisation, live.
 
-    Without this, a broken subset test, a case-folding mistake or a parse that
-    silently produced empty label sets would report every pin as satisfied and
-    the gate would pass everything forever.
+    An empty or all-offline read is repeated, `reads` in all, `interval_s` apart,
+    before it is refused (OMN-19998). A failed read is never retried.
     """
+    for attempt in range(1, reads + 1):
+        runners = _read_listing(org)
+        try:
+            require_usable(runners, f"{org}'s runner listing")
+            return runners
+        except GateError:
+            if attempt == reads:
+                raise
+        time.sleep(interval_s)
+    return []
+
+
+def positive_control(runners: list[Runner]) -> None:
+    """An online runner's own label set must match itself, or a broken matcher
+    would report every pin as satisfied and pass everything forever."""
     probe = max(
         (runner for runner in runners if runner.online),
         key=lambda runner: len(runner.labels),
@@ -401,27 +417,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.runners_json:
             payload = json.loads(Path(args.runners_json).read_text(encoding="utf-8"))
-            runners = [
-                Runner(
-                    name=str(entry.get("name", "")),
-                    status=str(entry.get("status", "")),
-                    labels=_labels_lower(
-                        label.get("name", "") for label in entry.get("labels", [])
-                    ),
-                )
-                for entry in payload.get("runners", [])
-            ]
-            if not runners:
-                raise GateError(
-                    "the runner fixture is empty; that is not a pass. "
-                    "THE GATE DID NOT RUN."
-                )
-            if not any(runner.online for runner in runners):
-                raise GateError(
-                    "the runner fixture carries no online runner. THE GATE DID NOT RUN."
-                )
+            runners = runners_from_page(payload)
+            require_usable(runners, "the runner fixture")
         else:
-            runners = load_runners(org)
+            runners = load_runners(
+                org,
+                interval_s=float(os.environ.get(RETRY_ENV, LISTING_RETRY_INTERVAL_S)),
+            )
         positive_control(runners)
         variables = (
             Variables.from_fixture(
