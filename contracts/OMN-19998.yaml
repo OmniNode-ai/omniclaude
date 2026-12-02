@@ -519,7 +519,7 @@ dod_evidence:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/unit/handlers/test_ruling_reread_queued_ack_omn19998.py tests/unit/handlers/test_ruling_reread_rows_omn26330.py -q --no-cov"
     binds_ac: ["AC1"]
-  - id: dod-omn19998-runner-label-gate-rereads-offline-listing
+  - id: dod-omn19998-runner-label-offline-reread
     description: "The runner-label-exists gate reads an organisation listing with no online runner up to three times 20 s apart before refusing: one all-offline page then a normal page passes, and three all-offline pages still exit 2 with THE GATE DID NOT RUN. The same two tests fail against the previous script."
     source: "manual"
     checks:
