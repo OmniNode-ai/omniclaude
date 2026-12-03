@@ -714,3 +714,88 @@ def test_a_note_does_not_claim_the_gate_did_not_run(tmp_path: Path) -> None:
     refused = _run(only_routed, runners, tmp_path)
     assert refused.returncode == 2
     assert "THE GATE DID NOT RUN" in refused.stderr
+
+
+# ---------------------------------------------------------------------------
+# One all-offline page is a read glitch, not an outage (OMN-19998).
+# ---------------------------------------------------------------------------
+
+ALL_OFFLINE_PAGE = {
+    "runners": [
+        {
+            "name": "omninode-runner-1",
+            "status": "offline",
+            "labels": [{"name": "self-hosted"}, {"name": "omnibase-ci"}],
+        }
+    ]
+}
+
+
+def _run_live(tmp_path: Path, pages: list[object]) -> subprocess.CompletedProcess[str]:
+    """Run the gate against a fake `gh` that serves `pages` one read at a time."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    pages_dir = tmp_path / "pages"
+    pages_dir.mkdir()
+    for index, page in enumerate(pages):
+        (pages_dir / f"{index}.json").write_text(json.dumps(page), encoding="utf-8")
+    counter = tmp_path / "reads"
+    counter.write_text("0", encoding="utf-8")
+    fake = bin_dir / "gh"
+    fake.write_text(
+        "#!/bin/sh\n"
+        f'n=$(cat "{counter}")\n'
+        f'echo $((n + 1)) > "{counter}"\n'
+        f'last=$(ls "{pages_dir}" | wc -l)\n'
+        'i=$n; [ "$i" -ge "$last" ] && i=$((last - 1))\n'
+        f'cat "{pages_dir}/$i.json"\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    repo = _tree(
+        tmp_path,
+        {
+            "c.yml": """\
+            name: c
+            on: {pull_request: {}}
+            jobs:
+              c:
+                runs-on: [self-hosted, omnibase-ci]
+                steps: [{run: "true"}]
+            """
+        },
+    )
+    variables = _fixture(tmp_path, "variables.json", {})
+    return subprocess.run(
+        [
+            sys.executable,
+            str(GATE),
+            "--repo-root",
+            str(repo),
+            "--repo",
+            "OmniNode-ai/example",
+            "--variables-json",
+            str(variables),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            **os.environ,
+            "RUNNER_LABEL_GATE_RETRY_INTERVAL_S": "0",
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        },
+    )
+
+
+def test_one_all_offline_page_then_a_normal_page_passes(tmp_path: Path) -> None:
+    result = _run_live(tmp_path, [ALL_OFFLINE_PAGE, ONLINE_FLEET])
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "reads").read_text().strip() == "2"
+
+
+def test_three_all_offline_pages_still_refuse(tmp_path: Path) -> None:
+    result = _run_live(tmp_path, [ALL_OFFLINE_PAGE] * 3)
+    assert result.returncode == 2
+    assert "THE GATE DID NOT RUN" in result.stderr
+    assert (tmp_path / "reads").read_text().strip() == "3"

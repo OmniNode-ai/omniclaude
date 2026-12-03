@@ -422,7 +422,13 @@ def test_public_repo_hygiene_hook_runs_on_every_commit_with_the_staged_diff() ->
         (REPO_ROOT / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")
     )
     hook = next(h for h in hooks if h["id"] == "public-repo-hygiene")
-    assert "scripts/public_repo_hygiene_gate.py" in hook["entry"]
+    # OMN-19998: the entry is the handler that runs the strict gate with these
+    # arguments unchanged, adding only the no-vocabulary fallback for a consumer.
+    handler = "src/omniclaude/nodes/node_validate_skills_compute/handlers/handler_public_repo_hygiene_local_hook.py"
+    assert hook["entry"].startswith(handler + " ")
+    assert "public_repo_hygiene_gate.py" in (REPO_ROOT / handler).read_text(
+        encoding="utf-8"
+    )
     assert "--diff-staged" in hook["entry"]
     assert hook["always_run"] is True
     assert "files" not in hook
