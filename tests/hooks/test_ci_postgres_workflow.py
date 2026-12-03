@@ -256,7 +256,7 @@ def test_ci_summary_polls_gate_and_external_results(
     )
     # OMN-16000 L4 wiring: check-runs fetched for the PR head SHA and passed
     # to the gate script on every poll iteration.
-    assert "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs?per_page=100" in run
+    assert "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs?per_page=20" in run
     assert "--check-runs-file check_runs.json" in run
 
 
