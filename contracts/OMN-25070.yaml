@@ -110,3 +110,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run --frozen pytest -q --no-cov tests/ci/test_release_version_floor_omn25070.py
         cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn25070-ci-summary-job-page-size
+    description: "AC3 (the 0.28.0 release path): the CI Summary poll step reads its run's job list with filter=all, --paginate and at most 20 jobs per page, so a run of about 99 jobs no longer waits on a page size GitHub answered with HTTP 502 for over an hour on 2026-12-03. Fails at the merge base, where the fetch asks for 100 per page."
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov tests/ci/test_ci_summary_job_page_size_omn25070.py
+        cwd: "${OMNI_HOME}/omniclaude"
