@@ -31,3 +31,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_ledger_ruling_reread.py -q --no-cov -k 'another_ticket or still_refuse or parent_ticket'"
         cwd: "."
+  - id: dod-omn24562-ac1-ruling-binding-deploy-probe
+    description: "The ruling re-read rows module at the commit that adds it, read from GitHub, defines ruling_binds. There is no live deploy of this handler to probe, so the check reads the file as published; it fails on dev, where the module does not exist."
+    source: manual
+    binds_ac: [AC1]
+    checks:
+      - check_type: command
+        check_value: "gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/ruling_reread_rows.py?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c 'def ruling_binds'"
+        cwd: ${OMNI_HOME}/omniclaude
