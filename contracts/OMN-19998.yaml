@@ -71,6 +71,8 @@ requirements:
   - id: "req-omn19998-remove-compat"
     statement: "The paths changed for the November 15, 2026 retirement ruling cannot install,
       check out, import, pin or list the retired shared-structure package."
+  - id: req-omn19998-create-gate-bus-claim-settle
+    statement: "The ticket create gate reads a named lane's open CLAIM again, up to a bounded settle, before it refuses the lane, so a CLAIM appended over the bus and not yet projected is recognised; a lane with no CLAIM is still refused."
 evidence_requirements:
   - kind: tests
     description: "Structural tests of the retry-budget step, its arithmetic and its fail-closed exit, beside the existing Hostile Reviewer workflow tests"
@@ -525,4 +527,11 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/scripts/test_runner_label_exists_gate_omn18408.py -q --no-cov"
+    binds_ac: ["AC1"]
+  - id: dod-omn19998-create-gate-bus-claim-settle
+    description: "The create gate reads a lane's CLAIM again within the settle: a CLAIM the reader shows only from its third read admits the act lane, a lane whose CLAIM never shows is refused after the settle, and with no settle the gate reads once."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_ticket_creation_guard_integration_act_lane.py -q --no-cov -k 'late or settle'"
     binds_ac: ["AC1"]
