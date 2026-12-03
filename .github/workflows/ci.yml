@@ -6582,8 +6582,11 @@ jobs:
           attempt=0
           while true; do
             attempt=$((attempt + 1))
+            # OMN-25070: 20 jobs per page. On 2026-12-03 GitHub answered HTTP 502 for
+            # over an hour to per_page=100 (and 50) on runs of ~99 jobs, while 20 per
+            # page returned every page, so this fetch retried until its deadline.
             if ! gh api --paginate \
-                "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?filter=all&per_page=100" \
+                "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?filter=all&per_page=20" \
                 --jq '.jobs[]' | jq -s '.' > jobs.json; then
               if [ "$(date +%s)" -ge "${deadline}" ]; then
                 echo "::error::CI Summary poll deadline (${DEADLINE_MINUTES}m) reached while fetching jobs — failing closed"
