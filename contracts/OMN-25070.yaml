@@ -102,3 +102,11 @@ dod_evidence:
           l = tomllib.load(open('uv.lock','rb')); assert [p['version'] for p in l['package'] if p['name'] == 'omninode-claude'] == ['0.28.0'];
           import os; assert not os.path.exists('CHANGELOG.md')"
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn25070-release-0-28-0-version-floor-test
+    description: The version floor test reads pyproject.toml and the uv.lock entry for omninode-claude at 0.28.0 or later and requires them to agree. It fails at the merge base, where both read 0.27.0.
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov tests/ci/test_release_version_floor_omn25070.py
+        cwd: "${OMNI_HOME}/omniclaude"
