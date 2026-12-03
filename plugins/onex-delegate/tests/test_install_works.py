@@ -234,7 +234,7 @@ def test_declared_pins_install_and_delegate_runs(tmp_path: Path) -> None:
         (cli["package"], cli["min_version"]),
         (cli["node_package"], cli["node_package_min_version"]),
     ):
-        got = subprocess.run(  # nosec B603
+        got = subprocess.run(
             [
                 str(venv / "bin" / "python"),
                 "-c",

@@ -23,7 +23,7 @@ import os
 import re
 import shlex
 import shutil
-import subprocess  # nosec B404 - fixed argv, never shell=True
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -144,7 +144,7 @@ def test_published_hint_puts_onex_on_path(relative: str, tmp_path: Path) -> None
         UV_TOOL_BIN_DIR=str(bin_dir),
         UV_CACHE_DIR=env.get("UV_CACHE_DIR", str(Path.home() / ".cache" / "uv")),
     )
-    done = subprocess.run(  # nosec B603
+    done = subprocess.run(
         [uv, *argv[1:], "--refresh"],
         cwd=home,
         env=env,
@@ -158,7 +158,7 @@ def test_published_hint_puts_onex_on_path(relative: str, tmp_path: Path) -> None
     assert onex.exists(), (
         f"{' '.join(argv)} left no onex on PATH:\n{done.stderr[-600:]}"
     )
-    run = subprocess.run(  # nosec B603
+    run = subprocess.run(
         [str(onex), "delegate", "--help"],
         cwd=home,
         env=env,
