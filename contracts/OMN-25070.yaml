@@ -126,3 +126,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run --frozen pytest -q --no-cov tests/ci/test_ci_summary_job_page_size_omn25070.py
         cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn25070-ci-summary-other-fetches-page-size
+    description: "AC3 (the release path): the CI Summary poll step also reads the head's check-runs and workflow-runs with --paginate and at most 20 per page, the page size that loaded every page while GitHub answered HTTP 502 to 100 per page on 2026-12-03. Fails at the merge base, where both fetches ask for 100 per page."
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov tests/ci/test_ci_summary_job_page_size_omn25070.py -k check_runs
+        cwd: "${OMNI_HOME}/omniclaude"

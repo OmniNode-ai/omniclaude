@@ -10,7 +10,9 @@ asked for 100 per page, so it retried until its deadline and held a pull request
 whose other required checks had all passed.
 
 Failure mode caught: the job-list fetch asks for more than 20 jobs per page, or
-stops reading every attempt's jobs (``filter=all``), or stops paginating.
+stops reading every attempt's jobs (``filter=all``), or stops paginating; or the
+check-runs or workflow-runs fetch of the same step asks for more than 20 per
+page or stops paginating.
 """
 
 from __future__ import annotations
@@ -23,6 +25,10 @@ import yaml
 
 CI_YML = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
 JOBS_FETCH = re.compile(r"actions/runs/\$\{RUN_ID\}/jobs\?([^\"'\s]+)")
+OTHER_FETCHES = (
+    re.compile(r"commits/\$\{HEAD_SHA\}/check-runs\?([^\"'\s]+)"),
+    re.compile(r"actions/runs\?(head_sha=[^\"'\s]+)"),
+)
 MAX_JOBS_PER_PAGE = 20
 
 
@@ -44,6 +50,33 @@ def check_job_list_fetch(script: str) -> None:
         assert int(query["per_page"]) <= MAX_JOBS_PER_PAGE, query
         before = script[: fetch.start()].rsplit("gh api", 1)[-1]
         assert "--paginate" in before, before
+
+
+def check_other_fetches(script: str) -> None:
+    """Raise AssertionError unless the check-runs and workflow-runs fetches page by 20 or fewer."""
+    for pattern in OTHER_FETCHES:
+        fetches = list(pattern.finditer(script))
+        assert len(fetches) == 1, (pattern.pattern, len(fetches))
+        fetch = fetches[0]
+        query = dict(part.split("=", 1) for part in fetch.group(1).split("&"))
+        assert int(query["per_page"]) <= MAX_JOBS_PER_PAGE, query
+        before = script[: fetch.start()].rsplit("gh api", 1)[-1]
+        assert "--paginate" in before, before
+
+
+@pytest.mark.unit
+def test_ci_summary_reads_check_runs_and_workflow_runs_twenty_per_page() -> None:
+    check_other_fetches(_poll_step_script(CI_YML))
+
+
+@pytest.mark.unit
+def test_a_hundred_per_page_check_runs_fetch_is_caught() -> None:
+    # Negative control: the page size both fetches used before this change.
+    script = _poll_step_script(CI_YML).replace(
+        "check-runs?per_page=20", "check-runs?per_page=100"
+    )
+    with pytest.raises(AssertionError):
+        check_other_fetches(script)
 
 
 @pytest.mark.unit

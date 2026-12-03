@@ -6602,7 +6602,9 @@ jobs:
             # "every external context unobserved" (PENDING, not skipped), and
             # the next iteration retries the fetch.
             if gh api --paginate \
-                "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs?per_page=100" \
+                # OMN-25070: 20 per page, like the job list above (362 rows read the
+                # same at 20 and 100 per page on 2026-12-03).
+                "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs?per_page=20" \
                 --jq '.check_runs[]' > check_runs_raw.ndjson 2>/dev/null; then
               jq -s '.' check_runs_raw.ndjson > check_runs.json
             else
@@ -6623,7 +6625,8 @@ jobs:
             # and exists to bound the memory the slurp below can be made to
             # allocate on a re-run-heavy sha, not to change any verdict.
             if gh api --paginate \
-                "repos/${GH_REPO}/actions/runs?head_sha=${HEAD_SHA}&per_page=100" \
+                # OMN-25070: 20 per page, like the job list above.
+                "repos/${GH_REPO}/actions/runs?head_sha=${HEAD_SHA}&per_page=20" \
                 --jq '.workflow_runs[]' > workflow_runs_raw.ndjson 2>/dev/null; then
               jq -s '.[0:500]' workflow_runs_raw.ndjson > workflow_runs.json
             else
