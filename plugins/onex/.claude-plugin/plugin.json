@@ -10,9 +10,9 @@
   "license": "MIT",
   "requires": {
     "onex_cli": {
-      "package": "omnibase-core",
-      "min_version": "0.39.0",
-      "install_hint": "pipx install --python 3.12 'omnibase-core>=0.39.0'",
+      "package": "omninode-onex",
+      "min_version": "0.0.1.post2",
+      "install_hint": "pipx install --python 3.12 'omninode-onex>=0.0.1.post2'",
       "source_of_truth": "plugin-compat.yaml#min_runtime_version"
     },
     "python": ">=3.12"
