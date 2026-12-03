@@ -15,8 +15,7 @@ fired inside a subagent, and maps the input through the capture contract
 ``contract_hook_claude_capture.yaml``) into one ``ModelClaudeHookEvent``. That
 event is journalled as a ``hook.event`` record through the existing emit
 journal, and the singleton drainer publishes it to
-``onex.evt.omniclaude.hook-event.v1``. The topic is read from the emit
-registry by the drainer, never named here.
+``onex.evt.omniclaude.hook-event.v1`` (read from the emit registry, never named here).
 
 Every event carries the lineage the four legacy topics lack: ``session_id``,
 ``agent_id`` (null on the main thread), ``agent_type``, ``is_subagent``,
@@ -26,17 +25,14 @@ correlation and causation ids. Subagents share their parent's ``session_id``,
 so ``agent_id`` is the only discriminator between a subagent's tool calls and
 the main thread's.
 
-Every content field rides this event raw (operator RULING
-2026-10-15T04:24:42Z): the field name, the value exactly as the harness sent
-it, its length and a deterministic content-record id. Nothing is scrubbed and
-nothing is hashed.
+Every content field rides this event raw (operator RULING 2026-10-15T04:24:42Z):
+the field name, the value as the harness sent it, its length and a
+deterministic content-record id. Nothing is scrubbed or hashed.
 
 Payload encryption is one contract setting, ``payload_encryption`` in
 ``contract_hook_claude_capture.yaml``, off by default; see
 :func:`payload_encryption_enabled`. With it on, the payload is journalled
-sealed under a key read from the secret store
-(``omniclaude.handlers.handler_hook_payload_encryption``), and nothing is journalled when that
-key cannot be read.
+sealed, and nothing is journalled when the key cannot be read.
 
 The refusals, each fail-closed
 ------------------------------
@@ -44,46 +40,33 @@ Nothing is journalled, and the hook log says why, when:
 
 1. The operator opted out: ``OMNICLAUDE_HOOK_CAPTURE`` is ``0``, ``off``,
    ``false`` or ``no``.
-2. The local drainer does not list ``hook.event`` as publishable. A record the
-   drainer cannot resolve holds the journal head until it is dead-lettered
-   (the OMN-19074 outage shape), so an older drainer, or one on an omnimarket
-   without the registry entry, leaves capture off.
+2. The local drainer does not list ``hook.event`` as publishable: a record it
+   cannot resolve holds the journal head until dead-lettered (OMN-19074).
 3. The capture contract cannot be loaded.
 4. The hook is one this module must never observe: see ``NEVER_REGISTERED``.
 5. The hook-edge lane contract still lists ``hook.event`` under
-   ``produce_grant_pending``: the lane has no produce grant for its topic, and
-   an ungranted topic at the journal head stops the drain for every record
-   behind it (measured four times; see the contract). Deleting that entry is
-   the activation step, after the grant.
+   ``produce_grant_pending``: an ungranted topic at the journal head stops the
+   drain for every record behind it. Deleting that entry is the activation
+   step, after the grant.
 
 Why the contract is loaded by file path
 ---------------------------------------
 ``import omniclaude.hooks...`` runs the package ``__init__``, which imports
-``omnibase_infra`` and ``aiokafka`` (22 s cold, measured under OMN-19551).
-The contract module needs only ``pydantic``: loaded straight from its file it
-costs about 0.16 s, in a process the hook has already backgrounded, so the
-session never waits on it.
+``omnibase_infra`` and ``aiokafka`` (22 s cold, OMN-19551). The contract module
+needs only ``pydantic``: loaded from its file it costs about 0.16 s, in a
+process the hook has already backgrounded.
 
 Derived events (OMN-18946)
 --------------------------
-Two events ride this same topic and lineage with no harness hook behind them,
-because the facts they state are in no hook's stdin:
+Two events ride this topic and lineage with no harness hook behind them:
 
-* ``GuardRefusal``: a guard refused a call. A refused PreToolUse has no
-  PostToolUse to pair with, so the only trace of the refusal was a
-  rate-limited ledger FRICTION row that no event joins to. The refusal recorder
-  calls :func:`capture_guard_refusal` on EVERY refusal, before its own
-  rate limit, so each refused call has one event naming the guard and its
-  reason class (never the refusal's text), joined to the call by
-  ``tool_use_id``.
-* ``AssistantUsage``: tokens and model per assistant message. Stop,
-  SubagentStop and SessionEnd call :func:`capture_assistant_usage`, which reads
-  the transcript the hook names (see ``hook_transcript_usage``).
+* ``GuardRefusal``: the refusal recorder calls :func:`capture_guard_refusal` on
+  EVERY refusal, before its own rate limit, naming the guard and its reason
+  class (never the refusal's text), joined to the call by ``tool_use_id``.
+* ``AssistantUsage``: tokens and model per assistant message, from
+  :func:`capture_assistant_usage` (see ``hook_transcript_usage``).
 
-A failed tool call's content is captured here too
-(:func:`capture_failure_content`): PostToolUseFailure already reaches this
-script, and its tool input and error text go to ``content.captured`` under the
-same path as a completed call's.
+A failed tool call's content is captured too (:func:`capture_failure_content`).
 
 Fail-open like every hook on this path: always exits 0, never writes stdout.
 """
@@ -97,6 +80,7 @@ import os
 import re
 import socket
 import sys
+import time
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -276,39 +260,72 @@ def _prune_index(index_dir: Path, *, keep: Path) -> None:
             continue
 
 
+_MISS_MARK = "!miss"  # index entry "!miss <epoch>": searched, nothing there
+SIDECAR_MISS_TTL_S = 300  # a recorded miss is believed this long
+SIDECAR_SCAN_BUDGET_S = 2.0  # one search stops here and records a miss (OMN-20118)
+
+
+def _recall(entry: Path | None) -> str:
+    """An index entry's content: a run or project name, ``!miss`` while fresh, else ``""``."""
+    try:
+        text = entry.read_text("utf-8").strip() if entry else ""
+        kind, _, stamp = text.partition(" ")
+        if kind == _MISS_MARK:
+            return _MISS_MARK if time.time() - float(stamp) < SIDECAR_MISS_TTL_S else ""
+        return text
+    except (OSError, ValueError):
+        return ""
+
+
+def _scan_once(entry: Path | None, parent: Path, leaf: str) -> list[Path]:
+    """Every ``parent/*/leaf`` that exists, sorted, within the scan budget.
+
+    Listing every Workflow run (3,086 at 2.2 s a call) or every project
+    directory (6,471 at 1.3 to 3.3 s) happens once; the hit's parent name, or a
+    miss, is recorded in the index so a later call reads one small file.
+    """
+    deadline = time.monotonic() + SIDECAR_SCAN_BUDGET_S
+    found: list[Path] = []
+    try:
+        with os.scandir(parent) as children:
+            for child in children:
+                if time.monotonic() > deadline:
+                    _log(f"sidecar search of {parent.name} hit its budget")
+                    break
+                if os.path.exists(candidate := Path(child.path) / leaf):
+                    found.append(candidate)
+    except OSError:
+        pass
+    found.sort()
+    _remember_run(
+        entry, found[0].parent.name if found else f"{_MISS_MARK} {time.time()}"
+    )
+    return found
+
+
 def _workflow_sidecars(
     session_dir: Path, agent_id: str, index_dir: Path | None
 ) -> Iterator[Path]:
-    """A Workflow agent's sidecar: the indexed run first, else one search.
-
-    The search lists every run directory of the session
-    (``subagents/workflows/*/``), one ``opendir`` each: 492 of them per hook
-    call on the operator session of 2026-10-01, growing for as long as the
-    session lives, and 0.5 to 0.6 s per call at 24 concurrent captures
-    (OMN-20110). An agent's sidecar never moves, so the run id is recorded the
-    first time it is found and every later hook call of that agent opens one
-    small file instead of searching.
-    """
+    """A Workflow agent's sidecar: the indexed run, else one bounded search."""
     name = f"agent-{agent_id}.meta.json"
     workflows = session_dir / "subagents" / "workflows"
     entry = _index_entry(index_dir, session_dir, agent_id)
-    if entry is not None:
-        try:
-            run_id = entry.read_text(encoding="utf-8").strip()
-        except OSError:
-            run_id = ""
-        if run_id and _SAFE_ID.match(run_id):
-            indexed = workflows / run_id / name
-            if indexed.is_file():
-                yield indexed
-                return
-    try:
-        found = sorted(workflows.glob(f"*/{name}"))
-    except OSError:
-        return
-    if found:
-        _remember_run(entry, found[0].parent.name)
-    yield from found
+    recalled = _recall(entry)
+    if _SAFE_ID.match(recalled) and (workflows / recalled / name).is_file():
+        yield workflows / recalled / name
+    elif recalled != _MISS_MARK:
+        yield from _scan_once(entry, workflows, name)
+
+
+def _find_session_dirs(session_id: str, index_dir: Path | None) -> list[Path]:
+    """The session directory under the projects root; found once, then indexed."""
+    root = os.environ.get(lane_attribution.CLAUDE_PROJECTS_ENV)
+    base = Path(root) if root else Path.home() / ".claude" / "projects"
+    entry = _index_entry(index_dir, Path(session_id), "_project")
+    recalled = _recall(entry)
+    if _SAFE_ID.match(recalled) and (base / recalled / session_id).is_dir():
+        return [base / recalled / session_id]
+    return [] if recalled == _MISS_MARK else _scan_once(entry, base, session_id)
 
 
 def _sidecar_paths(
@@ -319,15 +336,10 @@ def _sidecar_paths(
 ) -> Iterator[Path]:
     """Where the harness writes ``agent-<agent id>.meta.json``, best first.
 
-    A Task/Agent spawn writes it to ``<session>/subagents/``; a Workflow agent
-    writes it to ``<session>/subagents/workflows/<run id>/``, and that run id
-    is the event's ``workflow_run_id``. The session directory is derived from
-    the transcript path (``<project>/<session>.jsonl``) so this never depends
-    on the harness's undocumented project-slug rule.
-
-    A generator: the caller stops at the first sidecar that reads, so a
-    Task/Agent spawn never reaches the workflow lookup at all, and a Workflow
-    agent reaches it through :func:`_workflow_sidecars`' index.
+    A Task/Agent spawn writes it to ``<session>/subagents/``, a Workflow agent to
+    ``<session>/subagents/workflows/<run id>/`` (the event's ``workflow_run_id``).
+    The session directory comes from the transcript path, never the harness's
+    project-slug rule. A generator: the caller stops at the first sidecar that reads.
     """
     name = f"agent-{agent_id}.meta.json"
     session_dirs: list[Path] = []
@@ -338,12 +350,7 @@ def _sidecar_paths(
         if transcript.parent.name == "subagents":
             session_dirs.append(transcript.parent.parent)
     if session_id and not session_dirs:
-        root = os.environ.get(lane_attribution.CLAUDE_PROJECTS_ENV)
-        base = Path(root) if root else Path.home() / ".claude" / "projects"
-        try:
-            session_dirs.extend(p for p in base.glob(f"*/{session_id}") if p.is_dir())
-        except OSError:
-            pass
+        session_dirs.extend(_find_session_dirs(session_id, index_dir))
     for session_dir in session_dirs:
         yield session_dir / "subagents" / name
     for session_dir in session_dirs:
