@@ -433,7 +433,8 @@ if (( _stale == 1 )); then
     elif [[ -z "${OMNI_HOME:-}" ]]; then
         say "  last tick outcome: UNRESOLVED — OMNI_HOME is unset, so ${_TICK_NOTICE_REL} cannot be located. No default is applied."
     else
-        say "  last tick outcome: no failure notice on disk — the last completed tick was clean, so the staleness is a MISSED fire, not a failed one."
+        # No failure notice means the tick did not fail, not that it missed its fire (OMN-17195: it fired daily while this clone sat 291 commits behind origin). Local refs only.
+        say "  last tick outcome: no failure notice on disk — the tick ran. This clone is behind origin by $(git -C "$_KB_ROOT" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo UNREADABLE) commit(s): above 0, a merged goal update never reached it, so run converge-canonical-clone.sh on it (never a hand checkout); at 0, the goal PR is open and unmerged or the tick did not fire."
     fi
 
     # A pending re-fire changes what the reader should DO. Printed after the
