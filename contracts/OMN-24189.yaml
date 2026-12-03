@@ -6,6 +6,13 @@ summary: >-
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn24189-ac1-dispatch-only:
+      - label: "AC1"
+        criterion_hash: "sha256:77250aaeec1d3721fce88547caeffe9b5abf94d04aa99aeed2c1f5e56d265c11"
+        proposed_by: lane=dod-closeout-bind-2026-12-03T0345Z-c3
+        accepted_by: lane=dod-closeout-accept-2026-12-03T0345Z-c3
 requirements:
   - id: req-omn24189-no-scheduled-pin-refresh
     statement: The sibling lock refresh runs only by workflow_dispatch; no schedule or other automatic trigger starts it.
@@ -56,6 +63,6 @@ dod_evidence:
     description: The workflow file parses and its trigger shape is asserted by the tests above; this hosted-runner check needs no deployed services and no deploy is triggered.
     source: manual
     checks:
-      - check_type: command
+      - check_type: test_passes
         check_value: uv run pytest tests/ci/test_sibling_lock_refresh_dispatch_only_omn23386.py tests/workflows/test_sibling_pin_train_omn19998.py -q --no-cov -p no:randomly
         cwd: ${OMNI_HOME}/omniclaude
