@@ -34,6 +34,7 @@ import importlib
 import importlib.util
 import json
 import re
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from types import ModuleType
@@ -49,6 +50,10 @@ if TYPE_CHECKING:
 LANE_SOURCE_SIDECAR_CLAIM = "sidecar+claim"
 LANE_SOURCE_PROMPT_CLAIM = "prompt+claim"
 LANE_SOURCE_PARENT_SESSION_CLAIM = "parent-session+claim"
+#: How long a named lane's open CLAIM may take to read back from the reader node, in seconds.
+#: Unset is one read; the registered ticket-creation hook sets it.
+SETTLE_ENV = "ONEX_LANE_CLAIM_SETTLE_S"
+MAX_SETTLE_S = 180.0
 #: The repository root, from ``src/omniclaude/nodes/<node>/handlers/<this file>``.
 _REPO_ROOT = Path(__file__).resolve().parents[5]
 #: The stdlib-only readers this module reuses rather than re-implements: the
@@ -295,16 +300,50 @@ def subagent_lane(
     # CLAIM, which confirms nothing.
     for lane in dict.fromkeys(x for x in (named, prompted, parent_lane) if x):
         reader.__dict__["READ_ARGS"] += f" --row-lane {reader.lane_cell(lane)}"
-    claims = reader.open_claims(environ)
-    if named and any(claim.get("lane") == named for claim in claims):
-        return named, named, LANE_SOURCE_SIDECAR_CLAIM, ""
-    if prompted and any(_claim_matches(c, prompted, parent) for c in claims):
-        return prompted, named or prompted, LANE_SOURCE_PROMPT_CLAIM, ""
+
+    def resolve() -> tuple[str, str, str, str] | None:
+        claims = reader.open_claims(environ)
+        if named and any(claim.get("lane") == named for claim in claims):
+            return named, named, LANE_SOURCE_SIDECAR_CLAIM, ""
+        if prompted and any(_claim_matches(c, prompted, parent) for c in claims):
+            return prompted, named or prompted, LANE_SOURCE_PROMPT_CLAIM, ""
+        if (
+            named
+            and parent_lane
+            and any(claim.get("lane") == parent_lane for claim in claims)
+        ):
+            return parent_lane, named, LANE_SOURCE_PARENT_SESSION_CLAIM, session_id
+        return None
+
+    # A CLAIM a lane appends over the bus is accepted by the ledger host at once, and reads back
+    # from the reader node only when the projection has caught up. The ledger's own durability
+    # probe allows 180 s for that, and the integration pass's act lane was refused for 113 s
+    # after its accepted CLAIM (pass 422, 2026-11-30, OMN-19998). A lane the sidecar, the prompt
+    # or the parent session names but no open CLAIM confirms is therefore read again until the
+    # settle ends. A lane with no CLAIM is still refused: the settle waits, it admits nothing.
+    settle = _settle_seconds(environ)
+    deadline = time.monotonic() + settle
+    pause = max(0.2, min(10.0, settle / 4))
+    while True:
+        found = resolve()
+        if found is not None:
+            return found
+        remaining = deadline - time.monotonic()
+        if not (named or prompted) or remaining <= 0:
+            break
+        time.sleep(min(pause, remaining))
     if not named:
         return "", prompted, "", ""
-    if parent_lane and any(claim.get("lane") == parent_lane for claim in claims):
-        return parent_lane, named, LANE_SOURCE_PARENT_SESSION_CLAIM, session_id
     return "", prompted or named, "", ""
+
+
+def _settle_seconds(environ: Mapping[str, str]) -> float:
+    """Seconds a named lane's open CLAIM may take to read back; ``0`` (one read) when unset."""
+    try:
+        value = float(environ.get(SETTLE_ENV, "0") or 0)
+    except ValueError:
+        return 0.0
+    return min(max(value, 0.0), MAX_SETTLE_S)
 
 
 class HandlerSubagentLaneResolve:

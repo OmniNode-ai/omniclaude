@@ -43,8 +43,9 @@ REPO_PLUGINS_DIR = PLUGIN_DIR.parent
 #: The package that registers the `delegate` subcommand into the `onex.cli`
 #: entry-point group. NOT the package that ships the `onex` executable.
 DELEGATE_PROVIDER = "omnibase-infra"
-#: The package whose [project.scripts] ships the `onex` executable itself.
-CONSOLE_SCRIPT_PROVIDER = "omnibase-core"
+#: The package whose [project.scripts] ships the `onex` command. It pins the
+#: delegate provider, so the hints name only this one (OMN-25070).
+CONSOLE_SCRIPT_PROVIDER = "omninode-onex"
 
 COMPAT_YAML = PLUGIN_DIR / "plugin-compat.yaml"
 PLUGIN_JSON = PLUGIN_DIR / ".claude-plugin" / "plugin.json"
@@ -105,8 +106,11 @@ class TestPluginRequiresOnexCli:
         assert onex_cli.get("console_script_package") == CONSOLE_SCRIPT_PROVIDER
         assert onex_cli.get("console_script_min_version")
 
-    def test_install_hint_installs_both_packages(self, plugin_manifest: dict) -> None:
-        """An install hint naming only one package cannot produce a working CLI.
+    def test_install_hint_installs_the_launcher_package(
+        self, plugin_manifest: dict
+    ) -> None:
+        """Only the package that ships `onex` can put it on PATH (OMN-25070);
+        test_install_works.py proves it brings the subcommand and node with it.
 
         This is the assertion the pre-OMN-16041 suite lacked: it checked that
         three manifests agreed with each other, which they did -- on a hint that
@@ -115,9 +119,6 @@ class TestPluginRequiresOnexCli:
         onex_cli = plugin_manifest["requires"]["onex_cli"]
         for key in ("install_hint", "install_hint_pipx"):
             hint = onex_cli.get(key, "")
-            assert DELEGATE_PROVIDER in hint, (
-                f"{key} must install {DELEGATE_PROVIDER} (provides `delegate`)"
-            )
             assert CONSOLE_SCRIPT_PROVIDER in hint, (
                 f"{key} must install {CONSOLE_SCRIPT_PROVIDER} (provides `onex`)"
             )
@@ -151,7 +152,7 @@ class TestMarketplaceRequiresOnexCli:
         )
         assert "onex_cli" in onex_entry["requires"]
 
-    def test_install_hint_installs_both_packages(
+    def test_install_hint_installs_the_launcher_package(
         self, marketplace_manifest: dict
     ) -> None:
         onex_entry = next(
@@ -160,7 +161,7 @@ class TestMarketplaceRequiresOnexCli:
         onex_cli = onex_entry["requires"]["onex_cli"]
         for key in ("install_hint", "install_hint_pipx"):
             hint = onex_cli.get(key, "")
-            assert DELEGATE_PROVIDER in hint and CONSOLE_SCRIPT_PROVIDER in hint
+            assert CONSOLE_SCRIPT_PROVIDER in hint
             assert "uv run" not in hint
         assert "pipx" in onex_cli["install_hint_pipx"]
 
