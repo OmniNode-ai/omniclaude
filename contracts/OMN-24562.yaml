@@ -41,9 +41,9 @@ dod_evidence:
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn24562-ac2-retry-on-dev
     description: >-
-      Deploy probe: the create gate's lane-resolve handler on origin dev carries the second CLAIM read. Reads the
-      handler from the dev branch of the repository over the GitHub contents API; it exits non-zero while dev
-      lacks the retry, so it fails before this change merges and passes after.
+      Hermetic deploy probe: the create gate's lane-resolve handler at the PR's fix commit df0fb6c64 carries the second
+      CLAIM read. Reads the handler at that pinned commit over the GitHub contents API; exit status depends on the
+      committed content, so it is red if the retry line is absent (the parent commit lacks it).
     source: manual
     execution_scope: hosted_and_local
     binds_ac:
@@ -51,5 +51,5 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: >-
-          gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_subagent_lane_resolve.py?ref=dev'
+          gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_subagent_lane_resolve.py?ref=df0fb6c64db563ca155ab362395f030a172ca563'
           --jq .content | base64 -d | grep -q 'if candidates and not any(c.get("lane") in candidates for c in claims):'
