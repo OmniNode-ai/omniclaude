@@ -8,6 +8,18 @@ interface_change: true
 interfaces_touched:
   - topics
   - events
+context:
+  ac_binding_provenance:
+    dod-omn24302-ac1-generator-check:
+      - label: "AC1"
+        criterion_hash: "sha256:a169ef5c61a7f9c83661188de5cfeb0a2bed5a3ba1a73fd51836ca8f63316407"
+        proposed_by: lane=dod-closeout-bind-2026-12-03T2345Z-c2
+        accepted_by: lane=dod-closeout-accept-2026-12-03T2345Z-c2
+    dod-omn24302-ac2-planted-credential:
+      - label: "AC2"
+        criterion_hash: "sha256:9700184603dc8bca4f5ef8aeb533d2a97b4c704949e53fd62057e862c5620bd1"
+        proposed_by: lane=dod-closeout-bind-2026-12-03T2345Z-c2
+        accepted_by: lane=dod-closeout-accept-2026-12-03T2345Z-c2
 requirements:
   - id: req-omn24302-registry-projects-redaction
     statement: The generated EVENT_REGISTRY entry for content.captured carries the redact_capture publish transform that omnimarket's emit registry declares.
