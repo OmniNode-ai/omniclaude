@@ -97,22 +97,6 @@ def _sensitive(text: str) -> bool:
     return bool(_gate_why(text))
 
 
-def _prompt_intent(prompt: str) -> str:
-    """The classifier's intent, asked only for a prompt the node may delegate.
-    The intent only picks a delegated prompt's task class, and importing the
-    classifier took about 2.5 s of every prompt (OMN-23413, measured
-    2026-12-04): a prompt the node keeps with Claude skips it. A classifier
-    error exits 1 and the .sh passes the prompt to Claude."""
-    from omnimarket.nodes.node_hook_delegate_effect.handlers.handler_prompt_delegate import (
-        skip_reason,
-    )
-
-    if skip_reason(prompt) is not None:
-        return ""
-    tc = _import_classifier()  # the TaskClassifier
-    return tc.is_delegatable(prompt).classified_intent if tc else ""
-
-
 def main() -> int:
     t0 = time.monotonic()
     # OMN-23413: the answering node; if missing, exit 1 and the .sh passes through
@@ -148,7 +132,10 @@ def main() -> int:
             return 0
         # AC33: every prompt goes to delegation first; Claude answers what it cannot.
         prompt = str(fields.get("prompt", ""))
-        intent = _prompt_intent(prompt)
+        # The intent only picks a task class; a classifier error exits 1 and the
+        # .sh passes the prompt to Claude.
+        tc = _import_classifier()  # the TaskClassifier
+        intent = tc.is_delegatable(prompt).classified_intent if tc else ""
         request = models.ModelPromptDelegateRequest.of(
             fields, session_id, _sensitive(prompt), intent, limit
         )

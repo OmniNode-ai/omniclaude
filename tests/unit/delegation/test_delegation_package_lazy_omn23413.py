@@ -61,7 +61,7 @@ def test_importing_the_bus_still_imports_the_bus() -> None:
     assert _loaded_after("import omniclaude.delegation.bus_bootstrap") != []
 
 
-@pytest.mark.parametrize("name", sorted(delegation.__all__))
+@pytest.mark.parametrize("name", sorted(delegation._DEFINED_IN))
 def test_every_exported_name_still_resolves(name: str) -> None:
     """P2: each name is the object its own module defines."""
     value = getattr(delegation, name)
