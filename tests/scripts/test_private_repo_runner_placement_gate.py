@@ -1832,12 +1832,15 @@ def test_the_declaration_needs_no_comment_marker(tmp_path: Path) -> None:
     assert _run_eligible(module, root, tmp_path, _rulings_file(tmp_path)) == 0
 
 
-def test_the_shipped_registry_carries_only_the_two_2026_11_19_rulings() -> None:
-    """RULING 2026-11-19T17:59:10Z restored eligibility for one private repo.
+def test_the_shipped_registry_carries_only_the_2026_11_19_and_2026_11_20_rulings() -> (
+    None
+):
+    """RULING 2026-11-20T17:06:14Z restored eligibility for one private repo.
 
     The 2026-10-19 withdrawal emptied this registry because GitHub had
     reported 90 percent of the included Enterprise Actions minutes used. The
-    2026-11-19 ruling amends it on measurement: over Nov 1 to 19 the org ran
+    operator's 2026-11-19 go-ahead, recorded on the ledger as RULING
+    2026-11-20T17:06:14Z, amends it on measurement: over Nov 1 to 19 the org ran
     6,858,162 Actions Linux minutes at $41,149 gross and net $0.00, 100
     percent covered on every one of the 19 days. RULING 2026-11-19T19:01:11Z
     then named a second private repository, whose CI imports a package that
@@ -1850,10 +1853,13 @@ def test_the_shipped_registry_carries_only_the_two_2026_11_19_rulings() -> None:
     """
     module = _module()
     rulings = module.load_hosted_rulings(module.DEFAULT_HOSTED_RULINGS)
-    assert sorted(rulings) == ["2026-11-19T17:59:10Z", AVX2_RULING_TS]
-    first = rulings["2026-11-19T17:59:10Z"]
-    assert first.lane == "hosted-runner-reversal"
-    assert first.ticket == "OMN-17427"
+    assert sorted(rulings) == [AVX2_RULING_TS, "2026-11-20T17:06:14Z"]
+    # 2026-11-19T17:59:10Z carries no RULING row on the ledger; the entry cites
+    # the row that does.
+    assert "2026-11-19T17:59:10Z" not in rulings
+    first = rulings["2026-11-20T17:06:14Z"]
+    assert first.lane == "orchestrator-31d9-swarm"
+    assert first.ticket == "OMN-25674"
     assert first.label_families == ("ubuntu",)
     # sha256 of the one lowercased owner/name the ruling covers. The name
     # itself stays out of this public tree, which is why the registry keys
