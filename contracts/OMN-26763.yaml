@@ -38,12 +38,12 @@ dod_evidence:
         check_value: "uv run pytest tests/workflows/test_public_repo_hygiene_workflows.py -q --no-cov -k one_parent_checkout"
         cwd: "."
   - id: dod-ac2-two-parent-unchanged
-    description: "AC2: a merge ref whose second parent is the head still resolves its first parent, HEAD unmoved"
+    description: "AC2: a merge ref whose second parent is the head still resolves its first parent, HEAD unmoved; selected together with the one-parent case so the check fails on the merge base, which refuses the one-parent checkout"
     source: manual
     binds_ac: [AC2]
     checks:
       - check_type: test_passes
-        check_value: "uv run pytest tests/workflows/test_public_repo_hygiene_workflows.py -q --no-cov -k two_parent_merge_ref"
+        check_value: "uv run pytest tests/workflows/test_public_repo_hygiene_workflows.py -q --no-cov -k 'two_parent_merge_ref or one_parent_checkout'"
         cwd: "."
   - id: dod-ac3-unfetchable-fails-closed
     description: "AC3: a head the remote does not hold, and a head with no merge base, each exit non-zero with the gate-did-not-run error and write no output"
