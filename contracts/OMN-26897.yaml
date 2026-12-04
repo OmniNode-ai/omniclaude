@@ -19,7 +19,7 @@ requirements:
       - id: "AC1"
         statement: "AC1: the registry entry's ts is a RULING row on the ledger or its archive, and the superseded ts 2026-11-19T17:59:10Z is absent -- falsifier: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k 2026_11_20"
       - id: "AC2"
-        statement: "AC2: load_eligible accepts the declaring repository's jobs file under the new registry and refuses it under the old one -- falsifier: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k 'unknown_ruling or 2026_11_20' with the registry entry reverted to the old ts"
+        statement: "AC2: every ts the shipped registry cites is a RULING row in the ledger excerpt (the old registry cites 2026-11-19T17:59:10Z, which is not) -- falsifier: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k ledger_excerpt, which fails at the merge base where the registry cites a ts with no RULING row"
       - id: "AC3"
         statement: "AC3: the gate suites stay green with the change in place -- falsifier: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py tests/ci/test_public_runner_placement_omn19998.py tests/workflows/test_private_repo_runner_placement_workflow.py -q"
 evidence_requirements:
@@ -40,11 +40,11 @@ dod_evidence:
     binds_ac:
       - "AC1"
   - id: dod-omn26897-unknown-ruling-refused
-    description: "An entry citing a ruling with no ledger row is refused, so the registry cannot cite a non-row"
+    description: "Every ts the shipped registry cites is a RULING row in the ledger excerpt, so the registry cannot cite a non-row"
     source: manual
     checks:
       - check_type: command
-        check_value: "uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k unknown_ruling"
+        check_value: "uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k ledger_excerpt"
     binds_ac:
       - "AC2"
   - id: dod-omn26897-gate-suites

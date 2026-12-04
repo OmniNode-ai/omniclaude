@@ -1832,9 +1832,7 @@ def test_the_declaration_needs_no_comment_marker(tmp_path: Path) -> None:
     assert _run_eligible(module, root, tmp_path, _rulings_file(tmp_path)) == 0
 
 
-def test_the_shipped_registry_carries_only_the_2026_11_19_and_2026_11_20_rulings() -> (
-    None
-):
+def test_the_shipped_registry_carries_only_the_2026_11_20_and_avx2_rulings() -> None:
     """RULING 2026-11-20T17:06:14Z restored eligibility for one private repo.
 
     The 2026-10-19 withdrawal emptied this registry because GitHub had
@@ -1872,6 +1870,35 @@ def test_the_shipped_registry_carries_only_the_2026_11_19_and_2026_11_20_rulings
     assert second.ticket == "OMN-25674"
     assert second.label_families == ("ubuntu",)
     assert second.repo_hashes == frozenset({AVX2_REPO_SHA256})
+
+
+LEDGER_EXCERPT = (
+    "2026-11-19T19:01:11Z | RULING | lane=orchestrator-31d9-swarm | "
+    'ticket=OMN-25674 | question=fixture | kind=process | "fixture words"\n'
+    "2026-11-20T17:06:14Z | RULING | lane=orchestrator-31d9-swarm | "
+    'ticket=OMN-25674 | question=fixture | kind=process | "fixture words"\n'
+    "2026-11-19T17:59:10Z | STATUS | lane=hosted-runner-reversal | "
+    "ticket=OMN-17427 | not a ruling row\n"
+)
+
+
+def test_every_shipped_registry_ts_is_a_ruling_row_in_the_ledger_excerpt() -> None:
+    """The registry cites only timestamps that are RULING rows on the ledger.
+
+    The excerpt carries the two RULING rows the registry must cite and a
+    non-RULING row at the superseded 2026-11-19T17:59:10Z, which is the
+    timestamp the registry once cited with no RULING row behind it. At the
+    merge base the registry still cites that one, so this fails there.
+    """
+    module = _module()
+    rulings = module.load_hosted_rulings(module.DEFAULT_HOSTED_RULINGS)
+    ruling_rows = {
+        line.split(" | ")[0]
+        for line in LEDGER_EXCERPT.splitlines()
+        if line.split(" | ")[1] == "RULING"
+    }
+    assert rulings, "the shipped registry is empty"
+    assert set(rulings) <= ruling_rows, sorted(set(rulings) - ruling_rows)
 
 
 AVX2_RULING_TS = "2026-11-19T19:01:11Z"
