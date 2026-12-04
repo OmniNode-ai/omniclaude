@@ -1,0 +1,57 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-26897
+title: "The hosted-runner ruling registry cites the real ruling row"
+summary: >
+  The hosted-rulings registry cited a ruling timestamp that is no RULING row on
+  the ledger or its archive, so the placement gate's ledger check refused every
+  declaring repository's commit. The entry now cites RULING 2026-11-20T17:06:14Z,
+  the ledger record of the operator's 2026-11-19 go-ahead. Scope is unchanged:
+  the same one repository digest and the ubuntu label family. The gate code is
+  unchanged.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn26897-registry-cites-real-row
+    statement: "config/private_repo_hosted_rulings.yaml cites a ts that is a RULING row, and the gate admits the declaring repository's jobs under it."
+    acceptance:
+      - id: "AC1"
+        statement: "AC1: the registry entry's ts is a RULING row on the ledger or its archive, and the superseded ts 2026-11-19T17:59:10Z is absent -- falsifier: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k 2026_11_20"
+      - id: "AC2"
+        statement: "AC2: load_eligible accepts the declaring repository's jobs file under the new registry and refuses it under the old one -- falsifier: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k 'unknown_ruling or 2026_11_20' with the registry entry reverted to the old ts"
+      - id: "AC3"
+        statement: "AC3: the gate suites stay green with the change in place -- falsifier: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py tests/ci/test_public_runner_placement_omn19998.py tests/workflows/test_private_repo_runner_placement_workflow.py -q"
+evidence_requirements:
+  - kind: tests
+    description: "The registry pin, the unknown-ruling refusal and the placement workflow tests pass."
+    command: "uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py tests/ci/test_public_runner_placement_omn19998.py tests/workflows/test_private_repo_runner_placement_workflow.py -q"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn26897-registry-pin
+    description: "The shipped registry carries the 2026-11-20T17:06:14Z ruling and not the 2026-11-19T17:59:10Z one"
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k 2026_11_20"
+    binds_ac:
+      - "AC1"
+  - id: dod-omn26897-unknown-ruling-refused
+    description: "An entry citing a ruling with no ledger row is refused, so the registry cannot cite a non-row"
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k unknown_ruling"
+    binds_ac:
+      - "AC2"
+  - id: dod-omn26897-gate-suites
+    description: "The placement gate, public placement and workflow suites pass"
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py tests/ci/test_public_runner_placement_omn19998.py tests/workflows/test_private_repo_runner_placement_workflow.py -q"
+    binds_ac:
+      - "AC3"
