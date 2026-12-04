@@ -29,6 +29,14 @@ requirements:
       real installer and TUI tests cover ON, repeated ON, OFF, upgrade from the classic prompt hook, and
       rollback; OFF removes owned delegation registrations including the history helper. Unrelated settings
       stay unchanged. Do not run the classic answer-producing hook and mod together.'
+- id: req-omn23413-ac56-hook-imports
+  statement: The prompt hook does not load the event bus.
+  acceptance:
+  - id: AC56
+    statement: Importing omniclaude.delegation.sensitivity_gate or omniclaude.lib.task_classifier does
+      not import omniclaude.delegation.bus_bootstrap or omnibase_infra.event_bus.event_bus_kafka, and
+      every name the package exported still resolves, on first use, to the object its own module defines
+      (Amendment 25).
 evidence_requirements:
 - kind: tests
   description: The customer-asset and installer tests pass
@@ -63,6 +71,18 @@ dod_evidence:
   - check_type: test_passes
     check_value: uv run pytest tests/scripts/test_native_delegation_install.py tests/scripts/test_one_delegation_hook_omn23413.py
       tests/unit/hooks/scripts/test_native_delegation_mod.py -q --no-cov
+    cwd: ${OMNI_HOME}/omniclaude
+- id: dod-omn23413-ac56-hook-imports
+  description: Importing the sensitivity gate or the task classifier no longer imports bus_bootstrap or
+    the Kafka event bus, with a positive control that importing bus_bootstrap is seen; every exported
+    name resolves to its own module's object. The test file does not exist at the merge base.
+  source: manual
+  execution_scope: hosted_and_local
+  binds_ac:
+  - AC56
+  checks:
+  - check_type: test_passes
+    check_value: uv run pytest tests/unit/delegation/test_delegation_package_lazy_omn23413.py -q --no-cov
     cwd: ${OMNI_HOME}/omniclaude
 - id: dod-omn23413-omniclaude-lab-proof
   description: Runs the customer-asset, installer and delegation hook runner tests on a lab host at the
