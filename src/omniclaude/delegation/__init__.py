@@ -11,7 +11,7 @@ the Claude Code prompt hook (measured 2026-12-04).
 from __future__ import annotations
 
 import importlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from omniclaude.delegation.bus_bootstrap import (
@@ -75,7 +75,7 @@ _DEFINED_IN: dict[str, str] = {
 }
 
 
-def __getattr__(name: str) -> Any:
+def __getattr__(name: str) -> object:
     module = _DEFINED_IN.get(name)
     if module is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
