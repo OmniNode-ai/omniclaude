@@ -2163,7 +2163,7 @@ class TestSweepIsWiredIntoTheProductionPoller:
     def test_the_poller_fetches_the_runs_and_passes_both_new_flags(self) -> None:
         step = self._poll_step()
         run = str(step["run"])
-        assert "actions/runs?head_sha=${HEAD_SHA}&per_page=100" in run, (
+        assert "actions/runs?head_sha=${HEAD_SHA}&per_page=20" in run, (
             "the poller does not fetch the workflow runs, so L5 resolves no "
             "events and every row is swept blind"
         )
