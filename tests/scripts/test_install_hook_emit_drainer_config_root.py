@@ -31,6 +31,9 @@ def installer(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     for literal in re.findall(r'\[\[ -x "([^"]*python3\.13)" \]\]', source):
         source = source.replace(f'"{literal}"', f'"{sys.executable}"')
     script.write_text(source)
+    handler = "src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_drainer_state_dir_check.py"
+    (repo / handler).parent.mkdir(parents=True)
+    shutil.copy2(ROOT / handler, repo / handler)
     commands = tmp_path / "bin"
     commands.mkdir()
     for name in ("launchctl", "plutil"):
@@ -207,3 +210,45 @@ def test_fresh_profile_hook_default_differs_from_drainer_without_explicit_state(
     assert rendered["EnvironmentVariables"]["ONEX_STATE_DIR"] == str(
         script.parents[2] / ".onex_state"
     )
+
+
+def _write_hooks_env(env: dict[str, str], state: Path) -> None:
+    env_file = Path(env["HOME"]) / ".omnibase/.env"
+    env_file.parent.mkdir(parents=True, exist_ok=True)
+    env_file.write_text(f"ONEX_STATE_DIR={state}\n")
+
+
+def test_state_dir_mismatch_with_hooks_refuses_install_and_alarms(
+    installer: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    """OMN-20109: a drainer pointed at a folder the hooks do not write is refused."""
+    script, env = installer
+    alert = script.parents[1] / "plugins/onex/hooks/scripts/alert-channel.sh"
+    alert.parent.mkdir(parents=True)
+    marker = tmp_path / "alarm.txt"
+    alert.write_text(
+        f'alert_channel_alarm() {{ printf "%s|%s" "$1" "$2" > "{marker}"; }}\n'
+    )
+    _write_hooks_env(env, tmp_path / "hooks-state")
+    env["ONEX_STATE_DIR"] = str(tmp_path / "other-state")
+
+    result = run(script, env, "--dry-run")
+
+    assert result.returncode == 1
+    assert "refused" in result.stderr
+    assert str(tmp_path / "hooks-state") in result.stderr
+    assert "hook-emit-drainer-state-dir|" in marker.read_text()
+    assert not (Path(env["HOME"]) / "Library/LaunchAgents").exists()
+
+
+def test_state_dir_matching_hooks_installs(
+    installer: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    script, env = installer
+    _write_hooks_env(env, tmp_path / "state")
+    env["ONEX_STATE_DIR"] = str(tmp_path / "state") + "/"
+
+    result = run(script, env, "--dry-run")
+
+    assert result.returncode == 0, result.stderr
+    assert "refused" not in result.stderr

@@ -108,6 +108,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import importlib
 import importlib.metadata
 import json
 import logging
@@ -118,7 +119,6 @@ import stat
 import sys
 import time
 from collections.abc import Callable, Collection
-from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -606,65 +606,22 @@ def _legacy_topic_to_semantic_event() -> dict[str, str] | None:
     }
 
 
-def migrate_legacy_journal(journal_dir: Path) -> tuple[int, int]:
-    """Convert known FQ journal records once and quarantine the rest.
+_MIGRATION_HANDLER = (
+    "omniclaude.nodes.node_hook_refusal_record_effect.handlers"
+    ".handler_journal_legacy_migration"
+)
 
-    Conversion is atomic per file and retains the original payload,
-    correlation ID, event ID, and queue time. An FQ record whose topic is no
-    longer contract-declared is never acked or sent to the broker: it is moved
-    byte-for-byte into ``quarantine/`` for manual resolution.
+
+def migrate_legacy_journal(
+    journal_dir: Path, *, limit: int | None = None
+) -> tuple[int, int]:
+    """Convert known FQ journal records once and quarantine the rest (streamed).
+
+    The handler is imported at call time: the plugin venv carries omniclaude, and
+    this module must still load under a bare interpreter.
     """
-    topic_to_event = _legacy_topic_to_semantic_event()
-    if topic_to_event is None:
-        return 0, 0
-
-    migrated = 0
-    quarantined = 0
-    for entry in journal.list_pending(journal_dir):
-        legacy_topic = entry.record.event_type
-        if not legacy_topic.startswith("onex."):
-            continue
-        semantic_event = topic_to_event.get(legacy_topic)
-        if semantic_event is not None:
-            converted = replace(entry.record, event_type=semantic_event)
-            tmp = entry.path.with_name(f".{entry.path.name}.migration.tmp")
-            try:
-                tmp.write_text(converted.to_json(), encoding="utf-8")
-                tmp.replace(entry.path)
-                migrated += 1
-            except OSError as exc:
-                logger.error(
-                    "cannot migrate legacy journal record %s: %s", entry.path, exc
-                )
-                try:
-                    tmp.unlink()
-                except OSError:
-                    pass
-            continue
-
-        quarantine = journal_dir / _QUARANTINE_DIRNAME
-        target = quarantine / entry.path.name
-        try:
-            quarantine.mkdir(parents=True, exist_ok=True)
-            entry.path.replace(target)
-            quarantined += 1
-            journal.record_loss(
-                journal_dir,
-                disposition="dead-lettered",
-                record=entry.record,
-                journal_file=target.name,
-                detail=f"unclassified legacy topic {legacy_topic}",
-            )
-            logger.error(
-                "quarantined unclassified legacy journal record %s (%s)",
-                entry.record.event_id,
-                legacy_topic,
-            )
-        except OSError as exc:
-            logger.error(
-                "cannot quarantine legacy journal record %s: %s", entry.path, exc
-            )
-    return migrated, quarantined
+    h = importlib.import_module(_MIGRATION_HANDLER)
+    return h.migrate(journal_dir, limit, journal, _legacy_topic_to_semantic_event)
 
 
 def _overtaken_by_phrase(overtaken_by: journal.JournalEntry | None) -> str:
@@ -1020,13 +977,6 @@ def run(
         )
 
     emitter = _Emitter(on_unpublishable=_record_unpublishable)
-    migrated, quarantined = migrate_legacy_journal(journal_dir)
-    if migrated or quarantined:
-        logger.info(
-            "legacy journal migration: migrated=%d quarantined=%d",
-            migrated,
-            quarantined,
-        )
     logger.info("draining %s (pid %s)", journal_dir, os.getpid())
 
     # OMN-18471 AC4. The alert that is supposed to notice this process
@@ -1086,6 +1036,15 @@ def run(
                         RELOAD_EXIT_CODE,
                     )
                     return RELOAD_EXIT_CODE
+            migrated, quarantined = migrate_legacy_journal(
+                journal_dir, limit=DEFAULT_BATCH_LIMIT
+            )
+            if migrated or quarantined:
+                logger.info(
+                    "legacy journal migration: migrated=%d quarantined=%d",
+                    migrated,
+                    quarantined,
+                )
             cycle_started = time.perf_counter()
             published, failed, dead_lettered = drain_once(
                 journal_dir,

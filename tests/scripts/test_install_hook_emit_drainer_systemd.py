@@ -54,6 +54,9 @@ def _prepare(tmp_path: Path) -> tuple[Path, dict[str, str], Path, Path]:
     installer = repo_root / "scripts" / "install-hook-emit-drainer.sh"
     installer.parent.mkdir(parents=True)
     shutil.copy2(_REPO_ROOT / "scripts" / "install-hook-emit-drainer.sh", installer)
+    handler = "src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_drainer_state_dir_check.py"
+    (repo_root / handler).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(_REPO_ROOT / handler, repo_root / handler)
     template = repo_root / "scripts" / "systemd" / _UNIT
     template.parent.mkdir(parents=True)
     shutil.copy2(_SYSTEMD_TEMPLATE, template)
