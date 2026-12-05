@@ -70,14 +70,14 @@ dod_evidence:
     check_value: uv run pytest tests/hooks/test_ticket_creation_guard_reader_unreadable_omn24562.py -q
     cwd: ${OMNI_HOME}/omniclaude
 - id: dod-omn24562-ac2-retry-on-dev
-  description: 'Hermetic deploy probe: the create gate''s lane-resolve handler at the PR''s fix commit df0fb6c64 carries the
-    second CLAIM read. Reads the handler at that pinned commit over the GitHub contents API; exit status depends on the committed
-    content, so it is red if the retry line is absent (the parent commit lacks it).'
+  description: 'Hermetic probe: the create gate''s lane-resolve handler in the tree the check runs in carries the second
+    CLAIM read. It reads the file in its own tree, so it is red at the merge base, which lacks the retry line, and green at
+    the head.'
   source: manual
   execution_scope: hosted_and_local
   binds_ac:
   - AC2
   checks:
   - check_type: command
-    check_value: gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_subagent_lane_resolve.py?ref=df0fb6c64db563ca155ab362395f030a172ca563'
-      --jq .content | base64 -d | grep -c 'if candidates and not any(c.get("lane") in candidates for c in claims):'
+    check_value: grep -c 'if candidates and not any(c.get("lane") in candidates for c in claims):' src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_subagent_lane_resolve.py
+    cwd: ${OMNI_HOME}/omniclaude
