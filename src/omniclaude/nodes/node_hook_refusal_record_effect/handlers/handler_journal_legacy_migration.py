@@ -19,6 +19,7 @@ from __future__ import annotations
 import heapq
 import logging
 import os
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -32,6 +33,10 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+# Shape of a fully-qualified legacy topic: namespace, kind, producer and event, version.
+# A semantic event type ("tool.executed") has no kind segment, so it never matches.
+_LEGACY_TOPIC_SHAPE = re.compile(r"[a-z0-9-]+\.(?:evt|cmd)\.[a-z0-9.-]+\.v\d+")
 
 
 def oldest_record_names(journal_dir: Path, limit: int | None) -> Iterator[str]:
@@ -76,7 +81,7 @@ def migrate_pass(
         except (OSError, ValueError, KeyError):
             continue
         legacy_topic = record.event_type
-        if not legacy_topic.startswith("onex."):
+        if _LEGACY_TOPIC_SHAPE.fullmatch(legacy_topic) is None:
             continue
         if not loaded:
             topics, loaded = resolve_topics(), True
