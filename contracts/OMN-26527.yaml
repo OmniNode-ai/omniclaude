@@ -72,3 +72,16 @@ dod_evidence:
           && ! grep -Fq 'scripts/lane_identity.py' config/ledger_file_census_ratchet.yaml
           && ! grep -Fq 'scripts/private_repo_runner_placement_gate.py' config/ledger_file_census_ratchet.yaml
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn26527-ac2-read-bound
+    description: >-
+      The lane liveness read bound outlasts the slowest measured read of the reader node (42.2 s) and stays within
+      the 60 s a hook may wait; a live lane reads ALIVE when the reader answers that slowly. At the merge base the
+      bound is 25 s, the first of these tests fails there and the second does not exist.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/test_runtime_readers_ledger_bus.py -k read_bound -q
+        cwd: ${OMNI_HOME}/omniclaude
