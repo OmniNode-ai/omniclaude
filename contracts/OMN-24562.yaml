@@ -1,41 +1,105 @@
-schema_version: "1.0.0"
+schema_version: 1.0.0
 ticket_id: OMN-24562
-title: "The push guard binds a lane to rulings on its own ticket, its parent ticket, process rulings and ticketless rulings"
-summary: >
-  The ruling re-read owed an ACK for every ruling since the lane's CLAIM. It now binds the lane to a ruling that
-  names no ticket, is of kind process, or names the ticket or parent ticket of the lane's newest CLAIM; other
-  tickets' rulings are journalled and owe no ACK. The ACK shape, journal and digest are unchanged.
+title: The push guard binds a lane to rulings on its own ticket; the create gate retries an unreadable CLAIM read
+summary: The ruling re-read owed an ACK for every ruling since the lane's CLAIM. It now binds the lane to a ruling that names
+  no ticket, is of kind process, or names the ticket or parent ticket of the lane's newest CLAIM; other tickets' rulings are
+  journalled and owe no ACK. The ACK shape, journal and digest are unchanged. Separately, the create gate's CLAIM read makes
+  one more attempt on reader exit 69 (OMN-24562 AC2); a reader that never answers still refuses.
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
 requirements:
-  - id: req-omn24562-ruling-binding
-    statement: The push guard binds a lane to the rulings that concern it.
-    acceptance:
-      - id: AC1
-        statement: "AC1: a ruling on another ticket with kind decision does not refuse a publish, and same-ticket, parent-ticket, process and ticketless rulings still refuse without an exact ACK -- falsifier: the other-ticket ruling refuses, or any control passes without an ACK"
+- id: req-omn24562-ruling-binding
+  statement: The push guard binds a lane to the rulings that concern it.
+  acceptance:
+  - id: AC1
+    statement: 'AC1: a ruling on another ticket with kind decision does not refuse a publish, and same-ticket, parent-ticket,
+      process and ticketless rulings still refuse without an exact ACK -- falsifier: the other-ticket ruling refuses, or any
+      control passes without an ACK'
 evidence_requirements:
-  - kind: tests
-    description: "The ruling re-read suite passes with the other-ticket RED case and the four controls"
-    command: "uv run pytest tests/hooks/test_ledger_ruling_reread.py -q --no-cov"
+- kind: tests
+  description: The ruling re-read suite passes with the other-ticket RED case and the four controls
+  command: uv run pytest tests/hooks/test_ledger_ruling_reread.py -q --no-cov
+- kind: tests
+  description: The two reader-unreadable tests pass at the head and fail at the merge base.
+  command: uv run pytest tests/hooks/test_ticket_creation_guard_reader_unreadable_omn24562.py -q
 emergency_bypass:
   enabled: false
-  justification: ""
-  follow_up_ticket_id: ""
+  justification: ''
+  follow_up_ticket_id: ''
 dod_evidence:
-  - id: dod-omn24562-ac1-ruling-binding
-    description: "A decision ruling on another ticket is journalled and owes no ACK; same-ticket, parent-ticket, process and ticketless rulings still refuse. Fails at the merge base, which refuses the other-ticket ruling."
-    source: manual
-    binds_ac: [AC1]
-    checks:
-      - check_type: test_passes
-        check_value: "uv run pytest tests/hooks/test_ledger_ruling_reread.py -q --no-cov -k 'another_ticket or still_refuse or parent_ticket'"
-        cwd: "."
-  - id: dod-omn24562-ac1-ruling-binding-deploy-probe
-    description: "The ruling re-read rows module at the commit that adds it, read from GitHub, defines ruling_binds. There is no live deploy of this handler to probe, so the check reads the file as published; it fails on dev, where the module does not exist."
-    source: manual
-    binds_ac: [AC1]
-    checks:
-      - check_type: command
-        check_value: "gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/ruling_reread_rows.py?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c 'def ruling_binds'"
-        cwd: ${OMNI_HOME}/omniclaude
+- id: dod-omn24562-ac1-ruling-binding
+  description: A decision ruling on another ticket is journalled and owes no ACK; same-ticket, parent-ticket, process and
+    ticketless rulings still refuse. Fails at the merge base, which refuses the other-ticket ruling.
+  source: manual
+  binds_ac:
+  - AC1
+  checks:
+  - check_type: test_passes
+    check_value: uv run pytest tests/hooks/test_ledger_ruling_reread.py -q --no-cov -k 'another_ticket or still_refuse or
+      parent_ticket'
+    cwd: .
+- id: dod-omn24562-ac1-ruling-binding-deploy-probe
+  description: The ruling re-read rows module at the commit that adds it, read from GitHub, defines ruling_binds. There is
+    no live deploy of this handler to probe, so the check reads the file as published; it fails on dev, where the module does
+    not exist.
+  source: manual
+  binds_ac:
+  - AC1
+  checks:
+  - check_type: command
+    check_value: gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/ruling_reread_rows.py?ref=$(git rev-parse
+      HEAD) --jq .content | base64 -d | grep -c 'def ruling_binds'
+    cwd: ${OMNI_HOME}/omniclaude
+- id: dod-omn24562-ac2-unreadable-reader-retried
+  description: A stand-in reader that exits 69 once and then answers admits the act lane; one that always exits 69 still refuses
+    with lane_identity_missing.
+  source: manual
+  execution_scope: hosted_and_local
+  binds_ac:
+  - AC2
+  checks:
+  - &id001
+    check_type: test_passes
+    check_value: uv run pytest tests/hooks/test_ticket_creation_guard_reader_unreadable_omn24562.py -q
+    cwd: ${OMNI_HOME}/omniclaude
+- id: dod-omn24562-ac2-retry-on-dev
+  description: 'Hermetic probe: the create gate''s lane-resolve handler in the tree the check runs in carries the second CLAIM
+    read. It reads the file in its own tree, so it is red at the merge base, which lacks the retry line, and green at the
+    head.'
+  source: manual
+  execution_scope: hosted_and_local
+  binds_ac:
+  - AC2
+  checks:
+  - &id002
+    check_type: command
+    check_value: grep -c 'if candidates and not any(c.get("lane") in candidates for c in claims):' src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_subagent_lane_resolve.py
+    cwd: ${OMNI_HOME}/omniclaude
+- id: dod-omn24562-create-gate-retry-carrier
+  description: 'Carrier for the create gate retry checks: the two reader-unreadable tests and the handler probe run here.
+    This item keeps those checks running; it does not claim the live ticket''s own criterion, the ruling mechanism.'
+  source: manual
+  execution_scope: hosted_and_local
+  binds_ac:
+  - AC1
+  checks:
+  - *id001
+  - *id002
+  supersedes_ac_binding:
+  - item: dod-omn24562-ac2-unreadable-reader-retried
+    label: AC2
+    reason_kind: no_longer_applicable
+    reason: 'OMN-24562 carries only AC1 on the live ticket (read 2026-12-05), so AC2 was never deleted from it: it is a criterion
+      this repository''s contract declared on its own for the create gate retry. Its checks keep running under the carrier
+      item.'
+    retired_by: q-landomni3334-0750c
+    retired_at: '2026-12-05T08:20:00Z'
+  - item: dod-omn24562-ac2-retry-on-dev
+    label: AC2
+    reason_kind: no_longer_applicable
+    reason: 'OMN-24562 carries only AC1 on the live ticket (read 2026-12-05), so AC2 was never deleted from it: it is a criterion
+      this repository''s contract declared on its own for the create gate retry. Its checks keep running under the carrier
+      item.'
+    retired_by: q-landomni3334-0750c
+    retired_at: '2026-12-05T08:20:00Z'
