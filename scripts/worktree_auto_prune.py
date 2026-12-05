@@ -11,7 +11,7 @@ rolling work ledger, hands them to the **pure** predicate in
 Why this exists
 ---------------
 Pruning is keyed to **what the worktree HOLDS** — operator ruling 2026-09-14,
-``docs/tracking/ROLLING_WORK_LEDGER.md:7870``. A worktree is removable when
+the rolling work ledger, line 7870. A worktree is removable when
 it is clean and zero commits ahead with no open ledger ``CLAIM``, or clean with a
 MERGED pull request and no open ``CLAIM``. The ticket's own state decides
 nothing: an empty or fully-merged worktree carries no work whatever the ticket
@@ -88,16 +88,14 @@ import urllib.request
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from omniclaude.handlers.ledger_reader_rows import (
-    LedgerReaderUnreadableError,
-    read_history_rows,
-)
+from omniclaude.handlers.work_ledger_rows import LedgerRowsUnavailable, read_rows
 from omniclaude.hooks.lib.worktree_health import extract_ticket_id
 from omniclaude.hooks.lib.worktree_prune_policy import (
     EnumBranchPrState,
@@ -587,40 +585,32 @@ def count_attributed_stashes(subjects: Sequence[str], branch: str | None) -> int
 
 
 _LANE_RE = re.compile(r"\blane=([^\s|]+)")
-#: The work-ledger reader node's name for this script's read (OMN-26508), listed in
-#: ``moved_readers`` of the overlays repository, and the window it reads: 30 days of CLAIM and
-#: TERMINAL rows. A reader that did not answer is ``LedgerReaderUnreadableError``: never an empty ledger.
-LEDGER_READER = "worktree-auto-prune-claims"
-LEDGER_READ_DAYS = 30
-LEDGER_READ_TIMEOUT_S = 150
+_LEADING_TIMESTAMP_RE = re.compile(r"^(?:-\s+)?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)")
+# A TERMINAL closes the CLAIM it cites by that CLAIM's own timestamp:
+# `closes-CLAIM=<claim timestamp>` (the form the bus writes). The older spellings cite a
+# file line (`closes-CLAIM=<path>:<line>`, `closes=CLAIM <path>:<line>`, the ledger_lock
+# token `closes-CLAIM=LCT1-<offset>-<line>-<digest>-<appended_at>`): a row the reader node
+# returns has no line number, so those citations name nothing this parser can resolve, and
+# a TERMINAL carrying one closes NOTHING. A claim left open is the safe direction (OMN-15551).
+_CLOSES_CLAIM_STAMP_RE = re.compile(
+    r"closes[-=]CLAIM[=\s]+(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)(?![\d:])"
+)
+_CLOSES_CLAIM_ANY_RE = re.compile(r"closes[-=]CLAIM[=\s]")
 
-
-def read_ledger_rows() -> list[str]:
-    """The CLAIM and TERMINAL rows of the last 30 days, from the work-ledger reader node.
-
-    A reader that did not answer ends the run with exit 2 and removes nothing further: with no ledger
-    there is no claim-awareness, and a prune without it is exactly the OMN-15551 hazard.
-    """
-    since = datetime.now(UTC) - timedelta(days=LEDGER_READ_DAYS)
-    try:
-        return read_history_rows(
-            LEDGER_READER, since, ("CLAIM", "TERMINAL"), timeout_s=LEDGER_READ_TIMEOUT_S
-        )
-    except LedgerReaderUnreadableError as exc:
-        sys.stderr.write(f"ERROR: ledger not readable ({exc}); refusing (OMN-15551).\n")
-        raise SystemExit(2) from exc
+#: The pruner's ledger read (OMN-26330): through the work-ledger reader node, never from the file.
+#: The reader name is the one the host's overlay lists in moved_readers; the window is the node's
+#: 30 day ceiling. No answer refuses: no answer reads exactly like a clean bill of health.
+LEDGER_READ = ("worktree-auto-prune", 24 * 30, ("CLAIM", "TERMINAL"))
 
 
 class LedgerClaimRow(NamedTuple):
     """One still-open ``CLAIM`` row: not yet closed by a matching ``TERMINAL``.
 
-    ``lineno`` is the 1-based position of the row in the reader node's answer
-    (oldest first). The node holds no file lines, so a ``closes-CLAIM=<path>:<line>``
-    citation cannot be compared against it: a ``TERMINAL`` closes by lane and
-    ticket, as a ``TERMINAL`` with no citation always did.
+    ``stamp`` is the row's own leading timestamp, the key a ``TERMINAL``'s
+    ``closes-CLAIM=<timestamp>`` cites; rows are ordered by it.
     """
 
-    lineno: int
+    stamp: str
     lane: str | None
     tickets: frozenset[str]
     text: str
@@ -629,15 +619,15 @@ class LedgerClaimRow(NamedTuple):
 def parse_ledger_claims(
     rows: Iterable[str],
 ) -> dict[str, tuple[bool, tuple[LedgerClaimRow, ...]]]:
-    """Map each ticket to ``(has_terminal_ever, open_claims)``.
+    """Map each ticket to ``(has_terminal_ever, open_claims)`` over the reader node's rows.
 
-    ``rows`` are the work-ledger reader node's CLAIM and TERMINAL rows, oldest
-    first (:func:`read_ledger_rows`). A ``CLAIM`` is keyed by ``(lane, position)``
-    [OMN-18380 AC1], not by ticket. It is closed ONLY by a ``TERMINAL`` whose
-    ``lane=`` matches (and whose ticket set, if either row has one, intersects
-    the claim's); it closes the newest such open claim. A ``TERMINAL`` naming the
-    ticket alone — no matching lane — closes NOTHING. The ``closes-CLAIM`` field
-    cites a file line, which the node does not hold, so it is not consulted.
+    A ``CLAIM`` is keyed by ``(lane, timestamp)`` [OMN-18380 AC1], not by ticket. It
+    is closed ONLY by a ``TERMINAL`` whose ``closes-CLAIM`` field cites that
+    exact timestamp, or, when the ``TERMINAL`` carries no ``closes-CLAIM`` field, by
+    a ``TERMINAL`` whose ``lane=`` matches (and whose ticket set, if either
+    row has one, intersects the claim's). A ``TERMINAL`` naming the ticket
+    alone — no ``closes-CLAIM``, no matching lane — closes NOTHING, and neither does
+    one citing a file line, which a row of the reader node cannot resolve.
 
     The previous revision compared the newest CLAIM line against the newest
     TERMINAL line **for the ticket**, so any lane's TERMINAL on a shared
@@ -645,38 +635,27 @@ def parse_ledger_claims(
     2026-09-14 a peer lane's TERMINAL on OMN-16901 (no ``closes-CLAIM``, a
     different ``lane=``) cleared lane ``worktree-cleanup-phase2``'s own
     still-open CLAIM this way, and the pruner removed its worktree out from
-    under it (docs/tracking/ROLLING_WORK_LEDGER.md:7963).
+    under it.
 
     ``has_terminal_ever`` is reported context only (evidence text), never a
     condition of eligibility — unchanged from the previous contract of
     :func:`omniclaude.hooks.lib.worktree_prune_policy.is_prune_eligible`.
-
-    Section bodies (``- **Status:** IN PROGRESS.``) carry no ticket id of
-    their own, so they inherit the ticket from the nearest preceding ``#``
-    heading; such legacy rows also carry no ``lane=``, so a bare
-    ``**Status:** TERMINAL`` closes nothing under the lane-keyed rule above —
-    the fail-safe direction (OMN-15551): an unprovable close leaves the claim
-    open rather than assumed closed.
     """
-    open_claims: dict[int, LedgerClaimRow] = {}
+    open_claims: dict[tuple[str | None, str], LedgerClaimRow] = {}
     has_terminal_ever: dict[str, bool] = {}
-    section_ticket: str | None = None
 
-    for index, raw in enumerate(rows):
-        lineno = index + 1  # 1-based position in the reader node's answer
+    for raw in rows:
         line = raw.strip()
-        if line.startswith("#"):
-            heading_ticket = _TICKET_RE.search(line.upper())
-            section_ticket = heading_ticket.group(0) if heading_ticket else None
-
+        stamp_match = _LEADING_TIMESTAMP_RE.match(line)
+        if not stamp_match:
+            continue
+        stamp = stamp_match.group(1)
         is_claim = any(m in line for m in _CLAIM_MARKERS)
         is_terminal = any(m in line for m in _TERMINAL_MARKERS)
         if not (is_claim or is_terminal):
             continue
 
         tickets = frozenset(_TICKET_RE.findall(line.upper()))
-        if not tickets and section_ticket:
-            tickets = frozenset({section_ticket})
         if not tickets:
             continue
 
@@ -688,10 +667,16 @@ def parse_ledger_claims(
                 has_terminal_ever[ticket] = True
 
         if is_terminal:
-            if lane is not None:
-                # Close the most recent OPEN claim from the SAME lane whose tickets
-                # intersect this TERMINAL's (or either side carries no tickets at
-                # all — a bare lane close).
+            cited = _CLOSES_CLAIM_STAMP_RE.search(line)
+            if cited:
+                for key in [k for k in open_claims if k[1] == cited.group(1)]:
+                    if lane is None or key[0] in (None, lane):
+                        open_claims.pop(key, None)
+            elif lane is not None and not _CLOSES_CLAIM_ANY_RE.search(line):
+                # (A citation of a file line is unresolvable here and closes nothing.)
+                # No explicit citation: close the most recent OPEN claim from
+                # the SAME lane whose tickets intersect this TERMINAL's (or
+                # either side carries no tickets at all — a bare lane close).
                 candidates = [
                     row
                     for row in open_claims.values()
@@ -699,15 +684,13 @@ def parse_ledger_claims(
                     and (not row.tickets or not tickets or row.tickets & tickets)
                 ]
                 if candidates:
-                    newest = max(candidates, key=lambda row: row.lineno)
-                    open_claims.pop(newest.lineno, None)
-            # No lane: this TERMINAL closes nothing (rule 8).
+                    newest = max(candidates, key=lambda row: row.stamp)
+                    open_claims.pop((newest.lane, newest.stamp), None)
+            # Neither field present: this TERMINAL closes nothing (rule 8).
             continue
 
-        # is_claim (CLAIM+TERMINAL combined rows never reach here: they match
-        # only _TERMINAL_MARKERS, never _CLAIM_MARKERS, and resolve above).
-        open_claims[lineno] = LedgerClaimRow(
-            lineno=lineno, lane=lane, tickets=tickets, text=line
+        open_claims[(lane, stamp)] = LedgerClaimRow(
+            stamp=stamp, lane=lane, tickets=tickets, text=line
         )
 
     result: dict[str, tuple[bool, tuple[LedgerClaimRow, ...]]] = {}
@@ -717,7 +700,7 @@ def parse_ledger_claims(
         ticket_claims = tuple(
             sorted(
                 (row for row in open_claims.values() if ticket in row.tickets),
-                key=lambda row: row.lineno,
+                key=lambda row: row.stamp,
             )
         )
         result[ticket] = (has_terminal_ever.get(ticket, False), ticket_claims)
@@ -1401,9 +1384,6 @@ def newest_git_visible_mtime_age_days(
     if newest is None:
         return None
     return max(0.0, (now - newest) / 86400.0)
-
-
-_LEADING_TIMESTAMP_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)")
 
 
 def newest_claim_timestamp_by_ticket(rows: Iterable[str]) -> dict[str, float]:
@@ -2127,7 +2107,7 @@ class ModelStaleDirtyRow(BaseModel):
     The lost-work hazard class [OMN-18688 AC4]. It is REPORT-ONLY: no field
     here is read by any removal path, and the age bar decides only which dirty
     rows are named, never what is deleted (operator consent row
-    ``docs/tracking/ROLLING_WORK_LEDGER.md:4236``: "age (7 days) is an alarm
+    the rolling work ledger (line 4236): "age (7 days) is an alarm
     input, never a deletion key").
     """
 
@@ -2579,7 +2559,7 @@ def render_report(
         f"Dirty tree, no open pull request, last commit older than {bar} day(s).",
         "**Never removed, by any flag.** The age bar decides only which dirty",
         "rows are NAMED here; it is an alarm input and never a deletion key",
-        "(operator consent row, `docs/tracking/ROLLING_WORK_LEDGER.md:4236`).",
+        "(operator consent row, the rolling work ledger, line 4236).",
         "",
         "Each row is listed individually rather than counted, because a count",
         "is the one rendering under which somebody's uncommitted work goes",
@@ -2862,6 +2842,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Worktrees root (default: $ONEX_WORKTREES_ROOT, else $OMNI_HOME/omni_worktrees)",
     )
     parser.add_argument(
+        "--ledger-reader",
+        default="",
+        help="Interpreter of the work-ledger reader node (default: the host's, then $OMNI_HOME's venv)",
+    )
+    parser.add_argument(
         "--execute",
         action="store_true",
         help="Actually remove prune-eligible worktrees (default: dry run)",
@@ -3083,7 +3068,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"ERROR: worktrees root is not a directory: {root}", file=sys.stderr)
         return 2
 
-    ledger_rows = read_ledger_rows()
+    read_ledger = partial(read_rows, *LEDGER_READ, interpreter=args.ledger_reader)
+    try:
+        ledger_rows = read_ledger()
+    except LedgerRowsUnavailable as exc:
+        # Fail closed: with no ledger there is no claim-awareness, and a prune
+        # without claim-awareness is exactly the OMN-15551 hazard.
+        print(
+            f"ERROR: ledger not readable ({exc}); refusing to classify "
+            "without claim-awareness (OMN-15551).",
+            file=sys.stderr,
+        )
+        return 2
 
     # `--limit` bounds the CLASSIFIER, never the orphan discovery. An orphan is
     # defined by the absence of a registered worktree beneath it, so deriving
@@ -3372,12 +3368,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             # the whole predicate is cheap next to deleting live work, and it is
             # the only thing that closes that window: `git worktree remove`
             # re-checks cleanliness but knows nothing about the ledger.
+            try:
+                fresh_ledger = parse_ledger_claims(read_ledger())
+            except LedgerRowsUnavailable:
+                print(f"  SKIPPED {decision.path} — ledger unreadable at removal time")
+                continue
             fresh = classify_worktree_prune(
                 collect_facts(
                     Path(decision.path),
                     root,
                     ticket_states,
-                    parse_ledger_claims(read_ledger_rows()),
+                    fresh_ledger,
                     base_ref_cache,
                     stash_cache,
                     pr_state_cache,

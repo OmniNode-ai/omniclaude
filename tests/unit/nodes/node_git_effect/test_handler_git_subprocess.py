@@ -67,13 +67,12 @@ _CORRELATION_ID = uuid.uuid4()
 @pytest.fixture(autouse=True)
 def admitted_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Exercise subprocess behavior with a real, isolated positive admission input."""
-    # The ruling re-read asks the work-ledger reader node (OMN-26508); this stand-in answers
-    # the one CLAIM row and no RULING row, whatever it is asked.
-    reader = tmp_path / "fake-reader-python"
+    # The stand-in for the work-ledger reader node's interpreter: it prints the lane's CLAIM row.
+    reader = tmp_path / "reader"
     reader.write_text(
         "#!/bin/sh\n"
-        "printf '%s\\n' '2026-10-01T00:00:00Z | CLAIM | lane=subprocess-test | "
-        "ticket=OMN-18645 | actor=codex | worktree=none | no post-CLAIM rulings'\n",
+        "echo '2026-10-01T00:00:00Z | CLAIM | lane=subprocess-test | ticket=OMN-18645 | "
+        "actor=codex | worktree=none | no post-CLAIM rulings'\n",
         encoding="utf-8",
     )
     reader.chmod(0o755)

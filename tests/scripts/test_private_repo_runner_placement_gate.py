@@ -1832,12 +1832,13 @@ def test_the_declaration_needs_no_comment_marker(tmp_path: Path) -> None:
     assert _run_eligible(module, root, tmp_path, _rulings_file(tmp_path)) == 0
 
 
-def test_the_shipped_registry_carries_only_the_two_2026_11_19_rulings() -> None:
-    """RULING 2026-11-19T17:59:10Z restored eligibility for one private repo.
+def test_the_shipped_registry_carries_only_the_2026_11_20_and_avx2_rulings() -> None:
+    """RULING 2026-11-20T17:06:14Z restored eligibility for one private repo.
 
     The 2026-10-19 withdrawal emptied this registry because GitHub had
     reported 90 percent of the included Enterprise Actions minutes used. The
-    2026-11-19 ruling amends it on measurement: over Nov 1 to 19 the org ran
+    operator's 2026-11-19 go-ahead, recorded on the ledger as RULING
+    2026-11-20T17:06:14Z, amends it on measurement: over Nov 1 to 19 the org ran
     6,858,162 Actions Linux minutes at $41,149 gross and net $0.00, 100
     percent covered on every one of the 19 days. RULING 2026-11-19T19:01:11Z
     then named a second private repository, whose CI imports a package that
@@ -1850,10 +1851,13 @@ def test_the_shipped_registry_carries_only_the_two_2026_11_19_rulings() -> None:
     """
     module = _module()
     rulings = module.load_hosted_rulings(module.DEFAULT_HOSTED_RULINGS)
-    assert sorted(rulings) == ["2026-11-19T17:59:10Z", AVX2_RULING_TS]
-    first = rulings["2026-11-19T17:59:10Z"]
-    assert first.lane == "hosted-runner-reversal"
-    assert first.ticket == "OMN-17427"
+    assert sorted(rulings) == [AVX2_RULING_TS, "2026-11-20T17:06:14Z"]
+    # 2026-11-19T17:59:10Z carries no RULING row on the ledger; the entry cites
+    # the row that does.
+    assert "2026-11-19T17:59:10Z" not in rulings
+    first = rulings["2026-11-20T17:06:14Z"]
+    assert first.lane == "orchestrator-31d9-swarm"
+    assert first.ticket == "OMN-25674"
     assert first.label_families == ("ubuntu",)
     # sha256 of the one lowercased owner/name the ruling covers. The name
     # itself stays out of this public tree, which is why the registry keys
@@ -1866,6 +1870,35 @@ def test_the_shipped_registry_carries_only_the_two_2026_11_19_rulings() -> None:
     assert second.ticket == "OMN-25674"
     assert second.label_families == ("ubuntu",)
     assert second.repo_hashes == frozenset({AVX2_REPO_SHA256})
+
+
+LEDGER_EXCERPT = (
+    "2026-11-19T19:01:11Z | RULING | lane=orchestrator-31d9-swarm | "
+    'ticket=OMN-25674 | question=fixture | kind=process | "fixture words"\n'
+    "2026-11-20T17:06:14Z | RULING | lane=orchestrator-31d9-swarm | "
+    'ticket=OMN-25674 | question=fixture | kind=process | "fixture words"\n'
+    "2026-11-19T17:59:10Z | STATUS | lane=hosted-runner-reversal | "
+    "ticket=OMN-17427 | not a ruling row\n"
+)
+
+
+def test_every_shipped_registry_ts_is_a_ruling_row_in_the_ledger_excerpt() -> None:
+    """The registry cites only timestamps that are RULING rows on the ledger.
+
+    The excerpt carries the two RULING rows the registry must cite and a
+    non-RULING row at the superseded 2026-11-19T17:59:10Z, which is the
+    timestamp the registry once cited with no RULING row behind it. At the
+    merge base the registry still cites that one, so this fails there.
+    """
+    module = _module()
+    rulings = module.load_hosted_rulings(module.DEFAULT_HOSTED_RULINGS)
+    ruling_rows = {
+        line.split(" | ")[0]
+        for line in LEDGER_EXCERPT.splitlines()
+        if line.split(" | ")[1] == "RULING"
+    }
+    assert rulings, "the shipped registry is empty"
+    assert set(rulings) <= ruling_rows, sorted(set(rulings) - ruling_rows)
 
 
 AVX2_RULING_TS = "2026-11-19T19:01:11Z"
@@ -2541,3 +2574,146 @@ def test_other_branches_reusable_warns_only_on_pull_request_events() -> None:
         "|| github.event_name == 'merge_group') && 'warn' || 'fail' }}"
     ) in reusable
     assert 'args+=(--other-branches "${OTHER_BRANCHES}")' in reusable
+
+
+# OMN-21348 closed the deadlock for a hosted placement on another branch. The
+# same deadlock came back through the READER: a `uses:` pin another branch
+# carries that no longer resolves raised GateError from inside
+# scan_every_workflow_branch, escaped it, and returned 2 for the whole run, so
+# the pull request failed on a branch it cannot change. Measured in a private
+# infrastructure repository on 2026-11-24: ~140 stale branches carry a workflow
+# pinned to a reusable this repository deleted on 2026-10-17, one push brought a
+# branch back into the enumeration at 18:15:51Z, and every run from 18:16:34Z
+# exited 2 with THE GATE DID NOT RUN on every pull request there, main's own
+# push included.
+
+#: A caller whose cross-repository `uses:` the fixture will not carry, so the
+#: reader refuses it the way a deleted reusable refuses live.
+DEAD_PIN_CI = (
+    "name: CI\non:\n  push:\n    branches: [dev, main]\n"
+    "  pull_request:\n    branches: [main, dev]\n"
+    "jobs:\n  autobind:\n"
+    "    uses: OmniNode-ai/other/.github/workflows/gone-reusable.yml@dev\n"
+)
+
+_DEAD_PIN = "OmniNode-ai/other/.github/workflows/gone-reusable.yml@dev"
+
+
+def _run_every_branch_with_fixture(
+    module,
+    root: Path,
+    tmp_path: Path,
+    event_branch: str,
+    branches: list[str],
+    mode: str,
+) -> int:
+    """`_run_every_branch_mode` plus a called-workflow fixture with no entry
+    for `_DEAD_PIN`, which is how an unresolvable pin is produced offline."""
+    vars_file = tmp_path / "vars-dead.json"
+    vars_file.write_text(json.dumps(dict(SEAM_VARIABLES)), encoding="utf-8")
+    called_file = tmp_path / "called-dead.json"
+    called_file.write_text(json.dumps({}), encoding="utf-8")
+    argv = [
+        "--repo-root",
+        str(root),
+        "--repo",
+        "OmniNode-ai/fixture",
+        "--assume-visibility",
+        "private",
+        "--variables-json",
+        str(vars_file),
+        "--called-workflows-json",
+        str(called_file),
+        "--branches-json",
+        json.dumps(branches),
+        "--every-workflow-branch",
+        "--event-branch",
+        event_branch,
+        "--other-branches",
+        mode,
+    ]
+    return _fixture_call(lambda: module.main(argv))
+
+
+def test_another_branchs_unresolvable_pin_warns_instead_of_killing_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The regression: exit 0, not 2, and the warning names the branch."""
+    module = _module()
+    origin = _origin_with_branches(
+        tmp_path,
+        "dev",
+        {"dev": {"ci.yml": FLEET_CI}, "main": {"ci.yml": DEAD_PIN_CI}},
+    )
+    work = _checkout(tmp_path, origin, "dev")
+    assert (
+        _run_every_branch_with_fixture(
+            module, work, tmp_path, "dev", ["dev", "main"], "warn"
+        )
+        == 0
+    )
+    err = capsys.readouterr().err
+    assert "::warning::" in err
+    assert "main:(tree not judged)" in err
+    assert _DEAD_PIN in err
+
+
+def test_another_branchs_unresolvable_pin_is_named_in_the_judged_list(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A verdict over every branch stays re-derivable: the branch that could
+    not be judged says so, rather than reading as judged and clean."""
+    module = _module()
+    origin = _origin_with_branches(
+        tmp_path,
+        "dev",
+        {"dev": {"ci.yml": FLEET_CI}, "main": {"ci.yml": DEAD_PIN_CI}},
+    )
+    work = _checkout(tmp_path, origin, "dev")
+    _run_every_branch_with_fixture(
+        module, work, tmp_path, "dev", ["dev", "main"], "warn"
+    )
+    captured = capsys.readouterr()
+    assert "branch main" in captured.out + captured.err
+    assert "NOT JUDGED" in captured.out + captured.err
+
+
+def test_fail_mode_still_fails_on_another_branchs_unresolvable_pin(
+    tmp_path: Path,
+) -> None:
+    """Demoted on a pull request, never excused: a push or scheduled run, which
+    runs with `fail`, still reports it -- as 1, a finding, not 2."""
+    module = _module()
+    origin = _origin_with_branches(
+        tmp_path,
+        "dev",
+        {"dev": {"ci.yml": FLEET_CI}, "main": {"ci.yml": DEAD_PIN_CI}},
+    )
+    work = _checkout(tmp_path, origin, "dev")
+    assert (
+        _run_every_branch_with_fixture(
+            module, work, tmp_path, "dev", ["dev", "main"], "fail"
+        )
+        == 1
+    )
+
+
+def test_the_checkouts_own_unresolvable_pin_still_returns_two(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The fail-closed half is untouched. A pull request CAN change its own
+    tree, so an unreadable pin there is still THE GATE DID NOT RUN."""
+    module = _module()
+    origin = _origin_with_branches(
+        tmp_path,
+        "dev",
+        {"dev": {"ci.yml": DEAD_PIN_CI}, "main": {"ci.yml": FLEET_CI}},
+    )
+    work = _checkout(tmp_path, origin, "dev")
+    assert (
+        _run_every_branch_with_fixture(
+            module, work, tmp_path, "dev", ["dev", "main"], "warn"
+        )
+        == 2
+    )
+    assert "THE GATE DID NOT RUN" in capsys.readouterr().err

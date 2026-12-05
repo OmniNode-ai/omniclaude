@@ -3,7 +3,7 @@
 
 [project]
 name = "omninode-claude"
-version = "0.27.0"
+version = "0.28.0"
 description = "Claude Code hooks + learning loop integration"
 requires-python = ">=3.12,<3.14"
 license = { text = "MIT" }
@@ -347,6 +347,7 @@ omnimarket = "clone"
 packages = ["src/omniclaude"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"src/index.ts" = "omniclaude/resources/customer/plugins/onex/hooks/lib/native_delegation_mod.js"
 "plugins/.claude-plugin/marketplace.json" = "omniclaude/resources/customer/plugins/.claude-plugin/marketplace.json"
 "plugins/onex-delegate" = "omniclaude/resources/customer/plugins/onex-delegate"
 "plugins/onex/hooks" = "omniclaude/resources/customer/plugins/onex/hooks"

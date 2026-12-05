@@ -54,6 +54,8 @@ requirements:
     statement: "The Linux hook drainer installer carries the selected recovery mode and journal state root into the restarted systemd user unit."
   - id: req-omn19998-shared-clone-refusal-no-fetch-advice
     statement: "The shared-clone git refusal does not advise a fetch to a caller the lane git-fetch guard would refuse, and keeps its fetch advice outside a lane."
+  - id: req-omn19998-runner-label-gate-offline-reread
+    statement: "The runner-label-exists gate re-reads an organisation listing with no online runner up to three times 20 s apart before refusing, and keeps the refusal when every read is empty or all-offline."
   - id: req-omn19998-gh-shim-readonly-budget
     statement: "The gh shim repairs a lane read budget directory or hour file that the lane itself owns and that is read-only, keeps the hour's count, and still refuses with its cause when the file cannot be written."
   - id: req-omn19998-sibling-pins-precommit-hook
@@ -69,6 +71,8 @@ requirements:
   - id: "req-omn19998-remove-compat"
     statement: "The paths changed for the November 15, 2026 retirement ruling cannot install,
       check out, import, pin or list the retired shared-structure package."
+  - id: req-omn19998-create-gate-bus-claim-settle
+    statement: "The ticket create gate reads a named lane's open CLAIM again, up to a bounded settle, before it refuses the lane, so a CLAIM appended over the bus and not yet projected is recognised; a lane with no CLAIM is still refused."
 evidence_requirements:
   - kind: tests
     description: "Structural tests of the retry-budget step, its arithmetic and its fail-closed exit, beside the existing Hostile Reviewer workflow tests"
@@ -495,4 +499,39 @@ dod_evidence:
       - check_type: "command"
         check_value: "! git grep -n -i 'omnibase.compat' -- .github/workflows/hostile-reviewer.yml .github/workflows/release.yml .github/workflows/security-scan.yml .github/workflows/sibling-lock-refresh.yml .github/actions/deploy-gate/deploy_gate_package_only_repositories.yaml tests/workflows/test_validate_pr_deploy_required.py tests/hooks/test_pr_body_stamp_guard.py tests/ci/test_sibling_reads_pinned_omn20001.py"
         cwd: "."
+    binds_ac: ["AC1"]
+  - id: dod-omn19998-local-hygiene-no-vocabulary
+    description: "The local public-repo hygiene hook entry, run with no private vocabulary and no CI environment, passes a clean staged change with a notice that CI runs the private classes and still refuses a shape-based finding; in a CI environment or when the gate is run directly it still fails closed (exit 2); with a synthetic vocabulary it still refuses a private name. Synthetic names only."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/scripts/test_public_repo_hygiene_local_hook_omn19998.py -q --no-cov"
+    binds_ac: ["AC1"]
+  - id: dod-omn19998-exported-hygiene-no-vocabulary
+    description: "The exported public-repo-hygiene hook entry, run the way pre-commit runs a script hook from a consumer repository with no private vocabulary and no CI environment, passes a clean staged change with a notice that CI runs the private classes and still refuses a shape-based finding; in a CI environment without a vocabulary it still exits 2, and with a vocabulary it still refuses a private name."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/scripts/test_public_repo_hygiene_local_hook_omn19998.py -q --no-cov -k exported"
+    binds_ac: ["AC1"]
+  - id: dod-omn19998-push-guard-reads-queued-ack
+    description: "The publish-time ruling re-read counts the lane's own ACK queued in its relay outbox when the central ledger holds none yet (the recorded refusal of 2026-12-01), still refuses without the outbox, with a wrong digest and with another lane's ACK, and takes only ACK rows from it."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/unit/handlers/test_ruling_reread_queued_ack_omn19998.py tests/unit/handlers/test_ruling_reread_rows_omn26330.py -q --no-cov"
+    binds_ac: ["AC1"]
+  - id: dod-omn19998-runner-label-offline-reread
+    description: "The runner-label-exists gate reads an organisation listing with no online runner up to three times 20 s apart before refusing: one all-offline page then a normal page passes, and three all-offline pages still exit 2 with THE GATE DID NOT RUN. The same two tests fail against the previous script."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/scripts/test_runner_label_exists_gate_omn18408.py -q --no-cov"
+    binds_ac: ["AC1"]
+  - id: dod-omn19998-create-gate-bus-claim-settle
+    description: "The create gate reads a lane's CLAIM again within the settle: a CLAIM the reader shows only from its third read admits the act lane, a lane whose CLAIM never shows is refused after the settle, and with no settle the gate reads once."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_ticket_creation_guard_integration_act_lane.py -q --no-cov -k 'late or settle'"
     binds_ac: ["AC1"]

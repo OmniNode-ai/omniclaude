@@ -61,7 +61,7 @@
   # narrows the verdict only in a repository whose .public-repo-hygiene.yaml
   # declares `enforce_scope: added-lines`; elsewhere it is ignored and the
   # verdict is the whole-tree one below.
-  entry: scripts/public_repo_hygiene_gate.py --repo-root . --diff-staged
+  entry: src/omniclaude/nodes/node_validate_skills_compute/handlers/handler_public_repo_hygiene_local_hook.py --repo-root . --diff-staged
   # WHOLE-TREE, not staged-files. This is the whole lesson of OMN-17993: the
   # omnibase_core local-path check was staged-files-only, so it reported green
   # on every commit for months while .mcp.json at the tracked ROOT carried an

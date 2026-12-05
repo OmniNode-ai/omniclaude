@@ -15,13 +15,12 @@
 #   bash scripts/install-hook-process-canary.sh --state-dir DIR --uninstall
 #
 # --state-dir is required, no default: it holds the heartbeat, ALERT.json, the log
-# and the copied scripts (under DIR/repo-copy). --internal-home names the
+# and the copied scripts (under DIR/repo-copy). --internal-home names the internal
 # project whose packaged onex-ledger appends the ALERT row over the event bus, run by uv
-# (resolved here, at install time, because launchd and cron have a restricted PATH). The
-# installer names no ledger file and sets no ledger path variable: the canary opens none
-# (OMN-26508). A host without the project, such as a lab host, omits --internal-home and
-# relies on the operator notifier alone; the canary then reports that channel as not
-# delivered on every alarm rather than pretending.
+# (resolved here, at install time, because launchd and cron have a restricted PATH); the
+# installer names no ledger file and the canary opens none (OMN-26330). A host that omits it,
+# such as a lab host, relies on the operator notifier alone; the canary then reports that
+# channel as not delivered on every alarm rather than pretending.
 # --omni-home names the workspace root containing the ledger's hook-emit appender.
 set -euo pipefail
 
@@ -78,8 +77,6 @@ copy_scripts() {
   for f in hook_process_canary.py hook_canary_notify.sh hook_canary_ledger_append.sh; do
     install -m 0755 "${REPO_ROOT}/scripts/${f}" "${COPY_ROOT}/scripts/${f}"
   done
-  install -m 0644 "${REPO_ROOT}/src/omniclaude/handlers/handler_ledger_write_guard.py" \
-    "${COPY_ROOT}/scripts/handler_ledger_write_guard.py"
   install -m 0644 "${REPO_ROOT}/plugins/onex/hooks/scripts/alert-channel.sh" \
     "${COPY_ROOT}/plugins/onex/hooks/scripts/alert-channel.sh"
 }
