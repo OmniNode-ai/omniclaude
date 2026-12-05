@@ -152,7 +152,7 @@ class TestHandlerRoutingLlmTokens:
                 correlation_id=uuid4(),
             )
 
-        assert selected == "agent-debugger"
+        assert selected.value == "agent-debugger"
         assert prompt_tokens == 42
         assert completion_tokens == 7
         assert total_tokens == 49
@@ -203,7 +203,7 @@ class TestHandlerRoutingLlmTokens:
                 correlation_id=uuid4(),
             )
 
-        assert selected == "agent-debugger"
+        assert selected.value == "agent-debugger"
         assert prompt_tokens == 0
         assert completion_tokens == 0
         assert total_tokens == 0

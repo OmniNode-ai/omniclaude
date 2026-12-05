@@ -73,8 +73,11 @@ FINDING_KEYS = (
 # OMN-23413 removed one line from manifest_injector.py, so three of its
 # non_live_freestanding_violations rows moved up one line (2599, 2804 and 2818 to
 # 2598, 2803 and 2817); no finding was added or dropped.
+# OMN-26353 added the typed parse result to handler_routing_llm.py, so its dead raw_http_inference
+# row moved from line 423 to 438 and its two hardcoded_config rows from 633 and 634 to 662 and 663;
+# no finding was added or dropped.
 RECORDED_OCC_FINDING_DIGEST = (
-    "cd133207cc6bfb2177cd437d4422f824db119c7c4d48ea7f3ed714fcc02992dc"
+    "51033d45ee6b10a76601ddeab77636a1cb7893f088ae6ac78ecf2855f5ca502f"
 )
 
 
