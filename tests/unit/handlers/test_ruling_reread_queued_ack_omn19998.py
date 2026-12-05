@@ -32,7 +32,7 @@ CLAIM = (
     "model=claude-sonnet | est ~2 lane-hours; displaces a lane; (OMN-19998) | host=h053"
 )
 RULING = (
-    "2026-12-01T01:00:08Z | RULING | lane=orchestrator-31d9-swarm | ticket=OMN-17427 | kind=decision | "
+    "2026-12-01T01:00:08Z | RULING | lane=orchestrator-31d9-swarm | ticket=OMN-17427 | kind=process | "
     '"%22Yes to all%22"'
 )
 DIGEST = hashlib.sha256(RULING.encode()).hexdigest()

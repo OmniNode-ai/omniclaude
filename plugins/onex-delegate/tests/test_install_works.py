@@ -67,6 +67,7 @@ from pathlib import Path
 import pytest
 import yaml
 from packaging.requirements import Requirement
+from packaging.version import Version
 
 PLUGIN_DIR = Path(__file__).parent.parent
 COMPAT_YAML = PLUGIN_DIR / "plugin-compat.yaml"
@@ -117,6 +118,8 @@ def _hint_requirements(hint: str) -> list[str]:
             i += 2
         elif rest[i] == "--python":
             i += 2
+        elif rest[i] == "--no-build":
+            i += 1
         elif rest[i].startswith("-"):
             raise AssertionError(
                 f"unexpected option {rest[i]!r} in install_hint {hint!r}"
@@ -137,8 +140,8 @@ def _hint_python(hint: str) -> str:
 def _declared_requirements(cli: dict) -> list[str]:
     """The exact requirement strings the published `install_hint` installs.
 
-    All three packages, because all three are load-bearing: the console script,
-    the subcommand, and the node the subcommand dispatches (OMN-16191).
+    One package since OMN-25070; it pins the console script, the subcommand and
+    the node the subcommand dispatches (OMN-16191).
     """
     return _hint_requirements(cli["install_hint"])
 
@@ -225,6 +228,26 @@ def test_declared_pins_install_and_delegate_runs(tmp_path: Path) -> None:
         "onex_cli.min_version to that release.\n"
         f"stdout:\n{run.stdout}"
     )
+
+    # The hint names only omninode-onex, so check what its pins brought in.
+    for package, floor in (
+        (cli["package"], cli["min_version"]),
+        (cli["node_package"], cli["node_package_min_version"]),
+    ):
+        got = subprocess.run(
+            [
+                str(venv / "bin" / "python"),
+                "-c",
+                f"from importlib.metadata import version; print(version({package!r}))",
+            ],
+            cwd=scratch,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=_RUN_TIMEOUT_SECONDS,
+        ).stdout.strip()
+        assert Version(got) >= Version(floor), f"{package} {got} is below {floor}"
 
     # --help proves the subcommand is registered; it does not prove it can run,
     # because click answers --help before any dispatch. Resolve the backing node
@@ -331,11 +354,8 @@ def test_install_hint_is_the_pypi_recipe_the_pins_declare() -> None:
     reference has a URL; a PyPI pin does not.
     """
     cli = _compat()
-    expected = {
-        cli["console_script_package"]: cli["console_script_min_version"],
-        cli["package"]: cli["min_version"],
-        cli["node_package"]: cli["node_package_min_version"],
-    }
+    # OMN-25070: one package, which pins the CLI, the subcommand and the node.
+    expected = {cli["console_script_package"]: cli["console_script_min_version"]}
     parsed = [Requirement(r) for r in _hint_requirements(cli["install_hint"])]
     assert {r.name for r in parsed} == set(expected), (
         f"install_hint installs {[r.name for r in parsed]}, expected exactly "

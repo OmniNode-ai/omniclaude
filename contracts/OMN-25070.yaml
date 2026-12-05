@@ -43,6 +43,14 @@ requirements:
           tests/unit/nodes/test_comment_sweep_delegation.py tests/skills/test_lab_onboarding_script_omn20150.py
           tests/skills/test_onboarding_ladder_omn23168.py, which fails on dev, where both check for or run the
           dispatch venv's bin/onex.
+  - id: req-omn25070-release-0-28-0
+    statement: omninode-claude 0.28.0 is cut as a release PR that carries the version bump in pyproject.toml and uv.lock. The repository keeps no CHANGELOG.md (OMN-17427 removed it; tests/scripts/test_repo_docs_removed_omn17427.py).
+    acceptance:
+      - id: AC3
+        statement: >-
+          AC3 (the release that carries the launcher move): omninode-claude 0.28.0 is prepared in one release
+          PR, pyproject.toml and the uv.lock entry for omninode-claude both read 0.28.0
+          -- falsifier: the check below fails at the merge base, where both files read 0.27.0
 dod_evidence:
   - id: dod-omn25070-validate-links-module
     description: The hook entry runs the link check module, and the module passes on this repository.
@@ -83,3 +91,46 @@ dod_evidence:
       - check_type: command
         check_value: "gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_skill_comment_sweep_orchestrator/handler_comment_sweep_skill.py?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c 'omnibase_core/cli/cli_commands.py'"
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn25070-release-0-28-0-candidate
+    description: pyproject.toml and the uv.lock entry for omninode-claude read 0.28.0 and CHANGELOG.md stays absent. Fails on dev, where both read 0.27.0.
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: command
+        check_value: >-
+          python3 -c "import tomllib; d = tomllib.load(open('pyproject.toml','rb')); assert d['project']['version'] == '0.28.0';
+          l = tomllib.load(open('uv.lock','rb')); assert [p['version'] for p in l['package'] if p['name'] == 'omninode-claude'] == ['0.28.0'];
+          import os; assert not os.path.exists('CHANGELOG.md')"
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn25070-release-0-28-0-version-floor-test
+    description: The version floor test reads pyproject.toml and the uv.lock entry for omninode-claude at 0.28.0 or later and requires them to agree. It fails at the merge base, where both read 0.27.0.
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov tests/ci/test_release_version_floor_omn25070.py
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn25070-ac3-plugin-installs-omninode-onex
+    description: "AC3 (the launcher move, this repository's install commands): every published install line, pipx hint and console_script_package names omninode-onex, the package that declares onex, and each compat file's uv tool install line, run as written against the package index, puts an onex on PATH whose delegate command lists --json. Fails at the merge base, where the lines install omnibase-core as the tool and leave no onex."
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov plugins/onex-delegate/tests/test_install_hint_yields_onex_omn25070.py
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn25070-ci-summary-job-page-size
+    description: "AC3 (the 0.28.0 release path): the CI Summary poll step reads its run's job list with filter=all, --paginate and at most 20 jobs per page, so a run of about 99 jobs no longer waits on a page size GitHub answered with HTTP 502 for over an hour on 2026-12-03. Fails at the merge base, where the fetch asks for 100 per page."
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov tests/ci/test_ci_summary_job_page_size_omn25070.py
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn25070-ci-summary-other-fetches-page-size
+    description: "AC3 (the release path): the CI Summary poll step also reads the head's check-runs and workflow-runs with --paginate and at most 20 per page, the page size that loaded every page while GitHub answered HTTP 502 to 100 per page on 2026-12-03. Fails at the merge base, where both fetches ask for 100 per page."
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov tests/ci/test_ci_summary_job_page_size_omn25070.py -k check_runs
+        cwd: "${OMNI_HOME}/omniclaude"
