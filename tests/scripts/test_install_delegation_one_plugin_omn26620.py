@@ -59,7 +59,7 @@ class Home:
             [
                 "/bin/bash",
                 str(ROOT / "scripts/install-delegation.sh"),
-                "--apply",
+                *(() if {"--pause", "--uninstall"} & set(flags) else ("--apply",)),
                 "--skip-pip",
                 "--skip-smoke",
                 "--python",
@@ -303,3 +303,129 @@ def test_the_handler_pauses_and_uninstalls_a_command_row_install(
     assert "rollback-manifest.json" in home.old_files()
     assert ("plugin" in home.old_files()) is (mode == "pause")
     assert home.kept_history()
+
+
+@pytest.mark.parametrize("flags", [(), ("--developer-hooks",)], ids=["plain", "dev"])
+def test_a_users_hook_naming_the_install_folder_is_kept(
+    tmp_path: Path, flags: tuple[str, ...]
+) -> None:
+    """A row is the installer's by the script it runs, not by what it names."""
+    home = Home(tmp_path)
+    store = home.root / "delegation.sqlite"
+    script = home.root / "plugin/plugins/onex/hooks/scripts/x.sh"
+    mine = {
+        "Stop": [
+            {
+                "hooks": [
+                    {"type": "command", "command": f"{home.home}/notify.sh {store}"},
+                    {"type": "command", "command": f"python3 /u/mine.py {script}"},
+                ]
+            }
+        ]
+    }
+    home.settings.write_text(json.dumps({"hooks": mine}))
+    done = home.install(*flags)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(home.settings.read_text())["hooks"] == mine
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "{root}/hook-scripts/session-start.sh",
+        "PLUGIN_PYTHON_BIN=/p/python ONEX_DELEGATION_HOOK=prompts "
+        "{root}/plugin/plugins/onex/hooks/scripts/pre_tool_use_delegation.sh",
+        "'/a b/python3' '{root}/plugin/plugins/onex/hooks/lib/"
+        "delegation_hook_runner.py' --history-only 2>/dev/null || true",
+        "${{ONEX_DELEGATION_PYTHON}} {root}/plugin/plugins/onex/hooks/lib/"
+        "delegation_hook_runner.py --history-only",
+        "bash {root}/hook-scripts/old.sh",
+    ],
+    ids=["flat", "prompt", "history", "unsubstituted", "bash"],
+)
+def test_every_row_form_an_installer_wrote_is_removed(
+    tmp_path: Path, command: str
+) -> None:
+    home = Home(tmp_path)
+    row = {"type": "command", "command": command.format(root=home.root)}
+    home.settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [row]}]}}))
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(home.settings.read_text()) == {"hooks": {}}
+
+
+@pytest.mark.parametrize("marker", [True, False], ids=["marker", "no-marker"])
+def test_an_old_plugin_without_its_manifest_is_unregistered(
+    tmp_path: Path, marker: bool
+) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    (home.root / "rollback-manifest.json").unlink()
+    if not marker:
+        (home.root / "hooks-delegation.json").unlink()
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert any(f"plugin uninstall {PLUGIN_ID}" in c for c in home.called())
+    assert any(f"plugin marketplace remove {MARKET}" in c for c in home.called())
+    assert home.old_files() == []
+    assert home.kept_history()
+
+
+def test_a_refused_removal_without_a_manifest_keeps_the_files(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    (home.root / "rollback-manifest.json").unlink()
+    home.claude(1)
+    done = home.install()
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert "plugin" in home.old_files()
+
+
+def test_an_unregistered_old_plugin_without_a_manifest_keeps_its_files(
+    tmp_path: Path,
+) -> None:
+    """Another Claude profile may hold it; nothing says which one does."""
+    home = Home(tmp_path)
+    home.old_plugin()
+    (home.root / "rollback-manifest.json").unlink()
+    (home.profile / "plugins/installed_plugins.json").unlink()
+    (home.profile / "plugins/known_marketplaces.json").unlink()
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert home.called() == []
+    assert "plugin" in home.old_files()
+    assert "kept" in done.stdout
+
+
+def _pending(home: Home) -> Path:
+    pending = home.home / ".onex_state/claude_prompt_history/abc123.json"
+    pending.parent.mkdir(parents=True)
+    pending.write_text('[{"prompt": "p", "answer": "a"}]')
+    return pending
+
+
+@pytest.mark.parametrize("manifest", [True, False], ids=["manifest", "none"])
+def test_a_plain_apply_keeps_the_unseen_exchanges(
+    tmp_path: Path, manifest: bool
+) -> None:
+    """The new hook hands them to Claude; moving to it must not lose them."""
+    home = Home(tmp_path)
+    home.old_plugin()
+    if not manifest:
+        (home.root / "rollback-manifest.json").unlink()
+    pending = _pending(home)
+    before = pending.read_bytes()
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert any("plugin uninstall" in c for c in home.called())
+    assert pending.read_bytes() == before
+
+
+@pytest.mark.parametrize("flag", ["--uninstall", "--pause"])
+def test_switching_off_still_clears_the_exchanges(tmp_path: Path, flag: str) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    pending = _pending(home)
+    done = home.install(flag)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not pending.exists()

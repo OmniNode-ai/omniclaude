@@ -10,6 +10,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -189,6 +190,28 @@ def _recover(root: Path, settings: Path, dry: bool) -> None:
         )
 
 
+def _runs_installed_script(command: str, root: Path) -> bool:
+    """Whether the program this row runs is a script an installer put in root.
+
+    A row of the operator's own that only names a path there (the history
+    file, say) is not one. Installers wrote ``[NAME=value ...] [interpreter]
+    <root>/plugin|hook-scripts/...``.
+    """
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    while words and words[0].partition("=")[0].isidentifier() and "=" in words[0]:
+        words.pop(0)
+    if words:
+        name = Path(words[0]).name
+        if name in ("bash", "sh") or "python" in name.lower():
+            words.pop(0)
+    return bool(words) and words[0].startswith(
+        (f"{root}/plugin/", f"{root}/hook-scripts/")
+    )
+
+
 def _save_settings(root: Path, settings: Path, folder: Path) -> str:
     """Back settings.json up once, snapshot it for this run, drop owned rows.
 
@@ -227,7 +250,11 @@ def _save_settings(root: Path, settings: Path, folder: Path) -> str:
         groups, changed = [], False
         for group in existing[event]:
             hooks = group.get("hooks", [])
-            kept = [h for h in hooks if f"{root}/" not in (h.get("command") or "")]
+            kept = [
+                h
+                for h in hooks
+                if not _runs_installed_script(h.get("command") or "", root)
+            ]
             if len(kept) != len(hooks):
                 changed = True
                 if not kept:
@@ -439,8 +466,10 @@ class HandlerNativeDelegation:
         """Take an owned install out of Claude Code and delete its owned paths.
 
         "apply" is a plain installer run (OMN-26620 AC102): it also drops rows
-        no ownership config lists any more, works with no manifest, and deletes
-        the manifest last, so a removal that stops part way runs again. "dry"
+        no ownership config lists any more, keeps the exchanges Claude has not
+        seen, and deletes the manifest last, so a removal that stops part way
+        runs again. Without a manifest it unregisters what this profile holds,
+        and keeps a native plugin's files if this profile holds nothing. "dry"
         only says what "apply" would do. "uninstall" and "pause" need the
         manifest and keep it; a pause of a command-row install keeps its files
         and history helper. The delegation store is never an owned path.
@@ -468,6 +497,16 @@ class HandlerNativeDelegation:
             native = self._remove(request)
             if not native:
                 said_lines.append(_classic_rollback(manifest, mode == "pause"))
+        elif any((root / name).exists() for name in RUN_OWNED_PATHS):
+            native = self._unregister(root, settings)
+            marker = _read(root / "hooks-delegation.json")
+            if not native and marker.get("entrypoint") == "native":
+                return ModelNativeDelegationResult(
+                    native=False,
+                    output=f"[WARN] {root} holds a delegation plugin with no rollback "
+                    "manifest, and this Claude profile does not register it; its "
+                    "files are kept. Re-run with the CLAUDE_CONFIG_DIR that does.",
+                )
         if mode == "pause" and not native:
             said_lines.append("delegation paused; pending-history hook retained")
         else:
@@ -502,6 +541,19 @@ class HandlerNativeDelegation:
             and _read(root / "hooks-delegation.json").get("entrypoint") != "native"
         ):
             return False
+        self._unregister(root, settings)
+        # The native turn is the history: off leaves nothing for the prompt
+        # hook or a history helper to hand Claude again (Amendment 17). A move
+        # to the customer plugin is not off: its hook delivers what is unseen.
+        if request.argument != "apply":
+            _clear_pending_prompt_history()
+        return True
+
+    def _unregister(self, root: Path, settings: Path) -> bool:
+        """Take this install's plugin and marketplace out of one Claude profile.
+
+        Returns whether the profile held either; refuses another source's.
+        """
         registry = _read(settings.parent / "plugins/installed_plugins.json").get(
             "plugins", {}
         )
@@ -535,7 +587,4 @@ class HandlerNativeDelegation:
             _vendor("uninstall", PLUGIN_ID, "--scope", "user", "--json")
         if known is not None or declared is not None:
             _vendor("marketplace", "remove", MARKETPLACE)
-        # The native turn is the history: off leaves nothing for the prompt
-        # hook or a history helper to hand Claude again (Amendment 17).
-        _clear_pending_prompt_history()
-        return True
+        return bool(rows) or known is not None or declared is not None
