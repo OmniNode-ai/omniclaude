@@ -606,21 +606,27 @@ def _legacy_topic_to_semantic_event() -> dict[str, str] | None:
     }
 
 
-def migrate_legacy_journal(journal_dir: Path) -> tuple[int, int]:
-    """Convert known FQ journal records once and quarantine the rest.
+# OMN-20109: migration streams the journal, one record in memory at a time, and
+# parses only a record whose head names an onex. topic; a head without a readable
+# event_type goes to the full parse. Parsing the whole journal on every start took
+# 16 minutes and 4.5 GB on a 603k backlog before the first publish.
+def _may_hold_legacy_topic(head: bytes) -> bool:
+    at = head.find(b'"event_type": "')
+    return at < 0 or head[at + 15 :].startswith(b"onex.")
 
-    Conversion is atomic per file and retains the original payload,
-    correlation ID, event ID, and queue time. An FQ record whose topic is no
-    longer contract-declared is never acked or sent to the broker: it is moved
-    byte-for-byte into ``quarantine/`` for manual resolution.
-    """
+
+# Conversion is atomic per file and keeps the payload, correlation ID, event ID
+# and queue time. An FQ record whose topic is no longer contract-declared is
+# never acked or sent to the broker: it moves byte-for-byte into quarantine/.
+def migrate_legacy_journal(journal_dir: Path) -> tuple[int, int]:
+    """Convert known FQ journal records once and quarantine the rest (streamed)."""
     topic_to_event = _legacy_topic_to_semantic_event()
     if topic_to_event is None:
         return 0, 0
 
     migrated = 0
     quarantined = 0
-    for entry in journal.list_pending(journal_dir):
+    for entry in journal.iter_pending(journal_dir, head_filter=_may_hold_legacy_topic):
         legacy_topic = entry.record.event_type
         if not legacy_topic.startswith("onex."):
             continue
