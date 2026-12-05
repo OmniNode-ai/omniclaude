@@ -59,32 +59,47 @@ dod_evidence:
   binds_ac:
   - AC2
   checks:
-  - check_type: test_passes
+  - &id001
+    check_type: test_passes
     check_value: uv run pytest tests/hooks/test_ticket_creation_guard_reader_unreadable_omn24562.py -q
     cwd: ${OMNI_HOME}/omniclaude
-  supersedes_ac_binding:
-  - item: dod-omn24562-ac2-unreadable-reader-retried
-    label: AC2
-    reason_kind: no_longer_applicable
-    reason: 'OMN-24562 carries only AC1 on the live ticket (read 2026-12-05), so AC2 was never deleted from it: it is a criterion this repository''s contract declared on its own for the create gate retry. Its tests keep running under this item.'
-    retired_by: q-landomni3334-0750c
-    retired_at: '2026-12-05T08:10:00Z'
 - id: dod-omn24562-ac2-retry-on-dev
-  description: 'Hermetic probe: the create gate''s lane-resolve handler in the tree the check runs in carries the second
-    CLAIM read. It reads the file in its own tree, so it is red at the merge base, which lacks the retry line, and green at
-    the head.'
+  description: 'Hermetic probe: the create gate''s lane-resolve handler in the tree the check runs in carries the second CLAIM
+    read. It reads the file in its own tree, so it is red at the merge base, which lacks the retry line, and green at the
+    head.'
   source: manual
   execution_scope: hosted_and_local
   binds_ac:
   - AC2
   checks:
-  - check_type: command
+  - &id002
+    check_type: command
     check_value: grep -c 'if candidates and not any(c.get("lane") in candidates for c in claims):' src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_subagent_lane_resolve.py
     cwd: ${OMNI_HOME}/omniclaude
+- id: dod-omn24562-create-gate-retry-carrier
+  description: 'Carrier for the create gate retry checks: the two reader-unreadable tests and the handler probe run here.
+    This item keeps those checks running; it does not claim the live ticket''s own criterion, the ruling mechanism.'
+  source: manual
+  execution_scope: hosted_and_local
+  binds_ac:
+  - AC1
+  checks:
+  - *id001
+  - *id002
   supersedes_ac_binding:
+  - item: dod-omn24562-ac2-unreadable-reader-retried
+    label: AC2
+    reason_kind: no_longer_applicable
+    reason: 'OMN-24562 carries only AC1 on the live ticket (read 2026-12-05), so AC2 was never deleted from it: it is a criterion
+      this repository''s contract declared on its own for the create gate retry. Its checks keep running under the carrier
+      item.'
+    retired_by: q-landomni3334-0750c
+    retired_at: '2026-12-05T08:20:00Z'
   - item: dod-omn24562-ac2-retry-on-dev
     label: AC2
     reason_kind: no_longer_applicable
-    reason: 'OMN-24562 carries only AC1 on the live ticket (read 2026-12-05), so AC2 was never deleted from it: it is a criterion this repository''s contract declared on its own for the create gate retry. Its tests keep running under this item.'
+    reason: 'OMN-24562 carries only AC1 on the live ticket (read 2026-12-05), so AC2 was never deleted from it: it is a criterion
+      this repository''s contract declared on its own for the create gate retry. Its checks keep running under the carrier
+      item.'
     retired_by: q-landomni3334-0750c
-    retired_at: '2026-12-05T08:10:00Z'
+    retired_at: '2026-12-05T08:20:00Z'
