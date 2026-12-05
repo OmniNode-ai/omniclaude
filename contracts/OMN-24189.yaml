@@ -78,6 +78,13 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/workflows/test_sibling_pin_train_omn19998.py -q --no-cov -k test_manual_dispatch_with_dry_run_and_no_schedule
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn24189-trigger-set-is-only-workflow-dispatch
+    description: The sibling lock refresh workflow's trigger set is exactly workflow_dispatch. At the merge base with the fix reverted the daily schedule trigger is also present, so this test is red there.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/ci/test_sibling_lock_refresh_dispatch_only_omn23386.py -q --no-cov -k test_workflow_is_dispatch_only
+        cwd: ${OMNI_HOME}/omniclaude
   - id: dod-deploy
     description: The workflow file parses and its trigger shape is asserted by the tests above; this hosted-runner check needs no deployed services and no deploy is triggered.
     source: manual
