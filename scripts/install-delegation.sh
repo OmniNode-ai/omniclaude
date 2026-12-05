@@ -7,7 +7,16 @@
 # Routes simple Claude Code tasks to cheaper local models (or local LLMs on Apple
 # Silicon). The installer is dry-run by default; pass --apply to execute.
 #
-# What it installs:
+# For a customer it registers nothing in Claude Code (OMN-26620 AC98): the onex
+# plugin (onex@omninode-tools) carries the delegation hook. --apply removes,
+# once, the second plugin or the command rows an earlier installer registered,
+# keeping the delegation store (run history).
+#
+# A developer setup keeps onex@omninode-tools-dev, which carries no delegation
+# hook, so it asks for one with --developer-hooks (AC103).
+#
+# What --developer-hooks installs (user-scope only, no sudo); a plain --apply
+# does only 1, 2 and the endpoint overlay, then removes an earlier 3 and 4:
 #   1. The omniclaude delegation runner Python package (pip install)
 #   2. SQLite database directory at ~/.omninode/delegation/
 #   3. A dedicated native delegation plugin, its interpreter binding and ownership
@@ -64,12 +73,11 @@ PYTHON_BIN=""
 ENDPOINT_URL=""
 SKIP_PIP=false
 SKIP_SMOKE=false
+DEVELOPER_HOOKS=false
 # Run state: the folder this run moved its owned paths and settings into, so a
 # run that stops before Claude's installer succeeds can put them back. The
 # handler (native_plugin snapshot|restore|recover) owns its layout.
 TREE_SNAPSHOT=""
-# The paths under INSTALL_ROOT a run replaces (the handler's RUN_OWNED_PATHS).
-RUN_OWNED_PATHS=(hooks-delegation.json plugin hook-scripts .claude-plugin)
 # A signal held while Claude's installer runs (hold_signals), as an exit status.
 PENDING_SIGNAL_STATUS=""
 
@@ -114,10 +122,14 @@ usage() {
 ${C_BOLD}install-delegation.sh${C_RESET} — install the ONEX delegation feature for Claude Code.
 
 Usage:
-  $0 [--apply | --pause | --uninstall] [--from-source <path>] [--python <bin>]
+  $0 [--apply | --pause | --uninstall] [--developer-hooks]
+     [--from-source <path>] [--python <bin>]
 
 Options:
   --apply                 Execute changes (default is dry-run preview).
+  --developer-hooks       Developer setups only: with --apply, also install the
+                          delegation hook as its own Claude Code plugin. Without
+                          it nothing is registered and an earlier install is removed.
   --pause                 Remove delegation entry points; a classic install keeps its
                           pending-history helper, a native install clears pending history.
   --uninstall             Restore prior state using the rollback manifest.
@@ -151,6 +163,7 @@ while [[ $# -gt 0 ]]; do
     --endpoint-url) requirement="a URL"; destination=ENDPOINT_URL ;;
     --skip-pip)     SKIP_PIP=true; shift; continue ;;
     --skip-smoke)   SKIP_SMOKE=true; shift; continue ;;
+    --developer-hooks) DEVELOPER_HOOKS=true; shift; continue ;;
     -h|--help)      usage; exit 0 ;;
     *)              log_err "unknown argument: $1"; usage >&2; exit 2 ;;
   esac
@@ -178,9 +191,10 @@ check_claude_cli() {
   fi
   local ver
   ver="$(claude --version 2>&1 | head -1 || true)"
-  if [[ ! "$ver" =~ ([0-9]+)\.([0-9]+)\.([0-9]+) ]] ||
+  # Only the plugin --developer-hooks installs needs a minimum version.
+  if "${DEVELOPER_HOOKS}" && { [[ ! "$ver" =~ ([0-9]+)\.([0-9]+)\.([0-9]+) ]] ||
      (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < 1) ||
-        (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] == 1 && BASH_REMATCH[3] < 287) )); then
+        (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] == 1 && BASH_REMATCH[3] < 287) )); }; then
     log_err "Native delegation output requires Claude Code 2.1.287 or newer (${ver})"
     return 1
   fi
@@ -605,31 +619,8 @@ uninstall() {
   fi
   log_step "rolling back via ${ROLLBACK_MANIFEST}"
   resolve_python
-  local native
-  native="$(native_plugin remove)"
-  # The verdict is the last line the module prints, read as text: running it
-  # as a command would run whatever else reached stdout (OMN-23413 review).
-  native="${native##*$'\n'}"
-  # Native removal is owned by the package handler. Only older command-hook
-  # installs need the legacy consumer's exact-command rollback API, and they
-  # still roll back where omnimarket is not installed (OMN-23413 review).
-  if [[ "${native}" != true ]]; then
-    # The handler's exact-command rollback; a pause keeps the history helper.
-    native_plugin classic-remove "${PAUSE}"
-  fi
-  if "${PAUSE}" && [[ "${native}" != true ]]; then
-    log_ok "delegation paused; pending-history hook retained"
-    return 0
-  fi
-  # Every owned path, .claude-plugin/ included: its marketplace.json names
-  # ./plugin/plugins/onex, which is gone after this.
-  local name
-  for name in "${RUN_OWNED_PATHS[@]}"; do
-    rm -rf "${INSTALL_ROOT:?}/${name}"
-  done
-  log_ok "removed installed hook config, scripts and marketplace metadata"
-  log_info "preserved: ${INSTALL_DB} (delete manually to discard telemetry)"
-  log_info "uninstall complete"
+  native_plugin retire "$("${PAUSE}" && echo pause || echo uninstall)"
+  log_ok "rollback finished"
 }
 
 # ---------------------------------------------------------------------------
@@ -648,6 +639,10 @@ print_banner() {
 }
 
 print_next_steps() {
+  if ! "${DEVELOPER_HOOKS}"; then
+    log_ok "Installation complete. Next: onex delegation on, then restart Claude Code."
+    return 0
+  fi
   cat <<EOF
 
 ${C_GREEN}${C_BOLD}Installation complete.${C_RESET}
@@ -723,13 +718,18 @@ PY
   ensure_install_dir
   install_python_package
   deploy_bifrost_contract
-  install_hook_config
-  merge_user_settings
-  install_native_plugin
-  write_rollback_manifest
-  # Claude's installer has finished and the manifest is written: a signal held
-  # while it ran is acted on now, with the install kept.
-  exit_on_signals
+  if "${DEVELOPER_HOOKS}"; then
+    install_hook_config
+    merge_user_settings
+    install_native_plugin
+    write_rollback_manifest
+    # Claude's installer has finished and the manifest is written: a signal held
+    # while it ran is acted on now, with the install kept.
+    exit_on_signals
+  else
+    log_step "remove an earlier delegation plugin or hook rows"
+    native_plugin retire "$("${DRY_RUN}" && echo dry || echo apply)"
+  fi
   run_smoke_test
 
   if "${DRY_RUN}"; then

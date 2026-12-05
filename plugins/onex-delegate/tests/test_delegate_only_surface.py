@@ -10,9 +10,9 @@ keeps internal tooling out of customer installs. This test proves:
   1. Both consumer marketplace.json copies source ONLY the slim plugin, with
      matching (reconciled) versions -- closing the OMN-15496-class drift
      (root 1.0.0 vs plugins/ 1.1.0) that existed before this ticket.
-  2. `plugins/onex-delegate/` ships exactly the customer delegation siblings:
-     `delegate` (customer-local) only, plus zero hooks and zero agents
-     (OMN-19965: `cloud_delegate` lives in the internal dev tree, not here).
+  2. `plugins/onex-delegate/` ships exactly one skill, `delegate`, plus exactly
+     the delegation prompt hook: no agents and no commands (OMN-26620 AC98;
+     OMN-19965: `cloud_delegate` lives in the internal dev tree, not here).
   3. The internal/dev skill tree (`plugins/onex/`, 100+ skills) is preserved
      on disk and reachable via a SEPARATE, non-consumer marketplace file
      (`plugins/onex-dev-marketplace/`) so local dev sessions do not lose
@@ -153,11 +153,22 @@ class TestSlimPluginShipsDelegateOnly:
             assert "cloud_delegate" not in text, f"{path} names cloud_delegate"
             assert "exactly two" not in text, f"{path} says two skills"
 
-    def test_zero_hooks(self) -> None:
-        assert not (DELEGATE_PLUGIN_DIR / "hooks").exists(), (
-            "onex-delegate must ship zero hooks (Phase 1 exit gate, OMN-14688)"
-        )
+    def test_exactly_the_delegation_hook(self) -> None:
+        """OMN-26620 AC98: the one hook and the files it runs, nothing else."""
+        assert _hook_problems(DELEGATE_PLUGIN_DIR) == []
         assert not (DELEGATE_PLUGIN_DIR / "hooks.json").exists()
+
+    def test_the_manifests_describe_the_hook(self) -> None:
+        for path in (
+            ROOT_MARKETPLACE,
+            SCOPED_MARKETPLACE,
+            DELEGATE_PLUGIN_DIR / ".claude-plugin" / "plugin.json",
+        ):
+            data = _load(path)
+            entry = data["plugins"][0] if "plugins" in data else data
+            said = entry["description"]
+            assert "no hooks" not in said, f"{path}: {said}"
+            assert "delegation prompt hook" in said, f"{path}: {said}"
 
     def test_zero_agents(self) -> None:
         assert not (DELEGATE_PLUGIN_DIR / "agents").exists(), (
@@ -222,7 +233,34 @@ _CONSUMER_MARKETPLACES = (
     (ROOT_MARKETPLACE, REPO_ROOT),
     (SCOPED_MARKETPLACE, PLUGINS_DIR),
 )
-_FORBIDDEN_COMPONENT_DIRS = ("hooks", "agents", "commands")
+_FORBIDDEN_COMPONENT_DIRS = ("agents", "commands")
+
+# OMN-26620 AC98: the whole of hooks/. The plugin ships no hook code: the one
+# command runs the installed onex, and is quiet without one that knows it.
+_HOOK_COMMAND = (
+    "out=$(ONEX_CLI_SHOW_ALL_COMMANDS=1 onex delegation-hook 2>/dev/null)"
+    " && printf '%s' \"$out\" || true"
+)
+
+
+def _hook_problems(tree: Path) -> list[str]:
+    """Reasons `tree` does not hold exactly the delegation hook."""
+    hooks = tree / "hooks"
+    found = sorted(
+        str(p.relative_to(hooks)) for p in hooks.rglob("*") if not p.is_dir()
+    )
+    if found != ["hooks.json"]:
+        return [f"hooks/ must hold hooks.json alone, found {found}"]
+    declared = json.loads((hooks / "hooks.json").read_text())["hooks"]
+    commands = [
+        h.get("command", "")
+        for groups in declared.values()
+        for g in groups
+        for h in g["hooks"]
+    ]
+    if list(declared) != ["UserPromptSubmit"] or commands != [_HOOK_COMMAND]:
+        return [f"hooks.json must register the one prompt command, found {declared}"]
+    return []
 
 
 def _plugin_rows() -> list[dict]:
@@ -332,6 +370,16 @@ class TestDefaultPluginSurfaceLocked:
     ) -> None:
         (row,) = _default_install_rows(_plugin_rows())
         assert _entry_tree_problems(REPO_ROOT / row["source"]) == []
+        assert _hook_problems(REPO_ROOT / row["source"]) == []
+
+    def test_an_added_hook_file_in_a_copy_is_red(self, tmp_path: Path) -> None:
+        copy = tmp_path / "onex-delegate"
+        shutil.copytree(
+            DELEGATE_PLUGIN_DIR, copy, ignore=shutil.ignore_patterns("tests")
+        )
+        assert _hook_problems(copy) == [], "positive control: clean copy passes"
+        (copy / "hooks" / "extra.sh").write_text("#!/bin/sh\n")
+        assert _hook_problems(copy)
 
     def test_a_second_skill_in_a_copy_of_onex_delegate_is_red(
         self, tmp_path: Path

@@ -1,0 +1,305 @@
+# SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+"""The installer builds no delegation plugin and removes an old one once.
+
+OMN-26620 AC98, AC102, AC103: the customer `onex` plugin carries the hook, so
+`install-delegation.sh --apply` registers nothing in Claude Code. A developer
+setup asks for its hook with `--developer-hooks` and gets it as before. A stub
+`claude` records each call; the HOME is a scratch folder.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+ROOT = Path(__file__).resolve().parents[2]
+PLUGIN_ID = "onex-delegation@onex-delegation-local"
+MARKET = "onex-delegation-local"
+GUARD = {"hooks": [{"type": "command", "command": "/unrelated/guard.sh"}]}
+HISTORY = {"delegation.sqlite": b"run history", "runs/run-1.json": b"{}"}
+
+
+class Home:
+    def __init__(self, tmp_path: Path) -> None:
+        self.home = tmp_path / "home"
+        self.root = self.home / ".omninode" / "delegation"
+        self.profile = self.home / ".claude"
+        self.settings = self.profile / "settings.json"
+        self.calls = tmp_path / "calls.log"
+        self.bin = tmp_path / "bin"
+        self.profile.mkdir(parents=True)
+        self.bin.mkdir()
+        self.claude(0)
+        for name, data in HISTORY.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_bytes(data)
+
+    def claude(self, status: int) -> None:
+        stub = self.bin / "claude"
+        stub.write_text(
+            "#!/bin/sh\n"
+            '[ "$1" = --version ] && { echo "2.1.336 (Claude Code)"; exit 0; }\n'
+            f'echo "$*" >> "{self.calls}"\nexit {status}\n'
+        )
+        stub.chmod(0o755)
+
+    def called(self) -> list[str]:
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def install(self, *flags: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                "/bin/bash",
+                str(ROOT / "scripts/install-delegation.sh"),
+                "--apply",
+                "--skip-pip",
+                "--skip-smoke",
+                "--python",
+                sys.executable,
+                *flags,
+            ],
+            env={
+                "HOME": str(self.home),
+                "PATH": f"{self.bin}{os.pathsep}/usr/bin:/bin",
+            },
+            cwd=self.home,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+
+    def manifest(self, **extra: str) -> None:
+        (self.root / "rollback-manifest.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "install_root": str(self.root),
+                    "claude_settings": str(self.settings),
+                    "settings_backup": None,
+                    "installed_hook_config": str(self.root / "hooks-delegation.json"),
+                    "package": "omninode-claude",
+                    **extra,
+                }
+            )
+        )
+
+    def old_plugin(self) -> None:
+        """The second plugin as the previous installer left it."""
+        (self.root / "plugin/plugins/onex/hooks").mkdir(parents=True)
+        (self.root / ".claude-plugin").mkdir()
+        (self.root / "hooks-delegation.json").write_text(
+            json.dumps({"entrypoint": "native", "plugin_id": PLUGIN_ID, "hooks": {}})
+        )
+        self.manifest(entrypoint="native")
+        source = {"source": "directory", "path": str(self.root)}
+        self.settings.write_text(json.dumps({"model": "keep"}))
+        (self.profile / "plugins").mkdir()
+        (self.profile / "plugins/installed_plugins.json").write_text(
+            json.dumps({"plugins": {PLUGIN_ID: [{"scope": "user"}]}})
+        )
+        (self.profile / "plugins/known_marketplaces.json").write_text(
+            json.dumps({MARKET: {"source": source}})
+        )
+
+    def old_rows(self) -> None:
+        """A command-hook install, older still: rows in settings.json."""
+        script = (
+            self.root / "plugin/plugins/onex/hooks/scripts/pre_tool_use_delegation.sh"
+        )
+        script.parent.mkdir(parents=True)
+        script.write_text("#!/bin/bash\nexit 0\n")
+        row = {"hooks": [{"type": "command", "command": f"{script}"}]}
+        (self.root / "hooks-delegation.json").write_text(
+            json.dumps({"hooks": {"UserPromptSubmit": [row]}})
+        )
+        self.settings.write_text(
+            json.dumps({"model": "keep", "hooks": {"UserPromptSubmit": [GUARD, row]}})
+        )
+        self.manifest()
+
+    def kept_history(self) -> bool:
+        return all((self.root / n).read_bytes() == d for n, d in HISTORY.items())
+
+    def old_files(self) -> list[str]:
+        names = ("hooks-delegation.json", "plugin", ".claude-plugin", "hook-scripts")
+        return [
+            n for n in (*names, "rollback-manifest.json") if (self.root / n).exists()
+        ]
+
+
+def test_a_fresh_install_registers_nothing_in_claude(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert home.called() == []
+    assert home.old_files() == []
+    assert not home.settings.exists()
+    assert home.kept_history()
+
+
+def test_an_old_plugin_is_removed_once(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    removed = home.called()
+    assert any(f"plugin uninstall {PLUGIN_ID}" in c for c in removed), removed
+    assert any(f"plugin marketplace remove {MARKET}" in c for c in removed), removed
+    assert not any("plugin install" in c for c in removed), removed
+    assert home.old_files() == []
+    assert home.kept_history()
+    assert json.loads(home.settings.read_text()) == {"model": "keep"}
+
+    again = home.install()
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert home.called() == removed
+
+
+def test_old_command_rows_are_removed_and_others_kept(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    home.old_rows()
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(home.settings.read_text()) == {
+        "model": "keep",
+        "hooks": {"UserPromptSubmit": [GUARD]},
+    }
+    assert not any("plugin install" in c for c in home.called())
+    assert home.old_files() == []
+    assert home.kept_history()
+
+
+def test_a_removal_claude_refuses_keeps_the_old_install(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    home.claude(1)
+    done = home.install()
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert "rollback-manifest.json" in home.old_files()
+    assert "plugin" in home.old_files()
+    assert home.kept_history()
+
+
+def test_developer_hooks_installs_the_developer_plugin_as_before(
+    tmp_path: Path,
+) -> None:
+    """AC103: the one way left to install a hook is asking for it by name."""
+    home = Home(tmp_path)
+    done = home.install("--developer-hooks")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert any(
+        f"plugin install {PLUGIN_ID.split('@', maxsplit=1)[0]}" in c
+        for c in home.called()
+    )
+    plugin = home.root / "plugin/plugins/onex"
+    assert json.loads((plugin / "hooks/hooks.json").read_text()) == {
+        "modules": ["./lib/native_delegation_mod.js"]
+    }
+    assert (plugin / "hooks/delegation-runtime.json").is_file()
+    assert "rollback-manifest.json" in home.old_files()
+    assert home.kept_history()
+
+
+def test_a_plain_apply_then_removes_the_developer_install(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    assert home.install("--developer-hooks").returncode == 0
+    before = len(home.called())
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not any("plugin install" in c for c in home.called()[before:])
+    assert home.old_files() == []
+    assert home.kept_history()
+
+
+def _code_lines(path: Path) -> int:
+    """As the canonical-file-shape ratchet counts: neither blank nor comment."""
+    rows = (row.strip() for row in path.read_text().splitlines())
+    return sum(1 for row in rows if row and not row.startswith("#"))
+
+
+def test_the_installer_did_not_grow() -> None:
+    """OMN-20304: the script is baselined at 541 code lines and only shrinks."""
+    assert _code_lines(ROOT / "scripts/install-delegation.sh") <= 541
+
+
+def _retire(home: Home, mode: str) -> subprocess.CompletedProcess[str]:
+    """The handler step the installer calls, run as the installer runs it."""
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "omniclaude.nodes.node_skill_omninode_dev_setup_orchestrator."
+            "container_onboarding_assets",
+            "retire",
+            str(home.root),
+            str(home.settings),
+            sys.executable,
+            mode,
+        ],
+        env={
+            "HOME": str(home.home),
+            "PATH": f"{home.bin}{os.pathsep}/usr/bin:/bin",
+            "PYTHONPATH": str(ROOT / "src"),
+        },
+        cwd=home.home,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_the_handler_removes_an_old_install_for_a_plain_apply(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    home.old_rows()
+    # A retired row the ownership config no longer lists goes too, after a backup.
+    current = json.loads(home.settings.read_text())
+    retired = f"{home.root}/hook-scripts/session-start.sh"
+    current["hooks"]["SessionStart"] = [
+        {"hooks": [{"type": "command", "command": retired}]}
+    ]
+    home.settings.write_text(json.dumps(current))
+    done = _retire(home, "apply")
+    assert done.returncode == 0, done.stderr
+    assert home.old_files() == []
+    assert home.kept_history()
+    assert json.loads(home.settings.read_text()) == {
+        "model": "keep",
+        "hooks": {"UserPromptSubmit": [GUARD]},
+    }
+    assert list((home.root / "backups").glob("rows.*")) == []
+    assert list((home.root / "backups").glob("settings.json.*.bak"))
+
+
+def test_the_handlers_preview_changes_nothing(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    before = {p: p.read_bytes() for p in home.home.rglob("*") if p.is_file()}
+    done = _retire(home, "dry")
+    assert done.returncode == 0, done.stderr
+    assert "would remove" in done.stdout
+    assert home.called() == []
+    assert {p: p.read_bytes() for p in home.home.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("mode", ["pause", "uninstall"])
+def test_the_handler_pauses_and_uninstalls_a_command_row_install(
+    tmp_path: Path, mode: str
+) -> None:
+    """A pause keeps the command-row install's files; both keep the manifest."""
+    home = Home(tmp_path)
+    home.old_rows()
+    done = _retire(home, mode)
+    assert done.returncode == 0, done.stderr
+    assert "rollback-manifest.json" in home.old_files()
+    assert ("plugin" in home.old_files()) is (mode == "pause")
+    assert home.kept_history()

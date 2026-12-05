@@ -1,0 +1,16 @@
+{
+  "description": "ONEX delegation: every prompt goes to the installed onex first (UserPromptSubmit), quietly when onex is missing or too old. Disabling the plugin stops it; the POST_SKILL_DELEGATION_ENFORCER hook bit also switches it (OMN-26620 AC98)",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "out=$(ONEX_CLI_SHOW_ALL_COMMANDS=1 onex delegation-hook 2>/dev/null) && printf '%s' \"$out\" || true",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

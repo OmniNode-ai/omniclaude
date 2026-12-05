@@ -173,6 +173,7 @@ def test_reinstalling_updates_an_existing_hook_to_the_current_one(
         "bash",
         str(_REPO / "scripts" / "install-delegation.sh"),
         "--apply",
+        "--developer-hooks",  # a plain --apply installs no plugin now (AC98)
         "--skip-pip",
         "--python",
         sys.executable,

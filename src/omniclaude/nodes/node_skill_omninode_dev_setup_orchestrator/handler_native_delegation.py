@@ -330,6 +330,19 @@ def _classic_rollback(manifest_path: Path, preserve_history: bool) -> str:
     return f"removed {settings} after clearing installer-managed hooks"
 
 
+def _drop_leftover_rows(root: Path, settings: Path) -> None:
+    """Drop every settings row naming the install root, after backing the file up.
+
+    Rows an earlier installer wrote that its config no longer lists (retired
+    hooks, the old hook-scripts/ copy). Other rows are left as written.
+    """
+    if f"{root}/" not in settings.read_text(encoding="utf-8"):
+        return
+    (root / "backups").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="rows.", dir=root / "backups") as work:
+        _save_settings(root, settings, Path(work))
+
+
 class HandlerNativeDelegation:
     """Keep source, copied closure and vendor-owned cache on one identity."""
 
@@ -341,8 +354,8 @@ class HandlerNativeDelegation:
         output = ""
         if operation == "prepare":
             self._prepare(request)
-        elif operation == "remove":
-            return ModelNativeDelegationResult(native=self._remove(request))
+        elif operation == "retire":
+            return self._retire(request)
         elif operation == "snapshot":
             output = str(_snapshot(root, settings))
         elif operation == "restore":
@@ -351,12 +364,8 @@ class HandlerNativeDelegation:
             _recover(root, settings, argument == "dry")
         elif operation == "settings":
             output = _save_settings(root, settings, Path(argument))
-        elif operation == "manifest":
-            _write_manifest(root, settings, argument)
         else:
-            output = _classic_rollback(
-                root / "rollback-manifest.json", argument == "true"
-            )
+            _write_manifest(root, settings, argument)
         return ModelNativeDelegationResult(native=True, output=output)
 
     def _prepare(self, request: ModelNativeDelegationRequest) -> None:
@@ -422,6 +431,58 @@ class HandlerNativeDelegation:
         _write(
             owned["hooks-delegation.json"],
             {"entrypoint": "native", "plugin_id": PLUGIN_ID, "hooks": {}, **modules},
+        )
+
+    def _retire(
+        self, request: ModelNativeDelegationRequest
+    ) -> ModelNativeDelegationResult:
+        """Take an owned install out of Claude Code and delete its owned paths.
+
+        "apply" is a plain installer run (OMN-26620 AC102): it also drops rows
+        no ownership config lists any more, works with no manifest, and deletes
+        the manifest last, so a removal that stops part way runs again. "dry"
+        only says what "apply" would do. "uninstall" and "pause" need the
+        manifest and keep it; a pause of a command-row install keeps its files
+        and history helper. The delegation store is never an owned path.
+        """
+        root, settings, mode = (
+            request.install_root,
+            request.claude_settings,
+            request.argument,
+        )
+        if mode not in ("apply", "dry", "pause", "uninstall"):
+            raise ValueError(f"unknown retire mode: {mode!r}")
+        manifest = root / "rollback-manifest.json"
+        rows = settings.is_file() and f"{root}/" in settings.read_text("utf-8")
+        if mode == "dry":
+            found = manifest.is_file() or rows
+            said = f"would remove the earlier delegation install in {root}"
+            return ModelNativeDelegationResult(
+                native=False,
+                output=f"[DRY ] {said if found else 'nothing to remove'}",
+            )
+        said_lines: list[str] = []
+        native = False
+        if mode != "apply" or manifest.is_file():
+            # The registrations go first; _remove refuses another Claude profile.
+            native = self._remove(request)
+            if not native:
+                said_lines.append(_classic_rollback(manifest, mode == "pause"))
+        if mode == "pause" and not native:
+            said_lines.append("delegation paused; pending-history hook retained")
+        else:
+            if mode == "apply" and settings.is_file():
+                _drop_leftover_rows(root, settings)
+            for name in RUN_OWNED_PATHS:
+                _delete(root / name)
+            if mode == "apply":
+                manifest.unlink(missing_ok=True)
+            said_lines.append(
+                "no delegation plugin or hook rows remain; "
+                f"{root / 'delegation.sqlite'} is kept"
+            )
+        return ModelNativeDelegationResult(
+            native=native, output="\n".join(line for line in said_lines if line)
         )
 
     def _remove(self, request: ModelNativeDelegationRequest) -> bool:
