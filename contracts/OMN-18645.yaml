@@ -27,3 +27,9 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "uv run pytest tests/hooks/test_ledger_ruling_reread.py -q"
+  - id: dod-omn18645-reader-names-timeout-and-stderr
+    description: "The work-ledger rows client names a timeout with its bound, and an exit code with a bounded stderr tail, so a reader read that dies is no longer reported only as exited 69. Fails at the merge base, which names neither."
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/unit/handlers/test_work_ledger_rows_omn26330.py -q --no-cov -k 'timeout_is_named or stderr_tail'"
