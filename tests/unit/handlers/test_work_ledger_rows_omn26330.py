@@ -80,3 +80,23 @@ def test_the_interpreter_comes_from_the_caller_then_the_host_then_the_registry(
         reader_interpreter({**env, "ONEX_LEDGER_READER_PYTHON": "/host"}, "/own")
         == "/own"
     )
+
+
+def test_a_timeout_is_named_as_a_timeout_with_its_bound(tmp_path: Path) -> None:
+    with pytest.raises(LedgerRowsUnavailable) as raised:
+        read_rows(
+            "r", 1, interpreter=_reader(tmp_path, "sleep 5"), environ={}, timeout_s=0.2
+        )
+    assert "the reader node timed out after its 0.2 s bound" in str(raised.value)
+    assert "exited" not in str(raised.value)
+
+
+def test_an_exit_code_carries_a_bounded_stderr_tail(tmp_path: Path) -> None:
+    body = 'i=0\nwhile [ $i -lt 200 ]; do echo "noise $i" >&2; i=$((i+1)); done\necho final-cause >&2\nexit 69'
+    with pytest.raises(LedgerRowsUnavailable) as raised:
+        read_rows("r", 1, interpreter=_reader(tmp_path, body), environ={})
+    message = str(raised.value)
+    assert "exited 69" in message
+    assert "final-cause" in message
+    assert "noise 0" not in message
+    assert len(message) < 1500

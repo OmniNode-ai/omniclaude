@@ -21,11 +21,13 @@ import re
 import shlex
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from subprocess import SubprocessError, run
+from subprocess import SubprocessError, TimeoutExpired, run
 
 READER_MODULE = "omnimarket.nodes.node_work_ledger_reader_effect"
 #: The ``status`` cells of a ``READER`` line that make exit 1 an answer (anything else is not one).
 EXIT_ONE_ANSWER_STATUSES = frozenset({"ok", "no-match"})
+#: Characters of the reader's stderr kept on a refusal, so the cause rides the message and no more.
+STDERR_TAIL_CHARS = 400
 _READER_STATUS = re.compile(r"^READER reader=\S+ .*?\bstatus=(?P<status>[\w-]+)", re.M)
 
 
@@ -94,10 +96,16 @@ def read_rows(
             timeout=timeout_s,
             check=False,
         )
+    except TimeoutExpired as exc:
+        raise LedgerRowsUnavailable(
+            f"the reader node timed out after its {timeout_s:g} s bound"
+        ) from exc
     except (OSError, SubprocessError) as exc:
         raise LedgerRowsUnavailable(f"the reader node did not answer ({exc})") from exc
     if not reader_answered(done.returncode, done.stderr):
+        tail = (done.stderr or "").strip()[-STDERR_TAIL_CHARS:]
+        detail = f"; stderr tail: {tail}" if tail else "; stderr was empty"
         raise LedgerRowsUnavailable(
-            f"the reader node exited {done.returncode} without an answering READER line"
+            f"the reader node exited {done.returncode} without an answering READER line{detail}"
         )
     return [line for line in done.stdout.splitlines() if line.strip()]
