@@ -45,3 +45,9 @@ dod_evidence:
       - check_type: command
         check_value: "gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/work_ledger_rows.py?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c 'STDERR_TAIL_CHARS'"
         cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn18645-ruling-lookup-names-cause
+    description: "The guard's ruling re-read is one direct lookup (--query ruling-since) and a lookup that does not answer is refused with its cause named: timeout, missing-state or crash. The test file is absent at the merge base, so the check fails there (must-fail control)."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/handlers/test_ruling_lookup_causes_omn18645.py tests/unit/handlers/test_ruling_reread_rows_omn26330.py -q --no-cov"
