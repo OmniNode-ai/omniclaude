@@ -85,30 +85,30 @@ onex_guard_core() {
                 ONEX_GUARD_RC=70
                 ONEX_GUARD_OUT="${ONEX_BASH_GUARDS_FAILURE:-the shared Bash guard interpreter returned no result for this guard (OMN-20118)}"
             fi
-            return 0
             ;;
+        *) _onex_guard_core_exec "$@" ;;
     esac
+    # A transient EINTR (exit not 0 or 2, "Interrupted system call" in the output)
+    # is rerun, at most twice more; any other failure stays fail-closed.
+    local _ogc_try=0
+    while [[ $_ogc_try -lt 2 && "$ONEX_GUARD_RC" != [02] && "$ONEX_GUARD_OUT" == *"Interrupted system call"* ]]; do
+        _ogc_try=$((_ogc_try + 1)); _onex_guard_core_exec "$@"
+    done
+    return 0
+}
 
-    # Standalone: the decision core in its own interpreter, as before.
+# Run the core once with the caller's options (dynamic scope: _ogc_* locals).
+_onex_guard_core_exec() {
     local _ogc_rc=0
     ONEX_GUARD_OUT=$(
         if [[ -n "$_ogc_cwd" ]]; then cd "$_ogc_cwd" || exit 1; fi
         local _ogc_name
         for _ogc_name in ${_ogc_unset[@]+"${_ogc_unset[@]}"}; do unset "$_ogc_name"; done
         for _ogc_name in ${_ogc_set[@]+"${_ogc_set[@]}"}; do export "$_ogc_name"; done
-        if [[ "$_ogc_stderr" == merge ]]; then
-            exec 2>&1
-        else
-            exec 2>>"${_ogc_stderr#append:}"
-        fi
-        if [[ "$_ogc_have_stdin" -eq 1 ]]; then
-            printf '%s' "$_ogc_stdin" | "$@"
-        else
-            "$@"
-        fi
+        if [[ "$_ogc_stderr" == merge ]]; then exec 2>&1; else exec 2>>"${_ogc_stderr#append:}"; fi
+        if [[ "$_ogc_have_stdin" -eq 1 ]]; then printf '%s' "$_ogc_stdin" | "$@"; else "$@"; fi
     ) || _ogc_rc=$?
     ONEX_GUARD_RC=$_ogc_rc
-    return 0
 }
 
 # Write one request: NUL-separated fields, then NAME=VALUE environment entries

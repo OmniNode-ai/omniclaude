@@ -12,6 +12,11 @@ requirements:
     acceptance:
       - id: AC3
         statement: "AC3: hook_emit_bounded.py runs a writer in the hook lib directory in a forked child instead of a second interpreter, keeping the 30 s budget, the process-group kill, the loud failure and the operator alarm -- falsifier: uv run pytest tests/hooks/test_hook_emit_bounded.py tests/hooks_system/test_hook_broken_emit.py -q"
+  - id: req-omn20118-guard-core-eintr-retry
+    statement: "The Bash guards' decision-core runner retries a core that died on a transient Interrupted system call, at most twice more, and every other failure stays fail-closed."
+    acceptance:
+      - id: AC2
+        statement: "AC2: every guard decision (allow or refuse, and the refusal text) is identical to the seven scripts at origin/dev b5f04266b on a recorded corpus of commands, and each guard still refuses fail-closed with its own message when its decision core cannot run -- falsifier: uv run pytest tests/hooks_system/test_bash_guards_differential.py -q"
 evidence_requirements:
   - kind: tests
     description: "A miss on a slow filesystem searches once, is bounded, and a capture stays far under the 30 s emit budget"
@@ -37,3 +42,11 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py -k test_the_session_directory_is_not_globbed_project_wide_twice -q --no-cov"
+  - id: dod-003
+    description: "onex_guard_core retries only an Interrupted system call on an exit other than 0 or 2, at most twice more; any other failure still blocks"
+    source: manual
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_bash_guard_core_eintr_omn20118.py -q --no-cov"
