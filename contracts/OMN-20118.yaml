@@ -21,3 +21,9 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py -q --no-cov"
+  - id: dod-002
+    description: "A hook event carrying only a session id resolves its transcript through the session index, so the project directory is searched once and later captures read the index"
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py::test_the_session_directory_is_not_globbed_project_wide_twice -q --no-cov"

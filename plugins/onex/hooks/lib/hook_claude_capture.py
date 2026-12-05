@@ -78,6 +78,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import time
@@ -146,10 +147,8 @@ def capture_enabled_by_operator() -> bool:
 
 def drainer_can_publish(status_path: Path) -> bool:
     """True only when the drainer's status names ``hook.event`` as publishable."""
-    status = health.read_status(status_path)
-    if status is None or status.publishable_event_types is None:
-        return False
-    return HOOK_EVENT_TYPE in status.publishable_event_types
+    types = getattr(health.read_status(status_path), "publishable_event_types", None)
+    return types is not None and HOOK_EVENT_TYPE in types
 
 
 def lane_grant_pending(contract_path: Path | None = None) -> bool:
@@ -218,10 +217,9 @@ def _index_entry(
 ) -> Path | None:
     if index_dir is None:
         return None
-    session = session_dir.name
-    if not (_SAFE_ID.match(session) and _SAFE_ID.match(agent_id)):
+    if not (_SAFE_ID.match(session_dir.name) and _SAFE_ID.match(agent_id)):
         return None
-    return index_dir / session / agent_id
+    return index_dir / session_dir.name / agent_id
 
 
 def _remember_run(entry: Path | None, run_id: str) -> None:
@@ -235,8 +233,8 @@ def _remember_run(entry: Path | None, run_id: str) -> None:
         tmp.replace(entry)
     except OSError as exc:
         _log(f"sidecar index not written: {type(exc).__name__}")
-        return
-    _prune_index(entry.parent.parent, keep=entry.parent)
+    else:
+        _prune_index(entry.parent.parent, keep=entry.parent)
 
 
 def _prune_index(index_dir: Path, *, keep: Path) -> None:
@@ -252,10 +250,7 @@ def _prune_index(index_dir: Path, *, keep: Path) -> None:
                 continue
             if session.stat(follow_symlinks=False).st_mtime >= cutoff:
                 continue
-            stale = Path(session.path)
-            for child in stale.iterdir():
-                child.unlink()
-            stale.rmdir()
+            shutil.rmtree(session.path)
         except OSError:
             continue
 
@@ -341,7 +336,6 @@ def _sidecar_paths(
     The session directory comes from the transcript path, never the harness's
     project-slug rule. A generator: the caller stops at the first sidecar that reads.
     """
-    name = f"agent-{agent_id}.meta.json"
     session_dirs: list[Path] = []
     if transcript_path:
         transcript = Path(transcript_path)
@@ -352,7 +346,7 @@ def _sidecar_paths(
     if session_id and not session_dirs:
         session_dirs.extend(_find_session_dirs(session_id, index_dir))
     for session_dir in session_dirs:
-        yield session_dir / "subagents" / name
+        yield session_dir / "subagents" / f"agent-{agent_id}.meta.json"
     for session_dir in session_dirs:
         yield from _workflow_sidecars(session_dir, agent_id, index_dir)
 
@@ -509,25 +503,24 @@ def capture(
         )
         return 0
 
-    target = journal_dir
     try:
         payload = build_event_payload(
             hook_input,
             contract=contract,
-            turn_dir=hook_turn_id.turn_dir_for(target),
+            turn_dir=hook_turn_id.turn_dir_for(journal_dir),
             emitted_at=now or datetime.now(UTC),
             version=claude_code_version(),
-            sidecar_index_dir=sidecar_index_dir_for(target),
+            sidecar_index_dir=sidecar_index_dir_for(journal_dir),
             host=socket.gethostname(),
         )
     except (contract.InvalidHookInputError, contract.UnknownHookEventError) as exc:
-        health.record_contract_refusal(target)
+        health.record_contract_refusal(journal_dir)
         # The error names a field, never its value: hook stdin is content.
         _log(f"skipped {hook_name}: the contract refused the input: {exc}")
         return 0
     # OMN-18531 (TA.21): settle the event id this call shares with the content
     # hook (rebinding the derived content references), and stamp the sequence.
-    payload = item_identity.stamp_lineage_event(target, payload, hook_input)
+    payload = item_identity.stamp_lineage_event(journal_dir, payload, hook_input)
     lineage = payload["lineage"]
     if sealer is not None:
         payload = sealer(HOOK_EVENT_TYPE, payload)
@@ -543,15 +536,24 @@ def capture(
         # turn the lineage carries and never a second allocation.
         host_turn_id=lineage["turn_id"],
         agent_id=lineage["agent_id"],
-        transcript_path=_str(hook_input.get("transcript_path")),
+        transcript_path=_transcript(hook_input, journal_dir),
         session_id=lineage["session_id"],
-        journal_dir=str(target),
+        journal_dir=str(journal_dir),
     )
     return 1
 
 
 def _str(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
+
+
+def _transcript(stdin: Mapping[str, object], journal_dir: Path) -> str | None:
+    """The payload's transcript path, else the indexed session's: attribution then never globs every project."""
+    path, sid = _str(stdin.get("transcript_path")), _str(stdin.get("session_id"))
+    if path or not sid:
+        return path
+    found = _find_session_dirs(sid, sidecar_index_dir_for(journal_dir))
+    return f"{found[0]}.jsonl" if found else None
 
 
 # ---------------------------------------------------------------------------
