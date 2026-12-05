@@ -26,6 +26,8 @@ dod_evidence:
       - check_type: test_passes
         check_value: "uv run pytest tests/unit/hooks/test_hook_emit_drainer.py -q --no-cov -k streams_a_large"
         cwd: "."
+    binds_ac:
+      - "AC2"
   - id: dod-omn20109-installer-state-folder
     description: "The drainer installer refuses and alarms when its ONEX_STATE_DIR differs from the one in the operator env file, and installs when they match."
     source: manual
@@ -33,3 +35,5 @@ dod_evidence:
       - check_type: test_passes
         check_value: "uv run pytest tests/scripts/test_install_hook_emit_drainer_config_root.py -q --no-cov -k state_dir"
         cwd: "."
+    binds_ac:
+      - "AC5"
