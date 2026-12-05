@@ -91,6 +91,70 @@ def _clear_pending_prompt_history() -> None:
             pending.unlink(missing_ok=True)
 
 
+def _history_entries(path: Path) -> list | None:
+    """The exchanges in one pending file; None when it cannot be read as a list."""
+    try:
+        entries = json.loads(path.read_text())
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError):
+        return None
+    return entries if isinstance(entries, list) else None
+
+
+def _move_old_prompt_history() -> int:
+    """Move what the old shell hook kept to where ``onex delegation-hook`` reads.
+
+    The shell hook ran with the folder its onex-paths.sh chose when
+    ONEX_STATE_DIR was unset: ``$OMNI_HOME/.onex_state``, else
+    ``$XDG_STATE_HOME/omniclaude``, else ``~/.local/state/omniclaude``. The
+    command reads ``ONEX_STATE_DIR``, else ``~/.onex_state``. Each session's
+    exchanges go in front of any already there, one per run id, under the
+    handler's own locks; the old file is deleted only after the new one is
+    written, so it moves once. A file either side cannot read is left alone.
+    Returns how many session files moved.
+    """
+    home = Path.home()
+    new = Path(os.environ.get("ONEX_STATE_DIR") or home / ".onex_state")
+    old = [home / ".local" / "state" / "omniclaude"]
+    for name, tail in (("XDG_STATE_HOME", "omniclaude"), ("OMNI_HOME", ".onex_state")):
+        value = os.environ.get(name, "")
+        if Path(value).is_absolute():
+            old.append(Path(value) / tail)
+    target = new / "claude_prompt_history"
+    moved = 0
+    for state in old:
+        store = state / "claude_prompt_history"
+        if not store.is_dir() or store.resolve() == target.resolve():
+            continue
+        for source in sorted(store.glob("*.json")):
+            target.mkdir(parents=True, exist_ok=True, mode=0o700)
+            kept = target / source.name
+            with (
+                open(source.with_suffix(".lock"), "a") as old_lock,
+                open(kept.with_suffix(".lock"), "a") as new_lock,
+            ):
+                fcntl.flock(old_lock, fcntl.LOCK_EX)
+                fcntl.flock(new_lock, fcntl.LOCK_EX)
+                earlier, there = _history_entries(source), _history_entries(kept)
+                if earlier is None or there is None:
+                    continue
+                if earlier:
+                    seen = {e.get("run_id") for e in there if isinstance(e, dict)}
+                    added = [
+                        e
+                        for e in earlier
+                        if e not in there
+                        and not (isinstance(e, dict) and e.get("run_id") in seen - {""})
+                    ]
+                    temporary = kept.with_suffix(".tmp")
+                    temporary.write_text(json.dumps(added + there))
+                    temporary.replace(kept)
+                    moved += 1
+                source.unlink(missing_ok=True)
+    return moved
+
+
 # The paths under the install root a run replaces: the hook config (or native
 # marker), the plugin tree, the old flat copy and the marketplace metadata.
 RUN_OWNED_PATHS = ("hooks-delegation.json", "plugin", "hook-scripts", ".claude-plugin")
@@ -516,6 +580,11 @@ class HandlerNativeDelegation:
                 _delete(root / name)
             if mode == "apply":
                 manifest.unlink(missing_ok=True)
+                # The old hook is gone, so nothing writes the old folder now.
+                if moved := _move_old_prompt_history():
+                    said_lines.append(
+                        f"moved the unseen delegated exchanges of {moved} session(s)"
+                    )
             said_lines.append(
                 "no delegation plugin or hook rows remain; "
                 f"{root / 'delegation.sqlite'} is kept"

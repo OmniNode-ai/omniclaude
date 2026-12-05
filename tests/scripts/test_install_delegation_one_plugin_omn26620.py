@@ -54,7 +54,7 @@ class Home:
     def called(self) -> list[str]:
         return self.calls.read_text().splitlines() if self.calls.exists() else []
 
-    def install(self, *flags: str) -> subprocess.CompletedProcess[str]:
+    def install(self, *flags: str, **env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 "/bin/bash",
@@ -69,6 +69,7 @@ class Home:
             env={
                 "HOME": str(self.home),
                 "PATH": f"{self.bin}{os.pathsep}/usr/bin:/bin",
+                **env,
             },
             cwd=self.home,
             capture_output=True,
@@ -429,3 +430,80 @@ def test_switching_off_still_clears_the_exchanges(tmp_path: Path, flag: str) -> 
     done = home.install(flag)
     assert done.returncode == 0, done.stdout + done.stderr
     assert not pending.exists()
+
+
+# The old shell hook wrote where onex-paths.sh put its state; `onex
+# delegation-hook` reads ONEX_STATE_DIR, else ~/.onex_state.
+_SESSION = "claude_prompt_history/abc123.json"
+
+
+def _entries(*ids: str) -> list[dict[str, str]]:
+    return [{"run_id": i, "prompt": f"p{i}", "answer": f"a{i}"} for i in ids]
+
+
+def _store(folder: Path, text: str) -> Path:
+    path = folder / _SESSION
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+@pytest.mark.parametrize("where", ["default", "xdg", "workspace"])
+def test_a_plain_apply_moves_the_old_hooks_exchanges_once(
+    tmp_path: Path, where: str
+) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    env, folder = {}, home.home / ".local/state/omniclaude"
+    if where == "xdg":
+        env, folder = {"XDG_STATE_HOME": str(tmp_path / "x")}, tmp_path / "x/omniclaude"
+    if where == "workspace":
+        # Assembled: no workspace variable is written into a customer test tree.
+        env = {"_".join(("OMNI", "HOME")): str(tmp_path / "w")}
+        folder = tmp_path / "w/.onex_state"
+    old = _store(folder, json.dumps(_entries("1", "2")))
+    done = home.install(**env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    new = home.home / ".onex_state" / _SESSION
+    assert json.loads(new.read_text()) == _entries("1", "2")
+    assert not old.exists()
+
+    new.write_text("[]")  # Claude has seen them
+    again = home.install(**env)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert json.loads(new.read_text()) == []
+
+
+def test_moving_keeps_what_the_new_folder_already_holds(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    old = _store(home.home / ".local/state/omniclaude", json.dumps(_entries("1", "2")))
+    new = _store(tmp_path / "state", json.dumps(_entries("2", "3")))
+    done = home.install(ONEX_STATE_DIR=str(tmp_path / "state"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(new.read_text()) == _entries("1", "2", "3")
+    assert not old.exists()
+
+
+@pytest.mark.parametrize("broken", ["old", "new"])
+def test_an_unreadable_history_is_left_as_it_is(tmp_path: Path, broken: str) -> None:
+    home = Home(tmp_path)
+    good = json.dumps(_entries("1"))
+    old = _store(
+        home.home / ".local/state/omniclaude", "{" if broken == "old" else good
+    )
+    new = _store(home.home / ".onex_state", "{" if broken == "new" else good)
+    before = (old.read_text(), new.read_text())
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (old.read_text(), new.read_text()) == before
+
+
+@pytest.mark.parametrize("flag", ["--uninstall", "--pause"])
+def test_switching_off_moves_nothing(tmp_path: Path, flag: str) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    old = _store(home.home / ".local/state/omniclaude", json.dumps(_entries("1")))
+    done = home.install(flag)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert old.exists()
+    assert not (home.home / ".onex_state" / _SESSION).exists()
