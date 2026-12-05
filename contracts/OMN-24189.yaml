@@ -13,6 +13,16 @@ context:
         criterion_hash: "sha256:77250aaeec1d3721fce88547caeffe9b5abf94d04aa99aeed2c1f5e56d265c11"
         proposed_by: lane=dod-closeout-bind-2026-12-03T0345Z-c3
         accepted_by: lane=dod-closeout-accept-2026-12-03T0345Z-c3
+    dod-omn24189-ac2-schedule-opens-nothing:
+      - label: "AC2"
+        criterion_hash: "sha256:75821894f8e341680010c26835b047a949a4a9d953c7da9f88c0939e146ea8ae"
+        proposed_by: lane=dod-closeout-bind-2026-12-05T1145Z-c1
+        accepted_by: lane=dod-closeout-accept-2026-12-05T1145Z-c1
+    dod-omn24189-ac3-train-manual-dispatch-no-schedule:
+      - label: "AC3"
+        criterion_hash: "sha256:869dc2d72c08be15ea3790280d7120dfbc520afa26a8e133b86057db6567d98d"
+        proposed_by: lane=dod-closeout-bind-2026-12-05T1145Z-c1
+        accepted_by: lane=dod-closeout-accept-2026-12-05T1145Z-c1
 requirements:
   - id: req-omn24189-no-scheduled-pin-refresh
     statement: The sibling lock refresh runs only by workflow_dispatch; no schedule or other automatic trigger starts it.
