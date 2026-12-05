@@ -507,3 +507,44 @@ def test_switching_off_moves_nothing(tmp_path: Path, flag: str) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
     assert old.exists()
     assert not (home.home / ".onex_state" / _SESSION).exists()
+
+
+@pytest.mark.parametrize(
+    "run_id", [None, "", 7, ["x"]], ids=["none", "empty", "int", "list"]
+)
+def test_an_entry_without_a_usable_run_id_is_never_dropped(
+    tmp_path: Path, run_id: object
+) -> None:
+    """Only a non-empty string run id says two entries are the same exchange."""
+    home = Home(tmp_path)
+    extra = {} if run_id is None else {"run_id": run_id}
+    was, there = {**extra, "answer": "old"}, {**extra, "answer": "new"}
+    old = _store(home.home / ".local/state/omniclaude", json.dumps([was]))
+    new = _store(home.home / ".onex_state", json.dumps([there]))
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(new.read_text()) == [was, there]
+    assert not old.exists()
+
+
+def test_an_empty_state_dir_means_the_default_when_moving(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    old = _store(home.home / ".local/state/omniclaude", json.dumps(_entries("1")))
+    done = home.install(ONEX_STATE_DIR="")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads((home.home / ".onex_state" / _SESSION).read_text()) == (
+        _entries("1")
+    )
+    assert not old.exists()
+
+
+@pytest.mark.parametrize("flag", ["--uninstall", "--pause"])
+def test_an_empty_state_dir_means_the_default_when_switching_off(
+    tmp_path: Path, flag: str
+) -> None:
+    home = Home(tmp_path)
+    home.old_plugin()
+    pending = _pending(home)
+    done = home.install(flag, ONEX_STATE_DIR="")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not pending.exists()

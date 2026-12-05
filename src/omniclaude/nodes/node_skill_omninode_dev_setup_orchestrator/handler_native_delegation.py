@@ -81,7 +81,7 @@ def _clear_pending_prompt_history() -> None:
     a Claude session already running keeps the hooks it loaded and can record
     again after off. Both are known limits, not built around.
     """
-    state = Path(os.environ.get("ONEX_STATE_DIR", str(Path.home() / ".onex_state")))
+    state = Path(os.environ.get("ONEX_STATE_DIR") or Path.home() / ".onex_state")
     store = state / "claude_prompt_history"
     if not store.is_dir():
         return
@@ -100,6 +100,12 @@ def _history_entries(path: Path) -> list | None:
     except (OSError, ValueError):
         return None
     return entries if isinstance(entries, list) else None
+
+
+def _run_id(entry: object) -> str:
+    """The id that makes two entries the same exchange; "" when there is none."""
+    value = entry.get("run_id") if isinstance(entry, dict) else None
+    return value if isinstance(value, str) else ""
 
 
 def _move_old_prompt_history() -> int:
@@ -140,12 +146,9 @@ def _move_old_prompt_history() -> int:
                 if earlier is None or there is None:
                     continue
                 if earlier:
-                    seen = {e.get("run_id") for e in there if isinstance(e, dict)}
+                    seen = {_run_id(e) for e in there} - {""}
                     added = [
-                        e
-                        for e in earlier
-                        if e not in there
-                        and not (isinstance(e, dict) and e.get("run_id") in seen - {""})
+                        e for e in earlier if e not in there and _run_id(e) not in seen
                     ]
                     temporary = kept.with_suffix(".tmp")
                     temporary.write_text(json.dumps(added + there))
