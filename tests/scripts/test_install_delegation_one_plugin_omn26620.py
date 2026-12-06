@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,11 @@ PLUGIN_ID = "onex-delegation@onex-delegation-local"
 MARKET = "onex-delegation-local"
 GUARD = {"hooks": [{"type": "command", "command": "/unrelated/guard.sh"}]}
 HISTORY = {"delegation.sqlite": b"run history", "runs/run-1.json": b"{}"}
+# Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1): an old install is
+# removed only once the onex plugin is installed and on, so the scratch
+# profiles that expect a removal hold it (Home.onex_on).
+ONEX = "onex@omninode-tools"
+ONEX_ON = {"enabledPlugins": {ONEX: True}}
 
 
 class Home:
@@ -50,6 +56,24 @@ class Home:
             f'echo "$*" >> "{self.calls}"\nexit {status}\n'
         )
         stub.chmod(0o755)
+
+    def onex_on(self, scope: str | None = "user", enabled: bool | None = True) -> None:
+        """The onex plugin in this profile: registered at ``scope``, switched on."""
+        registry = self.profile / "plugins/installed_plugins.json"
+        registry.parent.mkdir(exist_ok=True)
+        data = json.loads(registry.read_text()) if registry.exists() else {}
+        plugins = data.setdefault("plugins", {})
+        plugins.pop(ONEX, None)
+        if scope is not None:
+            plugins[ONEX] = [{"scope": scope}]
+        registry.write_text(json.dumps(data))
+        current = (
+            json.loads(self.settings.read_text()) if self.settings.exists() else {}
+        )
+        current.pop("enabledPlugins", None)
+        if enabled is not None:
+            current["enabledPlugins"] = {ONEX: enabled}
+        self.settings.write_text(json.dumps(current))
 
     def called(self) -> list[str]:
         return self.calls.read_text().splitlines() if self.calls.exists() else []
@@ -110,6 +134,7 @@ class Home:
         (self.profile / "plugins/known_marketplaces.json").write_text(
             json.dumps({MARKET: {"source": source}})
         )
+        self.onex_on()
 
     def old_rows(self) -> None:
         """A command-hook install, older still: rows in settings.json."""
@@ -126,6 +151,7 @@ class Home:
             json.dumps({"model": "keep", "hooks": {"UserPromptSubmit": [GUARD, row]}})
         )
         self.manifest()
+        self.onex_on()
 
     def kept_history(self) -> bool:
         return all((self.root / n).read_bytes() == d for n, d in HISTORY.items())
@@ -158,7 +184,8 @@ def test_an_old_plugin_is_removed_once(tmp_path: Path) -> None:
     assert not any("plugin install" in c for c in removed), removed
     assert home.old_files() == []
     assert home.kept_history()
-    assert json.loads(home.settings.read_text()) == {"model": "keep"}
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1)
+    assert json.loads(home.settings.read_text()) == {"model": "keep", **ONEX_ON}
 
     again = home.install()
     assert again.returncode == 0, again.stdout + again.stderr
@@ -170,9 +197,11 @@ def test_old_command_rows_are_removed_and_others_kept(tmp_path: Path) -> None:
     home.old_rows()
     done = home.install()
     assert done.returncode == 0, done.stdout + done.stderr
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1)
     assert json.loads(home.settings.read_text()) == {
         "model": "keep",
         "hooks": {"UserPromptSubmit": [GUARD]},
+        **ONEX_ON,
     }
     assert not any("plugin install" in c for c in home.called())
     assert home.old_files() == []
@@ -213,6 +242,8 @@ def test_developer_hooks_installs_the_developer_plugin_as_before(
 def test_a_plain_apply_then_removes_the_developer_install(tmp_path: Path) -> None:
     home = Home(tmp_path)
     assert home.install("--developer-hooks").returncode == 0
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1)
+    home.onex_on()
     before = len(home.called())
     done = home.install()
     assert done.returncode == 0, done.stdout + done.stderr
@@ -273,9 +304,11 @@ def test_the_handler_removes_an_old_install_for_a_plain_apply(tmp_path: Path) ->
     assert done.returncode == 0, done.stderr
     assert home.old_files() == []
     assert home.kept_history()
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1)
     assert json.loads(home.settings.read_text()) == {
         "model": "keep",
         "hooks": {"UserPromptSubmit": [GUARD]},
+        **ONEX_ON,
     }
     assert list((home.root / "backups").glob("rows.*")) == []
     assert list((home.root / "backups").glob("settings.json.*.bak"))
@@ -324,7 +357,9 @@ def test_a_users_hook_naming_the_install_folder_is_kept(
             }
         ]
     }
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1)
     home.settings.write_text(json.dumps({"hooks": mine}))
+    home.onex_on()
     done = home.install(*flags)
     assert done.returncode == 0, done.stdout + done.stderr
     assert json.loads(home.settings.read_text())["hooks"] == mine
@@ -349,10 +384,12 @@ def test_every_row_form_an_installer_wrote_is_removed(
 ) -> None:
     home = Home(tmp_path)
     row = {"type": "command", "command": command.format(root=home.root)}
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1)
     home.settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [row]}]}}))
+    home.onex_on()
     done = home.install()
     assert done.returncode == 0, done.stdout + done.stderr
-    assert json.loads(home.settings.read_text()) == {"hooks": {}}
+    assert json.loads(home.settings.read_text()) == {"hooks": {}, **ONEX_ON}
 
 
 @pytest.mark.parametrize("marker", [True, False], ids=["marker", "no-marker"])
@@ -390,7 +427,9 @@ def test_an_unregistered_old_plugin_without_a_manifest_keeps_its_files(
     home.old_plugin()
     (home.root / "rollback-manifest.json").unlink()
     (home.profile / "plugins/installed_plugins.json").unlink()
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1)
     (home.profile / "plugins/known_marketplaces.json").unlink()
+    home.onex_on()
     done = home.install()
     assert done.returncode == 0, done.stdout + done.stderr
     assert home.called() == []
@@ -548,3 +587,91 @@ def test_an_empty_state_dir_means_the_default_when_switching_off(
     done = home.install(flag, ONEX_STATE_DIR="")
     assert done.returncode == 0, done.stdout + done.stderr
     assert not pending.exists()
+
+
+# PR #3371 review finding 1. Failure modes: the old hook or plugin is removed
+# while the onex plugin that replaces it is not registered, is registered for
+# a project only, or is registered but off; the refusal still removes part of
+# the old install (registration, files, rows or manifest); the run exits 0;
+# the reason is a traceback instead of one plain line.
+_NOT_ON = "The onex plugin is not installed and on in Claude Code"
+
+
+def _files(home: Home) -> dict[Path, bytes]:
+    """Every file in the scratch HOME but the run lock and the endpoint
+    overlay, which each run writes before it reaches the old install."""
+    return {
+        p: p.read_bytes()
+        for p in home.home.rglob("*")
+        if p.is_file() and p.name not in (".install.lock", "bifrost_overrides.yaml")
+    }
+
+
+@pytest.mark.parametrize(
+    ("scope", "enabled"),
+    [(None, None), ("user", False), ("user", None), (None, True), ("project", True)],
+    ids=["missing", "off", "never-on", "unregistered", "project"],
+)
+@pytest.mark.parametrize("old", ["plugin", "rows"])
+def test_the_old_install_stays_until_the_onex_plugin_is_on(
+    tmp_path: Path, scope: str | None, enabled: bool | None, old: str
+) -> None:
+    home = Home(tmp_path)
+    getattr(home, f"old_{old}")()
+    home.onex_on(scope, enabled)
+    before = _files(home)
+    done = home.install()
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert home.called() == []
+    assert _files(home) == before
+    said = [line for line in done.stderr.splitlines() if _NOT_ON in line]
+    assert len(said) == 1, done.stderr
+    assert "Traceback" not in done.stderr
+
+
+# PR #3371 review finding 4. Failure modes: a moved file takes the umask's
+# 0644; a file already there keeps 0644 when replaced; a stale .tmp left at
+# 0644 by a killed run is reused with its mode; a folder that already exists
+# stays readable by others.
+@pytest.mark.parametrize("there", [True, False], ids=["file-there", "new-file"])
+def test_moved_history_is_private_in_an_existing_folder(
+    tmp_path: Path, there: bool
+) -> None:
+    home = Home(tmp_path)
+    old = _store(home.home / ".local/state/omniclaude", json.dumps(_entries("1")))
+    folder = home.home / ".onex_state/claude_prompt_history"
+    folder.mkdir(parents=True)
+    folder.chmod(0o755)
+    kept = home.home / ".onex_state" / _SESSION
+    if there:
+        kept.write_text(json.dumps(_entries("2")))
+        kept.chmod(0o644)
+    stale = kept.with_suffix(".tmp")
+    stale.write_text("[]")
+    stale.chmod(0o644)
+    previous = os.umask(0o022)
+    try:
+        done = home.install()
+    finally:
+        os.umask(previous)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(kept.read_text()) == _entries("1", *(["2"] if there else []))
+    assert not old.exists()
+    assert stat.S_IMODE(kept.stat().st_mode) == 0o600
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+
+
+# PR #3371 review finding 5 (AC102). Failure modes: an entry with no run id,
+# or an empty one, is dropped because the new folder holds an exact copy.
+@pytest.mark.parametrize("run_id", [None, ""], ids=["none", "empty"])
+def test_an_exact_copy_without_a_run_id_is_kept(
+    tmp_path: Path, run_id: str | None
+) -> None:
+    home = Home(tmp_path)
+    entry = {**({} if run_id is None else {"run_id": run_id}), "answer": "same"}
+    old = _store(home.home / ".local/state/omniclaude", json.dumps([entry]))
+    new = _store(home.home / ".onex_state", json.dumps([entry]))
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(new.read_text()) == [entry, entry]
+    assert not old.exists()

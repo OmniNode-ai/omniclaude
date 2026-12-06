@@ -170,10 +170,30 @@ class TestSlimPluginShipsDelegateOnly:
             assert "no hooks" not in said, f"{path}: {said}"
             # Amended 2026-12-06 (OMN-26620, operator: plain words for customers):
             # the description says what the plugin does, not that it has a hook;
-            # the hook itself is checked by test_the_hook_is_declared above.
+            # the hook itself is checked by test_exactly_the_delegation_hook above.
+            # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 6): the
+            # test named here was renamed; the reference follows it.
             assert (
                 said == "Sends your Claude Code tasks to your own models through onex."
             ), f"{path}: {said}"
+
+    def test_plugin_json_declares_no_components_of_its_own(self) -> None:
+        """OMN-26620 AC98, PR #3371 review finding 3.
+
+        Claude Code also reads hooks, MCP servers, agents and commands declared
+        inside plugin.json, beside the folders the checks above read. One
+        declared there would reach every customer and pass them all.
+        Failure modes: plugin.json gains a hooks, mcpServers, agents or
+        commands field, as an object, a list or a path.
+        """
+        manifest = _load(DELEGATE_PLUGIN_DIR / ".claude-plugin" / "plugin.json")
+        assert _inline_component_problems(manifest) == []
+        # Positive control: each field is caught, in each form it can take.
+        for key in _INLINE_COMPONENTS:
+            for value in ({}, [], "./x.json"):
+                assert _inline_component_problems({**manifest, key: value}) == [
+                    f"plugin.json declares {key}"
+                ], key
 
     def test_zero_agents(self) -> None:
         assert not (DELEGATE_PLUGIN_DIR / "agents").exists(), (
@@ -266,6 +286,18 @@ def _hook_problems(tree: Path) -> list[str]:
     if list(declared) != ["UserPromptSubmit"] or commands != [_HOOK_COMMAND]:
         return [f"hooks.json must register the one prompt command, found {declared}"]
     return []
+
+
+# Fields through which plugin.json itself declares components (OMN-26620
+# AC98): the customer plugin declares none, its one hook lives in hooks/.
+_INLINE_COMPONENTS = ("hooks", "mcpServers", "agents", "commands")
+
+
+def _inline_component_problems(manifest: dict) -> list[str]:
+    """Reasons a plugin.json declares a component of its own (empty when none)."""
+    return [
+        f"plugin.json declares {key}" for key in _INLINE_COMPONENTS if key in manifest
+    ]
 
 
 def _plugin_rows() -> list[dict]:

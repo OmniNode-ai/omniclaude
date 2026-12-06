@@ -25,6 +25,12 @@ from omniclaude.nodes.node_skill_omninode_dev_setup_orchestrator.models.model_na
 
 PLUGIN_ID = "onex-delegation@onex-delegation-local"
 MARKETPLACE = "onex-delegation-local"
+# The customer plugin that carries the delegation hook (OMN-26620 AC98).
+CUSTOMER_PLUGIN = "onex@omninode-tools"
+NOT_ON = (
+    "The onex plugin is not installed and on in Claude Code, so the earlier "
+    "delegation setup is kept. Turn the onex plugin on, then run this again."
+)
 
 
 def _read(path: Path) -> dict:
@@ -60,6 +66,31 @@ def _vendor(*args: str) -> None:
     )
     if completed.returncode:
         raise RuntimeError(completed.stderr or completed.stdout)
+
+
+def _registered(settings: Path, plugin: str) -> bool:
+    """Whether this profile's plugin registry holds ``plugin`` for the user."""
+    try:
+        registry = _read(settings.parent / "plugins/installed_plugins.json")
+        rows = registry.get("plugins", {}).get(plugin)
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(rows, list) and any(
+        isinstance(row, dict) and row.get("scope") == "user" for row in rows
+    )
+
+
+def _customer_plugin_on(settings: Path) -> bool:
+    """Whether the onex plugin is registered for the user and switched on."""
+    try:
+        enabled = _read(settings).get("enabledPlugins")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return (
+        isinstance(enabled, dict)
+        and enabled.get(CUSTOMER_PLUGIN) is True
+        and _registered(settings, CUSTOMER_PLUGIN)
+    )
 
 
 def _clear_pending_prompt_history() -> None:
@@ -134,7 +165,9 @@ def _move_old_prompt_history() -> int:
         if not store.is_dir() or store.resolve() == target.resolve():
             continue
         for source in sorted(store.glob("*.json")):
+            # Private, also when the folder was already there (review finding 4).
             target.mkdir(parents=True, exist_ok=True, mode=0o700)
+            target.chmod(0o700)
             kept = target / source.name
             with (
                 open(source.with_suffix(".lock"), "a") as old_lock,
@@ -146,12 +179,18 @@ def _move_old_prompt_history() -> int:
                 if earlier is None or there is None:
                     continue
                 if earlier:
+                    # Only a run id makes two entries one exchange (AC102).
                     seen = {_run_id(e) for e in there} - {""}
-                    added = [
-                        e for e in earlier if e not in there and _run_id(e) not in seen
-                    ]
+                    added = [e for e in earlier if _run_id(e) not in seen]
                     temporary = kept.with_suffix(".tmp")
-                    temporary.write_text(json.dumps(added + there))
+                    # 0600 whatever the umask, and also over a .tmp a killed
+                    # run left with another mode (review finding 4).
+                    fd = os.open(
+                        temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600
+                    )
+                    os.fchmod(fd, 0o600)
+                    with os.fdopen(fd, "w") as out:
+                        out.write(json.dumps(added + there))
                     temporary.replace(kept)
                     moved += 1
                 source.unlink(missing_ok=True)
@@ -557,6 +596,18 @@ class HandlerNativeDelegation:
                 native=False,
                 output=f"[DRY ] {said if found else 'nothing to remove'}",
             )
+        # A plain --apply hands delegation to the onex plugin: the old hook
+        # and plugin go only once that plugin is in place (review finding 1).
+        if (
+            mode == "apply"
+            and (
+                manifest.is_file()
+                or rows
+                or any((root / name).exists() for name in RUN_OWNED_PATHS)
+            )
+            and not _customer_plugin_on(settings)
+        ):
+            raise SystemExit(NOT_ON)
         said_lines: list[str] = []
         native = False
         if mode != "apply" or manifest.is_file():

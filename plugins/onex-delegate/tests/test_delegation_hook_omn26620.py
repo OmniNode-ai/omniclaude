@@ -88,3 +88,43 @@ def test_without_a_working_onex_the_prompt_goes_to_claude_unchanged(
 ) -> None:
     done = _run(tmp_path, shell, onex)
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+# The first omninode-onex release that ships `onex delegation-hook`.
+_FIRST_ONEX_WITH_THE_HOOK = "0.0.3"
+
+
+def _floors() -> dict[str, str]:
+    import yaml
+
+    plugin = json.loads((CUSTOMER / ".claude-plugin" / "plugin.json").read_text())
+    compat = yaml.safe_load((CUSTOMER / "plugin-compat.yaml").read_text())
+    floors = {}
+    for name, cli in (
+        ("plugin.json", plugin["requires"]["onex_cli"]),
+        ("plugin-compat.yaml", compat["onex_cli"]),
+    ):
+        floors[name] = cli["console_script_min_version"]
+        # The install lines a customer copies ask for the same floor.
+        for hint in ("install_hint", "install_hint_pipx"):
+            floors[f"{name} {hint}"] = cli[hint].split("omninode-onex>=")[1][:-1]
+    return floors
+
+
+def test_the_declared_onex_floor_has_the_hook_command() -> None:
+    """PR #3371 review finding 2: an onex older than 0.0.3 has no
+    `delegation-hook`, so the hook would stay quiet for good. Both files that
+    declare the floor, and the install lines in them, name 0.0.3 or later, and
+    the same one.
+
+    Failure modes: a floor below 0.0.3 in plugin.json or in plugin-compat.yaml;
+    the two disagree; an install line still installs an older onex.
+    """
+    from packaging.version import Version
+
+    floors = _floors()
+    assert len(set(floors.values())) == 1, floors
+    for name, floor in floors.items():
+        assert Version(floor) >= Version(_FIRST_ONEX_WITH_THE_HOOK), (name, floor)
+    # Positive control: the floor the plugin shipped with first is caught.
+    assert Version("0.0.1.post2") < Version(_FIRST_ONEX_WITH_THE_HOOK)
