@@ -29,6 +29,26 @@ EXIT_ONE_ANSWER_STATUSES = frozenset({"ok", "no-match"})
 _READER_STATUS = re.compile(r"^READER reader=\S+ .*?\bstatus=(?P<status>[\w-]+)", re.M)
 
 
+#: What each exit of the reader node means, so a refusal names a cause and not a bare number (OMN-18645).
+EXIT_CAUSES = {
+    1: "stale answer or a crash",
+    3: "not moved",
+    69: "unavailable (EX_UNAVAILABLE: no broker, overlay or service answered)",
+    75: "temporary failure",
+}
+#: Lines of the reader's stderr a refusal keeps: the cause sits at the end, a whole stream is noise.
+STDERR_TAIL_LINES = 6
+STDERR_TAIL_CHARS = 600
+
+
+def stderr_tail(stderr: str) -> str:
+    """The last lines of ``stderr`` on one line, bounded, or ``stderr empty``."""
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    if not lines:
+        return "stderr empty"
+    return "stderr tail: " + " / ".join(lines[-STDERR_TAIL_LINES:])[-STDERR_TAIL_CHARS:]
+
+
 class LedgerRowsUnavailable(OSError):
     """The work-ledger reader node did not answer the rows read."""
 
@@ -98,6 +118,8 @@ def read_rows(
         raise LedgerRowsUnavailable(f"the reader node did not answer ({exc})") from exc
     if not reader_answered(done.returncode, done.stderr):
         raise LedgerRowsUnavailable(
-            f"the reader node exited {done.returncode} without an answering READER line"
+            f"the reader node exited {done.returncode} "
+            f"({EXIT_CAUSES.get(done.returncode, 'no cause named for this exit')}) "
+            f"without an answering READER line; {stderr_tail(done.stderr)}"
         )
     return [line for line in done.stdout.splitlines() if line.strip()]
