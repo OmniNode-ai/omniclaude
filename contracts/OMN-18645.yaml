@@ -53,3 +53,12 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/unit/handlers/test_ruling_lookup_causes_omn18645.py tests/unit/handlers/test_ruling_reread_rows_omn26330.py -q --no-cov"
+  - id: dod-omn18645-guard-reader-fallback
+    description: "A ledger reader without the ruling-since query (usage error exit 2) no longer crashes the push guard: it falls back to the ruling scan, still refuses an unacknowledged ruling and passes an acknowledged one, and still refuses when the scan does not answer. The test file is absent at the merge base, so the check fails there (must-fail control)."
+    source: manual
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/handlers/test_ruling_reread_reader_fallback_omn18645.py -q --no-cov"
+        cwd: "${OMNI_HOME}/omniclaude"
