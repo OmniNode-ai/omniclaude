@@ -6,6 +6,12 @@ summary: "The capture's sidecar lookup records a miss and bounds its search, so 
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+requirements:
+  - id: req-omn20118-sidecar-miss-o1
+    statement: The capture writer's sidecar lookup never lists every Workflow run or project directory twice for one session.
+    acceptance:
+      - id: "AC6"
+        statement: "AC6: a sidecar lookup that finds nothing is recorded as a miss and not searched again within its TTL, each search is bounded by a scan budget, and the session's project directory is listed once -- falsifier: uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py -q --no-cov"
 evidence_requirements:
   - kind: tests
     description: "A miss on a slow filesystem searches once, is bounded, and a capture stays far under the 30 s emit budget"
@@ -18,6 +24,8 @@ dod_evidence:
   - id: dod-001
     description: "Capture sidecar lookup: a recorded miss is not searched again, the search is bounded, and one capture on a slow filesystem stays far under 30 s"
     source: manual
+    binds_ac: [AC6]
     checks:
-      - check_type: command
+      - check_type: test_passes
         check_value: "uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py -q --no-cov"
+        cwd: "."

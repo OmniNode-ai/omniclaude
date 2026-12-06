@@ -12,6 +12,7 @@ remembered the first time the sidecar is found.
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import sys
@@ -222,8 +223,22 @@ def test_a_miss_prunes_session_indexes_untouched_for_a_week(
 # ---------------------------------------------------------------------------
 
 
+def _called_from_capture() -> bool:
+    for frame_info in inspect.stack()[1:]:
+        if frame_info.filename == capture_mod.lane_attribution.__file__:
+            return False
+        if frame_info.filename == capture_mod.__file__:
+            return True
+    return False
+
+
 class _SlowScandir:
-    """``os.scandir`` whose every entry costs ``delay`` seconds, and a call count."""
+    """``os.scandir`` whose every entry costs ``delay`` seconds, and a call count.
+
+    With ``only``, the count is of the listings of that directory that the
+    capture module itself made: the lane-attribution lookup the same capture
+    runs lists the projects directory on its own, and is not what is measured.
+    """
 
     def __init__(
         self, monkeypatch: pytest.MonkeyPatch, delay: float, only: str | None = None
@@ -232,7 +247,9 @@ class _SlowScandir:
         original = os.scandir
 
         def slow(path: Any = ".") -> Any:
-            if only is not None and Path(path).name != only:
+            if only is not None and (
+                Path(path).name != only or not _called_from_capture()
+            ):
                 return original(path)
             self.calls += 1
             inner = original(path)
