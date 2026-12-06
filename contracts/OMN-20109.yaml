@@ -1,52 +1,68 @@
----
-schema_version: 1.0.0
+schema_version: "1.0.0"
 ticket_id: OMN-20109
-title: Hook system tests and a live canary (drainer start cost and state-folder check slice)
-summary: The hook-emit drainer migrates its legacy journal by streaming, so start cost no longer grows with the backlog, and the installer refuses
-  a state folder that differs from the hooks' own. The ticket's AC1, AC3, AC4 and AC5 are carried by other changes and are not bound here; this slice binds AC2 (a slow or full journal at drainer start) only.
+title: "Hook system tests and a live canary: real hook entrypoints under concurrency, broken emit paths and a per-tool-call process budget"
+summary: >
+  This PR covers one slice of the hook-system ticket and does not finish it (AC1 to AC5 stay open).
+  The hook-emit drainer parsed the whole journal in migrate_legacy_journal on every start (16 minutes
+  and 4.5 GB before the first cycle on a 603k backlog). It now streams the journal and parses only
+  records whose head names an onex. topic. The installer also refuses and alarms when the
+  ONEX_STATE_DIR it would install differs from the one the hooks write to.
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
 evidence_requirements:
-- kind: tests
-  description: Streaming migration holds flat memory over a large fixture journal and only examines the head window.
-  command: uv run pytest tests/unit/hooks/test_hook_emit_drainer_streaming_omn20109.py -q --no-cov
+  - kind: tests
+    description: "Drainer migration streaming and installer state-folder checks pass."
+    command: "uv run pytest tests/unit/hooks/test_hook_emit_drainer.py tests/scripts/test_install_hook_emit_drainer_config_root.py -q --no-cov"
 emergency_bypass:
   enabled: false
-  justification: ''
-  follow_up_ticket_id: ''
+  justification: ""
+  follow_up_ticket_id: ""
 dod_evidence:
-- id: dod-omn20109-drainer-streams-journal
-  description: migrate_legacy_journal streams the journal with a flat memory bound and the drain loop migrates only the head window
-  source: manual
-  execution_scope: hosted_and_local
-  binds_ac:
-  - AC2
-  checks:
-  - check_type: test_passes
-    check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_streaming_omn20109.py -q --no-cov
-    cwd: "."
-- id: dod-omn20109-installer-state-dir-check
-  description: the drainer installer refuses and alarms when its ONEX_STATE_DIR differs from the hooks' state folder
-  source: manual
-  checks:
-  - check_type: test_passes
-    check_value: uv run pytest tests/scripts/test_install_hook_emit_drainer_config_root.py -q --no-cov -k state_dir
-    cwd: "."
-- id: dod-omn20109-migration-handler-passes-topic-gates
-  description: the journal migration handler carries no topic-shaped string literal, so the topic naming and hardcoded-topic gates pass
-  source: manual
-  checks:
-  - check_type: test_passes
-    check_value: uv run pytest tests/unit/hooks/test_journal_migration_topic_gates_omn20109.py -q --no-cov
-    cwd: "."
-- id: dod-omn20109-deploy-handler-on-branch
-  description: the streamed migration handler, with its legacy-topic shape check, is published at the commit under check (read from GitHub; there is no live deploy of this handler to probe, so it fails where the handler is absent)
-  source: manual
-  execution_scope: hosted_and_local
-  binds_ac:
-  - AC2
-  checks:
-  - check_type: command
-    check_value: gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_journal_legacy_migration.py?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c _LEGACY_TOPIC_SHAPE
-    cwd: "."
+  - id: dod-omn20109-migration-streams
+    description: "A 3000-record journal migrates with peak memory under 5 MB (12.5 MB before the change) and the one legacy record is converted."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/hooks/test_hook_emit_drainer.py -q --no-cov -k streams_a_large"
+        cwd: "."
+    binds_ac:
+      - "AC2"
+  - id: dod-omn20109-installer-state-folder
+    description: "The drainer installer refuses and alarms when its ONEX_STATE_DIR differs from the one in the operator env file, and installs when they match."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_install_hook_emit_drainer_config_root.py -q --no-cov -k state_dir"
+        cwd: "."
+    binds_ac:
+      - "AC5"
+  - id: dod-omn20109-drainer-streams-journal
+    description: "migrate_legacy_journal runs in the node handler with a flat memory bound, and the drain loop migrates only the head window per cycle."
+    source: manual
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/hooks/test_hook_emit_drainer_streaming_omn20109.py -q --no-cov"
+        cwd: "."
+    binds_ac:
+      - "AC2"
+  - id: dod-omn20109-migration-handler-passes-topic-gates
+    description: "The journal migration handler carries no topic-shaped string literal, so the topic naming and hardcoded-topic gates pass."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/hooks/test_journal_migration_topic_gates_omn20109.py -q --no-cov"
+        cwd: "."
+    binds_ac:
+      - "AC2"
+  - id: dod-omn20109-deploy-handler-on-branch
+    description: "The streamed migration handler, with its legacy-topic shape check, is published at the commit under check (read from GitHub; there is no live deploy of this handler to probe, so it fails where the handler is absent)."
+    source: manual
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: command
+        check_value: "gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_journal_legacy_migration.py?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c _LEGACY_TOPIC_SHAPE"
+        cwd: "."
+    binds_ac:
+      - "AC2"

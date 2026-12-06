@@ -37,12 +37,6 @@ def _prepare_installer(tmp_path: Path) -> tuple[Path, dict[str, str], Path, Path
             _REPO_ROOT / "scripts" / "launchd" / "ai.omninode.hook-emit-drainer.plist",
             plist,
         ),
-        (
-            _REPO_ROOT
-            / "src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_drainer_state_dir_check.py",
-            repo_root
-            / "src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_drainer_state_dir_check.py",
-        ),
     ):
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)

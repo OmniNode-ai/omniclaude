@@ -1,32 +1,31 @@
 # SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
-"""The ledger rows the publish-time ruling re-read judges, read narrowly (OMN-26330).
+"""The ledger rows the publish-time ruling re-read judges, by one direct lookup (OMN-18645).
 
-The re-read needs three things: the lane's own CLAIM rows, the lane's own ACK rows, and the RULING rows
-appended since its newest CLAIM. It used to ask the work-ledger reader node for the CLAIM, RULING and ACK
-rows of every lane over the node's 30 day ceiling in one read: 61565 rows matched and 263.3 s on a lab
-host on 2026-11-24, past the 150 s bound of the call, so a lane could not publish at all. The same
-facts come from two reads that stay inside the bound: the lane's CLAIM and ACK rows (``--row-lane``
-over the ceiling: 13.8 s and 2 rows for this lane there), then the RULING rows of the hours since that
-lane's newest CLAIM (3 hours: 10.4 s and 6 rows; the RULING rows of all 720 hours alone: 6.3 s and 540
-rows). The CLAIM and ACK rows of every lane are what the unfiltered read paid for. The lane's CLAIM is
-the one an unfiltered read would have kept, a RULING older than it is skipped by the re-read, and an ACK
-only counts when it names the lane, so no row the re-read used is dropped. A read that does not answer
-still raises :class:`~omniclaude.handlers.work_ledger_rows.LedgerRowsUnavailable`; the ledger file is
-never read in its place and a longer bound is never the fix.
+The re-read needs three things: the lane's newest CLAIM row, the RULING rows appended since it, and
+the lane's own ACK rows. It used to read them as windows of rows the query node parsed: the CLAIM
+and ACK rows of the lane over 30 days, then the RULING rows since the CLAIM (OMN-26330). Those
+reads took 168.9 s for one lane from the operator's Mac on 2026-12-05 (84.5 s for the first), past
+the 150 s bound on the lab hosts, so lane pushes were refused with "the reader node exited 69".
+They are now one lookup (``ruling-since`` of the reader node): the CLAIM from the latest table by
+its key, the RULING and ACK rows by the rows table's row_ts index. The lookup starts at the
+earlier of the CLAIM and the oldest ruling this lane's journal still holds (within the old 30 day
+ceiling), so an ACK made for a ruling observed under an earlier CLAIM is still read. A lookup that
+does not answer raises :class:`~omniclaude.handlers.work_ledger_ruling_lookup.LedgerLookupUnavailable`
+naming a timeout, missing state or a crash; the ledger file is never read in its place.
 """
 
 from __future__ import annotations
 
-import math
+import json
 import re
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from omniclaude.handlers.work_ledger_rows import read_rows
+from omniclaude.handlers.work_ledger_ruling_lookup import read_rulings_since
 
-#: The reader node's ceiling for a window, in hours (30 days).
+#: How far back the lookup reaches for a ruling the journal still holds, in hours (30 days).
 MAX_WINDOW_HOURS = 24 * 30
 _OWNED_KEYS = ("ticket", "parent_ticket")
 _STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
@@ -72,6 +71,46 @@ def newest_claim_stamp(rows: list[str], lane: str) -> str:
     return max(stamps, default="")
 
 
+#: The journal the guard keeps its ruling observations in, under ONEX_STATE_DIR, and their source.
+JOURNAL = Path("hooks") / "ruling-reread.jsonl"
+JOURNAL_SOURCE = "work-ledger-reader:git-admission-ruling-reread"
+
+
+def journal_floor(lane: str, environ: Mapping[str, str], now: datetime) -> str:
+    """The oldest ruling stamp this lane's journal still holds, no older than the 30 day ceiling.
+
+    The guard keeps every ruling it observed after a CLAIM until the lane ACKs it, even across a
+    re-claim, so the lookup must read ACK rows back to that ruling, not only from the newest CLAIM.
+    An unreadable journal adds no floor: the guard reads the journal itself and refuses it then.
+    """
+    state = environ.get("ONEX_STATE_DIR", "").strip()
+    if not state:
+        return ""
+    stamps = []
+    try:
+        lines = (Path(state) / JOURNAL).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if (
+            isinstance(record, list)
+            and len(record) == 7
+            and record[0] == JOURNAL_SOURCE
+            and record[1] == lane
+            and isinstance(record[3], str)
+            and _STAMP.fullmatch(record[3])
+        ):
+            stamps.append(record[3])
+    if not stamps:
+        return ""
+    ceiling = (now - timedelta(hours=MAX_WINDOW_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return max(min(stamps), ceiling)
+
+
 def ruling_reread_rows(
     reader: str,
     lane: str,
@@ -79,22 +118,10 @@ def ruling_reread_rows(
     environ: Mapping[str, str],
     now: datetime | None = None,
 ) -> list[str]:
-    """The lane's CLAIM and ACK rows, then the RULING rows of the hours since its newest CLAIM."""
-    own = read_rows(
-        reader,
-        MAX_WINDOW_HOURS,
-        ("CLAIM", "ACK"),
-        environ=environ,
-        row_lanes=(lane,),
-    )
-    own = [*own, *queued_ack_rows(lane, environ)]
-    claim = newest_claim_stamp(own, lane)
-    if not claim:
-        return own  # no CLAIM: the caller refuses it, and no ruling can follow one
-    opened = datetime.strptime(claim, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
-    age_s = ((now or datetime.now(UTC)) - opened).total_seconds()
-    hours = min(MAX_WINDOW_HOURS, max(1, math.ceil(age_s / 3600) + 1))
-    return [*own, *read_rows(reader, hours, ("RULING",), environ=environ)]
+    """The lane's newest CLAIM, the RULING rows since it and the lane's ACK rows, by one lookup."""
+    floor = journal_floor(lane, environ, now or datetime.now(UTC))
+    rows = read_rulings_since(reader, lane, floor, environ=environ)
+    return [*rows, *queued_ack_rows(lane, environ)]
 
 
 def owned_tickets(rows: list[str], lane: str) -> set[str]:

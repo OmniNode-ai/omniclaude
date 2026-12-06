@@ -31,9 +31,6 @@ def installer(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     for literal in re.findall(r'\[\[ -x "([^"]*python3\.13)" \]\]', source):
         source = source.replace(f'"{literal}"', f'"{sys.executable}"')
     script.write_text(source)
-    handler = "src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_drainer_state_dir_check.py"
-    (repo / handler).parent.mkdir(parents=True)
-    shutil.copy2(ROOT / handler, repo / handler)
     commands = tmp_path / "bin"
     commands.mkdir()
     for name in ("launchctl", "plutil"):
@@ -212,43 +209,60 @@ def test_fresh_profile_hook_default_differs_from_drainer_without_explicit_state(
     )
 
 
-def _write_hooks_env(env: dict[str, str], state: Path) -> None:
-    env_file = Path(env["HOME"]) / ".omnibase/.env"
-    env_file.parent.mkdir(parents=True, exist_ok=True)
-    env_file.write_text(f"ONEX_STATE_DIR={state}\n")
+def _notifier_fixture(
+    script: Path, env: dict[str, str], tmp_path: Path
+) -> tuple[Path, Path]:
+    """Install the canary notifier beside the script and record what it is told."""
+    repo = script.parents[1]
+    notify = repo / "scripts/hook_canary_notify.sh"
+    sent = tmp_path / "alarm.log"
+    notify.write_text(f'#!/usr/bin/env bash\nprintf "%s|%s\\n" "$1" "$2" >> "{sent}"\n')
+    notify.chmod(0o755)
+    env_file = tmp_path / "operator.env"
+    env["OMNIBASE_OPERATOR_ENV_FILE"] = str(env_file)
+    return env_file, sent
 
 
-def test_state_dir_mismatch_with_hooks_refuses_install_and_alarms(
+def test_state_dir_mismatch_with_hooks_is_refused_and_alarmed(
     installer: tuple[Path, dict[str, str]], tmp_path: Path
 ) -> None:
-    """OMN-20109: a drainer pointed at a folder the hooks do not write is refused."""
+    """OMN-20109: the drainer watched an empty folder while the hooks' grew."""
     script, env = installer
-    alert = script.parents[1] / "plugins/onex/hooks/scripts/alert-channel.sh"
-    alert.parent.mkdir(parents=True)
-    marker = tmp_path / "alarm.txt"
-    alert.write_text(
-        f'alert_channel_alarm() {{ printf "%s|%s" "$1" "$2" > "{marker}"; }}\n'
-    )
-    _write_hooks_env(env, tmp_path / "hooks-state")
-    env["ONEX_STATE_DIR"] = str(tmp_path / "other-state")
+    env_file, sent = _notifier_fixture(script, env, tmp_path)
+    hooks_state = tmp_path / "hooks-state"
+    env_file.write_text(f"export ONEX_STATE_DIR='{hooks_state}'\n")
+    # the installer's own state folder is the workspace default, not the hooks'
+    env.pop("ONEX_STATE_DIR", None)
 
     result = run(script, env, "--dry-run")
 
-    assert result.returncode == 1
-    assert "refused" in result.stderr
-    assert str(tmp_path / "hooks-state") in result.stderr
-    assert "hook-emit-drainer-state-dir|" in marker.read_text()
-    assert not (Path(env["HOME"]) / "Library/LaunchAgents").exists()
+    assert result.returncode == 1, result.stdout
+    assert "state folder mismatch" in result.stderr
+    assert str(hooks_state) in result.stderr
+    assert "hooks-state" in sent.read_text()
 
 
-def test_state_dir_matching_hooks_installs(
+def test_matching_state_dir_installs_without_alarm(
     installer: tuple[Path, dict[str, str]], tmp_path: Path
 ) -> None:
     script, env = installer
-    _write_hooks_env(env, tmp_path / "state")
-    env["ONEX_STATE_DIR"] = str(tmp_path / "state") + "/"
+    env_file, sent = _notifier_fixture(script, env, tmp_path)
+    state = tmp_path / "shared-state"
+    env_file.write_text(f"ONEX_STATE_DIR={state}/\n")
+    env["ONEX_STATE_DIR"] = str(state)
 
     result = run(script, env, "--dry-run")
 
     assert result.returncode == 0, result.stderr
-    assert "refused" not in result.stderr
+    assert not sent.exists()
+
+
+def test_env_file_without_state_dir_does_not_block_install(
+    installer: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    script, env = installer
+    env_file, sent = _notifier_fixture(script, env, tmp_path)
+    env_file.write_text("SOMETHING_ELSE=1\n")
+
+    assert run(script, env, "--dry-run").returncode == 0
+    assert not sent.exists()
