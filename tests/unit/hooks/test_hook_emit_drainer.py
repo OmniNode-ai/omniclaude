@@ -830,7 +830,7 @@ def test_drainer_run_skips_backoff_after_dead_letter_and_reports_refused_classes
     monkeypatch.setattr(emitter, "close", lambda: None, raising=False)
     monkeypatch.setattr(drainer, "_Emitter", lambda **_kwargs: emitter)
     monkeypatch.setattr(drainer, "apply_declared_lane", lambda: None)
-    monkeypatch.setattr(drainer, "migrate_legacy_journal", lambda _: (0, 0))
+    monkeypatch.setattr(drainer, "migrate_legacy_journal", lambda _, **__: (0, 0))
     monkeypatch.setattr(drainer, "publishable_event_types", lambda: ("X", "ok"))
     monkeypatch.setattr(drainer, "_shutdown", False)
     sleeps: list[float] = []
@@ -1247,7 +1247,7 @@ def _reload_harness(
     monkeypatch.setattr(emitter, "close", lambda: None, raising=False)
     monkeypatch.setattr(drainer, "_Emitter", lambda **_kwargs: emitter)
     monkeypatch.setattr(drainer, "apply_declared_lane", lambda: None)
-    monkeypatch.setattr(drainer, "migrate_legacy_journal", lambda _: (0, 0))
+    monkeypatch.setattr(drainer, "migrate_legacy_journal", lambda _, **__: (0, 0))
     monkeypatch.setattr(drainer, "publishable_event_types", lambda: ("X",))
     monkeypatch.setattr(
         drainer,
