@@ -92,6 +92,11 @@ def test_without_a_working_onex_the_prompt_goes_to_claude_unchanged(
 
 # The first omninode-onex release that ships `onex delegation-hook`.
 _FIRST_ONEX_WITH_THE_HOOK = "0.0.3"
+# Amended 2026-12-06 (OMN-26620, operator decision): the declared floor stays
+# at the newest published onex, 0.0.2, until onex 0.0.3 is on PyPI, because the
+# plugin-compat gate installs the floor from the index and onex 0.0.3 pins this
+# plugin. A follow-up raises the floor to _FIRST_ONEX_WITH_THE_HOOK.
+_DECLARED_FLOOR = "0.0.2"
 
 
 def _floors() -> dict[str, str]:
@@ -125,6 +130,8 @@ def test_the_declared_onex_floor_has_the_hook_command() -> None:
     floors = _floors()
     assert len(set(floors.values())) == 1, floors
     for name, floor in floors.items():
-        assert Version(floor) >= Version(_FIRST_ONEX_WITH_THE_HOOK), (name, floor)
+        # Amended 2026-12-06 (OMN-26620, operator decision): see _DECLARED_FLOOR.
+        assert Version(floor) == Version(_DECLARED_FLOOR), (name, floor)
     # Positive control: the floor the plugin shipped with first is caught.
-    assert Version("0.0.1.post2") < Version(_FIRST_ONEX_WITH_THE_HOOK)
+    assert Version("0.0.1.post2") < Version(_DECLARED_FLOOR)
+    assert Version(_DECLARED_FLOOR) < Version(_FIRST_ONEX_WITH_THE_HOOK)

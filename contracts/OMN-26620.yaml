@@ -51,7 +51,8 @@ dod_evidence:
       - "AC101"
     checks:
       - check_type: "test_passes"
-        check_value: "uv run pytest plugins/onex-delegate/tests/test_customer_install_slash_commands.py -q --no-cov"
+        check_value: >-
+          cli="$(mktemp -d)" && npm install --silent --no-audit --no-fund --prefix "$cli" "@anthropic-ai/claude-code@2.1.295" && PATH="$cli/node_modules/.bin:$PATH" uv run pytest plugins/onex-delegate/tests/test_customer_install_slash_commands.py -q --no-cov
   - id: dod-003
     description: >-
       The one-plugin install retires the old delegation install and keeps its
