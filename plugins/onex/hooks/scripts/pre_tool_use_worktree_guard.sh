@@ -247,7 +247,7 @@ if [[ "$_JUDGE" -eq 1 ]]; then
             "BLOCKED: the worktree guard cannot run its decision core: lib/bash_guard_core.sh is missing beside ${GUARD_PY}. Repair the plugin install, or disable the guard deliberately: onex hooks disable WORKTREE_GUARD"
     fi
     onex_guard_core --stdin "$TOOL_INFO" --stderr "append:${LOG_FILE}" -- \
-        "$PYTHON_CMD" "$GUARD_PY" --root "$CANONICAL_ROOT" --also-root "$ALSO_ROOT" \
+        "$PYTHON_CMD" "$GUARD_PY" --root "$CANONICAL_ROOT" --also-root "$ALSO_ROOT" --also-root "${OMNI_HOME:+${OMNI_HOME%/}/omni_worktrees}" \
         --cwd "$HOOK_ORIGINAL_CWD"
     GUARD_OUT="$ONEX_GUARD_OUT"
     _rc="$ONEX_GUARD_RC"

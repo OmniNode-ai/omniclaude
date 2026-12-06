@@ -69,6 +69,14 @@ handler_routing:
       event_model:
         name: ModelSubagentLaneRequest
         module: omniclaude.nodes.node_hook_refusal_record_effect.models
+    # OMN-20109: the hook-emit drainer's streamed legacy-journal migration.
+    # Stdlib-only module, called from the drainer.
+    - handler:
+        name: HandlerJournalLegacyMigration
+        module: omniclaude.nodes.node_hook_refusal_record_effect.handlers.handler_journal_legacy_migration
+      event_model:
+        name: ModelJournalLegacyMigrationRequest
+        module: omniclaude.nodes.node_hook_refusal_record_effect.models
 
 descriptor:
   node_archetype: effect

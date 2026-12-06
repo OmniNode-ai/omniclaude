@@ -263,7 +263,7 @@ def test_a_lane_with_no_claim_is_refused_after_the_settle(tmp_path: Path) -> Non
 
 
 def test_no_settle_is_one_read(tmp_path: Path) -> None:
-    """Control: with the settle unset the gate reads once, as before."""
+    """Control: with the settle unset the gate reads twice (the OMN-24562 retry), never a settle loop."""
     env, payload = _workflow_subagent(
         tmp_path, sidecar_lane=_LANE, sidecar_description=_LANE
     )
@@ -272,4 +272,4 @@ def test_no_settle_is_one_read(tmp_path: Path) -> None:
         _mint(), tmp_path, agent_id=_AGENT, extra_env=env, extra_payload=payload
     )
     assert result.returncode == 3, result.stdout + result.stderr
-    assert int(count.read_text(encoding="utf-8")) == 1
+    assert int(count.read_text(encoding="utf-8")) == 2
