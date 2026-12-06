@@ -91,7 +91,7 @@ floors are declared in `plugin-compat.yaml` → `onex_cli`):
 
 | Package | Provides |
 |---|---|
-| `omninode-onex >= 0.0.1.post2` | the `onex` command; installs the three below |
+| `omninode-onex >= 0.0.2` | the `onex` command; installs the three below |
 | `omnibase-core >= 0.46.8` | the `onex.cli` entry-point loader |
 | `omnibase-infra >= 0.38.67` | the `delegate` subcommand, registered into the `onex.cli` group, and its `--json` flag |
 | `omnimarket >= 0.4.205` | `node_delegate_skill_orchestrator`, the node the subcommand dispatches |
@@ -99,7 +99,7 @@ floors are declared in `plugin-compat.yaml` → `onex_cli`):
 Install (this is the command to run):
 
 ```bash
-uv tool install --python 3.12 --no-build 'omninode-onex>=0.0.1.post2'
+uv tool install --python 3.12 --no-build 'omninode-onex>=0.0.2'
 ```
 
 `--python 3.12` is required: without it uv installs under the newest interpreter it can fetch
@@ -122,7 +122,7 @@ Claude Code again from that new window so it can find `onex`.
 With `pipx` instead of `uv`:
 
 ```bash
-pipx install --python 3.12 'omninode-onex>=0.0.1.post2'
+pipx install --python 3.12 'omninode-onex>=0.0.2'
 ```
 
 Then, once per machine, give it an identity and a model (quickstart steps 2 and 3):
