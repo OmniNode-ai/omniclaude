@@ -80,6 +80,9 @@ def _run_hook(
     # The repo guard passes the hook through outside an OmniNode repo.
     env["CLAUDE_PROJECT_DIR"] = str(REPO_ROOT)
     env["HOME"] = str(sandbox_home)
+    # The hook resolves its interpreter itself; a verifier with no python3 on
+    # PATH made it exit 0 with no verdict, so a refusal case read as admission.
+    env["PLUGIN_PYTHON_BIN"] = sys.executable
     env["ONEX_STATE_DIR"] = str(sandbox_home / ".onex_state")
     env["OMNI_HOME"] = str(workspace)
     for key in (
