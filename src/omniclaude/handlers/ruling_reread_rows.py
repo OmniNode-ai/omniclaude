@@ -13,17 +13,29 @@ earlier of the CLAIM and the oldest ruling this lane's journal still holds (with
 ceiling), so an ACK made for a ruling observed under an earlier CLAIM is still read. A lookup that
 does not answer raises :class:`~omniclaude.handlers.work_ledger_ruling_lookup.LedgerLookupUnavailable`
 naming a timeout, missing state or a crash; the ledger file is never read in its place.
+
+A reader node older than the lookup rejects ``--query ruling-since`` with a usage error. The lookup
+landed in omniclaude before its omnimarket half reached the lab hosts, and every lane push there
+was refused (2026-12-06). Such a reader now gets the reads the guard made before the lookup
+(:func:`ruling_scan_rows`): the same rule judges the same rows, and a scan that does not answer
+still raises.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from omniclaude.handlers.work_ledger_ruling_lookup import read_rulings_since
+from omniclaude.handlers.work_ledger_rows import read_rows
+from omniclaude.handlers.work_ledger_ruling_lookup import (
+    UNSUPPORTED_QUERY,
+    LedgerLookupUnavailable,
+    read_rulings_since,
+)
 
 #: How far back the lookup reaches for a ruling the journal still holds, in hours (30 days).
 MAX_WINDOW_HOURS = 24 * 30
@@ -118,10 +130,50 @@ def ruling_reread_rows(
     environ: Mapping[str, str],
     now: datetime | None = None,
 ) -> list[str]:
-    """The lane's newest CLAIM, the RULING rows since it and the lane's ACK rows, by one lookup."""
-    floor = journal_floor(lane, environ, now or datetime.now(UTC))
-    rows = read_rulings_since(reader, lane, floor, environ=environ)
+    """The lane's newest CLAIM, the RULING rows since it and the lane's ACK rows, by one lookup.
+
+    A reader node without the lookup gets the ruling scan instead (:func:`ruling_scan_rows`).
+    """
+    moment = now or datetime.now(UTC)
+    floor = journal_floor(lane, environ, moment)
+    try:
+        rows = read_rulings_since(reader, lane, floor, environ=environ)
+    except LedgerLookupUnavailable as exc:
+        if exc.cause != UNSUPPORTED_QUERY:
+            raise
+        return ruling_scan_rows(reader, lane, environ=environ, now=moment)
     return [*rows, *queued_ack_rows(lane, environ)]
+
+
+def ruling_scan_rows(
+    reader: str,
+    lane: str,
+    *,
+    environ: Mapping[str, str],
+    now: datetime,
+) -> list[str]:
+    """The lane's CLAIM and ACK rows over the ceiling, then the RULING rows since its newest CLAIM.
+
+    The reads the guard made before the direct lookup (OMN-26330), for a reader node that has no
+    ``ruling-since``. ACK rows reach back the whole ceiling, so an ACK the lookup would read from
+    the journal floor is read here too. A read that does not answer raises
+    :class:`~omniclaude.handlers.work_ledger_rows.LedgerRowsUnavailable`.
+    """
+    own = read_rows(
+        reader,
+        MAX_WINDOW_HOURS,
+        ("CLAIM", "ACK"),
+        environ=environ,
+        row_lanes=(lane,),
+    )
+    own = [*own, *queued_ack_rows(lane, environ)]
+    claim = newest_claim_stamp(own, lane)
+    if not claim:
+        return own  # no CLAIM: the caller refuses it, and no ruling can follow one
+    opened = datetime.strptime(claim, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    age_s = (now - opened).total_seconds()
+    hours = min(MAX_WINDOW_HOURS, max(1, math.ceil(age_s / 3600) + 1))
+    return [*own, *read_rows(reader, hours, ("RULING",), environ=environ)]
 
 
 def owned_tickets(rows: list[str], lane: str) -> set[str]:

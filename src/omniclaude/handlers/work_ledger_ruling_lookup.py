@@ -27,6 +27,12 @@ _READER_STATUS = re.compile(r"^READER reader=\S+ .*?\bstatus=(?P<status>[\w-]+)"
 _READER_REASON = re.compile(r"^READER reader=\S+ .*?\breason=(?P<reason>\S+)", re.M)
 #: Characters of the reader's stderr a crash keeps, so the cause rides the refusal and no more.
 _STDERR_TAIL_CHARS = 400
+#: The usage error of a reader node whose query list predates ``ruling-since`` (argparse, exit 2).
+_QUERY_UNKNOWN = re.compile(r"argument --query: invalid choice: '?ruling-since'?")
+#: The cause of a reader node that has no ``ruling-since`` query.
+UNSUPPORTED_QUERY = "unsupported-query"
+#: argparse's exit code for a usage error.
+_USAGE_EXIT = 2
 
 
 class LedgerLookupUnavailable(LedgerRowsUnavailable):
@@ -34,7 +40,9 @@ class LedgerLookupUnavailable(LedgerRowsUnavailable):
 
     ``timeout``: the reader or the node behind it did not answer within its bound.
     ``missing-state``: the node or the reader refused because a table, an index, the reader's
-    route or a fresh watermark it needs is not there. ``crash``: anything else, a process that
+    route or a fresh watermark it needs is not there. ``unsupported-query``: the installed reader
+    node has no ``ruling-since`` query (an omnimarket older than OMN-18645); not an answer either,
+    the caller reads the same rows another way. ``crash``: anything else, a process that
     died, printed no ``READER`` line or could not be started.
     """
 
@@ -44,7 +52,16 @@ class LedgerLookupUnavailable(LedgerRowsUnavailable):
 
 
 def lookup_failure(returncode: int, stderr: str) -> LedgerLookupUnavailable:
-    """Name a reader exit that is not an answer as a timeout, missing state or a crash."""
+    """Name a reader exit that is not an answer as a timeout, missing state or a crash.
+
+    A usage error naming ``ruling-since`` as an invalid ``--query`` choice is
+    cause ``unsupported-query`` (:data:`UNSUPPORTED_QUERY`): the reader is older than the lookup.
+    """
+    if returncode == _USAGE_EXIT and _QUERY_UNKNOWN.search(stderr):
+        return LedgerLookupUnavailable(
+            UNSUPPORTED_QUERY,
+            "the installed reader node has no --query ruling-since",
+        )
     status = _READER_STATUS.search(stderr)
     reason = _READER_REASON.search(stderr)
     if status is None:
