@@ -1,0 +1,30 @@
+---
+schema_version: "1.0.0"
+ticket_id: "OMN-19229"
+title: "Worktree guard keeps both sanctioned roots when ONEX_WORKTREES_ROOT is set"
+summary: >-
+  The worktree guard resolved its canonical root from ONEX_WORKTREES_ROOT and
+  its second root from the internal registry clone, so an override pointing at
+  the internal root made both roots the same path and refused every add under
+  the OMNI_HOME worktrees root. The guard now always sanctions both roots; the
+  override only chooses which one the refusal names first.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: "dod-001"
+    description: >-
+      With ONEX_WORKTREES_ROOT at the internal root, an add under the
+      OMNI_HOME worktrees root and one under the internal root pass, and a
+      stray root and a stray mkdir are still refused.
+    source: "manual"
+    status: "verified"
+    checks:
+      - check_type: "command"
+        check_value: >-
+          uv run pytest tests/hooks/test_worktree_add_guard.py -q --no-cov
+          -k override_pointing_at_internal_root_keeps_both_roots_sanctioned
