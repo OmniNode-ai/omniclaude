@@ -1,20 +1,20 @@
 schema_version: "1.0.0"
 ticket_id: "OMN-22272"
-title: "The default plugin surface is locked to delegate alone, with a plugins list in the distribution manifest and a test that refuses a second skill in the default install"
-summary: "Adds a top-level plugins list to plugins/distribution_manifest.yaml (one default_install true row: onex in omninode-tools, source plugins/onex-delegate; the omninode-tools-dev onex row is false) and extends plugins/onex-delegate/tests/test_delegate_only_surface.py so a second default_install row, a second SKILL.md, or a hooks, agents or commands directory behind the default entry is refused. Neither marketplace file changes and nothing moves; no host or install reads the new block."
+title: "The default plugin surface is locked to the delegate skill and the delegation hook, with a plugins list in the distribution manifest and a test that refuses anything else in the default install"
+summary: "Adds a top-level plugins list to plugins/distribution_manifest.yaml (one default_install true row: onex in omninode-tools, source plugins/onex-delegate; the omninode-tools-dev onex row is false) and extends plugins/onex-delegate/tests/test_delegate_only_surface.py so a second default_install row, a second SKILL.md, or an agents or commands directory behind the default entry is refused. OMN-26620 (amendment 21, AC98) changes what the default tree may hold: one skill, delegate, plus exactly the delegation prompt hook, whose files the test lists by name."
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
 requirements:
   - id: "req-default-surface-locked"
-    statement: "The default install is one plugin holding one skill, and a test refuses a second."
+    statement: "The default install is one plugin holding one skill and the delegation hook, and a test refuses a second skill or any other component."
     acceptance:
       - id: "AC1"
         statement: "AC1: the extended test passes on dev with the plugins list present, and its fixture case (a second skill added to a copy of onex-delegate) is red as intended -- falsifier: the delegate-only surface test file exits nonzero on a head that adds a second SKILL.md under plugins/onex-delegate"
       - id: "AC2"
         statement: "AC2: the plugins list exists with exactly one default_install true row, onex in omninode-tools with source plugins/onex-delegate, and the omninode-tools-dev onex row has default_install false -- falsifier: the default_install tests in the delegate-only surface test file are red when a second row is default_install true"
       - id: "AC3"
-        statement: "AC3: on a clean profile the default install lists delegate as its only skill and one enabled plugin -- falsifier: claude plugin details onex@omninode-tools on a new empty CLAUDE_CONFIG_DIR lists any skill other than delegate, or claude plugin list lists a second enabled plugin"
+        statement: "AC3: on a clean profile the default install lists delegate as its only skill, the delegation prompt hook and one enabled plugin -- falsifier: claude plugin details onex@omninode-tools on a new empty CLAUDE_CONFIG_DIR lists any skill other than delegate, any agent or command, or a hook on an event other than UserPromptSubmit, or claude plugin list lists a second enabled plugin"
 evidence_requirements:
   - kind: "tests"
     description: "The delegate-only surface tests."

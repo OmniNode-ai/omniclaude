@@ -1,0 +1,87 @@
+---
+schema_version: "1.0.0"
+ticket_id: "OMN-26620"
+title: "onex 0.0.3: one customer onex plugin that carries the delegation hook"
+summary: >-
+  The customer installs one Claude Code plugin, onex from the omninode-tools
+  marketplace. It carries the delegate skill and the one prompt hook that hands
+  a prompt to the installed onex. Installing it retires the old separate
+  delegation hook and plugin and keeps the old hook's history. The plugin
+  describes itself in plain words in Claude Code's plugin list.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn26620-one-customer-plugin
+    statement: "A customer install gives Claude Code exactly one onex plugin, with one skill and one prompt hook, described in plain words."
+    acceptance:
+      - id: AC98
+        statement: "AC98: The customer onex plugin declares exactly one hook, a UserPromptSubmit hook that runs the installed onex and stays quiet when onex is missing or too old. -- falsifier: `uv run pytest plugins/onex-delegate/tests/test_delegation_hook_omn26620.py plugins/onex-delegate/tests/test_delegate_only_surface.py -q --no-cov` fails when hooks.json gains a second hook or loses the prompt hook, when plugin.json declares hooks, MCP servers, agents or commands of its own (test_plugin_json_declares_no_components_of_its_own), or when the declared onex floor is older than 0.0.3, the first onex with `delegation-hook` (test_the_declared_onex_floor_has_the_hook_command)."
+      - id: AC101
+        statement: "AC101: A real Claude Code install of the customer plugin into an empty config adds only the delegate skill and the one prompt hook; built-in plugins Claude Code ships itself are not counted. -- falsifier: `uv run pytest plugins/onex-delegate/tests/test_customer_install_slash_commands.py -q --no-cov` fails when a second hook or any agent, MCP server or command is added."
+      - id: AC102
+        statement: "AC102: Installing the one plugin retires the old delegation hook and plugin, only once the onex plugin is installed and on, and moves the old hook's unseen exchanges into private files, keeping history entries without a run id. -- falsifier: `uv run pytest tests/scripts/test_install_delegation_one_plugin_omn26620.py tests/scripts/test_delegation_profile_ownership.py -q --no-cov` fails when the old registration or its history is left behind, when the old install is removed while the onex plugin is missing or off (test_the_old_install_stays_until_the_onex_plugin_is_on), when moved history is readable by others (test_moved_history_is_private_in_an_existing_folder), or when an exact copy without a run id is dropped (test_an_exact_copy_without_a_run_id_is_kept)."
+      - id: AC103
+        statement: "AC103: The plugin, its marketplace entry and the scoped marketplace describe it in the same plain sentence, and its hook file in one plain sentence, with no internal words (test_the_hook_file_says_what_it_does_in_plain_words). -- falsifier: `uv run pytest plugins/onex-delegate/tests/test_plain_plugin_words_omn26620.py -q --no-cov` fails on the old description, which its positive control proves."
+evidence_requirements:
+  - kind: tests
+    description: "The customer plugin carries one prompt hook and one skill, installs cleanly into an empty Claude Code config, retires the old install and reads in plain words"
+    command: "uv run pytest plugins/onex-delegate/tests tests/scripts/test_install_delegation_one_plugin_omn26620.py tests/scripts/test_delegation_profile_ownership.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-001
+    description: >-
+      The customer plugin declares exactly one prompt hook and the delegate
+      skill, and nothing else.
+    source: "manual"
+    binds_ac:
+      - "AC98"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest plugins/onex-delegate/tests/test_delegation_hook_omn26620.py plugins/onex-delegate/tests/test_delegate_only_surface.py -q --no-cov"
+  - id: dod-002
+    description: >-
+      A real Claude Code install into an empty config adds only the delegate
+      skill and the one prompt hook.
+    source: "manual"
+    binds_ac:
+      - "AC101"
+    checks:
+      - check_type: "test_passes"
+        check_value: >-
+          cli="$(mktemp -d)" && npm install --silent --no-audit --no-fund --prefix "$cli" "@anthropic-ai/claude-code@2.1.295" && PATH="$cli/node_modules/.bin:$PATH" uv run pytest plugins/onex-delegate/tests/test_customer_install_slash_commands.py -q --no-cov
+  - id: dod-003
+    description: >-
+      The one-plugin install retires the old delegation install and keeps its
+      history.
+    source: "manual"
+    binds_ac:
+      - "AC102"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/scripts/test_install_delegation_one_plugin_omn26620.py tests/scripts/test_delegation_profile_ownership.py -q --no-cov"
+  - id: dod-004
+    description: >-
+      Every customer-visible description of the plugin is the same plain
+      sentence.
+    source: "manual"
+    binds_ac:
+      - "AC103"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest plugins/onex-delegate/tests/test_plain_plugin_words_omn26620.py -q --no-cov"
+  - id: dod-omn26620-plugin-deploy-probe
+    description: >-
+      The customer plugin file Claude Code reads, as published at this
+      commit, runs onex delegation-hook and nothing else. The plugin ships
+      inside the omninode-claude wheel; after the 0.28.1 release it is
+      installed and read back working through onex delegation on.
+    source: manual
+    binds_ac: [AC98]
+    checks:
+      - check_type: command
+        check_value: "gh api repos/OmniNode-ai/omniclaude/contents/plugins/onex-delegate/hooks/hooks.json?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c 'onex delegation-hook'"
+        cwd: ${OMNI_HOME}/omniclaude
