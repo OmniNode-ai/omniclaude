@@ -185,3 +185,91 @@ def test_a_prompt_named_act_lane_reads_its_own_claim(tmp_path: Path) -> None:
     argvs = log.read_text(encoding="utf-8").splitlines()
     assert len(argvs) == 1, argvs
     assert f"--row-lane {_LANE}" in argvs[0], argvs[0]
+
+
+#: A reader whose projection lags the bus append (OMN-19998): the CLAIM the lane appended over
+#: the bus is accepted by the ledger host at once but reads back only from the ``appears_on``-th
+#: read. Every read is logged. Pass 422 (2026-11-30): the CLAIM was appended at 16:29:04Z and the
+#: gate refused the create three times until 16:30:57Z, as no open CLAIM.
+_LAGGING = """#!{python}
+import sys
+count_file = {count!r}
+try:
+    count = int(open(count_file).read())
+except OSError:
+    count = 0
+count += 1
+open(count_file, "w").write(str(count))
+if count >= {appears_on} and ("--row-lane " + {lane!r}) in " ".join(sys.argv[1:]):
+    print({row!r})
+sys.stderr.write("READER reader=hook-refusal-lane query=rows status=ok\\n")
+"""
+
+
+def _lagging_reader(tmp_path: Path, appears_on: int) -> Path:
+    count = tmp_path / "reads.count"
+    stand_in = tmp_path / "reader-python"
+    stand_in.write_text(
+        _LAGGING.format(
+            python=sys.executable,
+            count=str(count),
+            appears_on=appears_on,
+            lane=_LANE,
+            row=_CLAIM,
+        ),
+        encoding="utf-8",
+    )
+    stand_in.chmod(0o755)
+    return count
+
+
+def _settling_env(env: dict[str, str], seconds: float) -> dict[str, str]:
+    return {**env, "ONEX_LANE_CLAIM_SETTLE_S": str(seconds)}
+
+
+def test_a_claim_the_projection_shows_late_is_recognised(tmp_path: Path) -> None:
+    """RED before the fix: one read, no CLAIM, refused. The gate reads again within the settle."""
+    env, payload = _workflow_subagent(
+        tmp_path, sidecar_lane=_LANE, sidecar_description=_LANE
+    )
+    count = _lagging_reader(tmp_path, appears_on=3)
+    result = _run(
+        _mint(),
+        tmp_path,
+        agent_id=_AGENT,
+        extra_env=_settling_env(env, 6),
+        extra_payload=payload,
+    )
+    _admitted(result)
+    assert int(count.read_text(encoding="utf-8")) == 3
+
+
+def test_a_lane_with_no_claim_is_refused_after_the_settle(tmp_path: Path) -> None:
+    """Never widened: the reader never shows a CLAIM, the settle ends, the create is refused."""
+    env, payload = _workflow_subagent(
+        tmp_path, sidecar_lane=_LANE, sidecar_description=_LANE
+    )
+    count = _lagging_reader(tmp_path, appears_on=10_000)
+    result = _run(
+        _mint(),
+        tmp_path,
+        agent_id=_AGENT,
+        extra_env=_settling_env(env, 2),
+        extra_payload=payload,
+    )
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "lane_identity_missing" in _reason(result)
+    assert int(count.read_text(encoding="utf-8")) >= 2
+
+
+def test_no_settle_is_one_read(tmp_path: Path) -> None:
+    """Control: with the settle unset the gate reads once, as before."""
+    env, payload = _workflow_subagent(
+        tmp_path, sidecar_lane=_LANE, sidecar_description=_LANE
+    )
+    count = _lagging_reader(tmp_path, appears_on=3)
+    result = _run(
+        _mint(), tmp_path, agent_id=_AGENT, extra_env=env, extra_payload=payload
+    )
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert int(count.read_text(encoding="utf-8")) == 1

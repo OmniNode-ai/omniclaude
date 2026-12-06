@@ -6582,8 +6582,11 @@ jobs:
           attempt=0
           while true; do
             attempt=$((attempt + 1))
+            # OMN-25070: 20 jobs per page. On 2026-12-03 GitHub answered HTTP 502 for
+            # over an hour to per_page=100 (and 50) on runs of ~99 jobs, while 20 per
+            # page returned every page, so this fetch retried until its deadline.
             if ! gh api --paginate \
-                "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?filter=all&per_page=100" \
+                "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?filter=all&per_page=20" \
                 --jq '.jobs[]' | jq -s '.' > jobs.json; then
               if [ "$(date +%s)" -ge "${deadline}" ]; then
                 echo "::error::CI Summary poll deadline (${DEADLINE_MINUTES}m) reached while fetching jobs — failing closed"
@@ -6598,8 +6601,10 @@ jobs:
             # poll — it writes a JSON `null`, which the gate script treats as
             # "every external context unobserved" (PENDING, not skipped), and
             # the next iteration retries the fetch.
+            # OMN-25070: 20 per page, like the job list above (362 rows read the
+            # same at 20 and 100 per page on 2026-12-03).
             if gh api --paginate \
-                "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs?per_page=100" \
+                "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs?per_page=20" \
                 --jq '.check_runs[]' > check_runs_raw.ndjson 2>/dev/null; then
               jq -s '.' check_runs_raw.ndjson > check_runs.json
             else
@@ -6619,8 +6624,9 @@ jobs:
             # repositories, so the cap is an order of magnitude of headroom
             # and exists to bound the memory the slurp below can be made to
             # allocate on a re-run-heavy sha, not to change any verdict.
+            # OMN-25070: 20 per page, like the job list above.
             if gh api --paginate \
-                "repos/${GH_REPO}/actions/runs?head_sha=${HEAD_SHA}&per_page=100" \
+                "repos/${GH_REPO}/actions/runs?head_sha=${HEAD_SHA}&per_page=20" \
                 --jq '.workflow_runs[]' > workflow_runs_raw.ndjson 2>/dev/null; then
               jq -s '.[0:500]' workflow_runs_raw.ndjson > workflow_runs.json
             else
