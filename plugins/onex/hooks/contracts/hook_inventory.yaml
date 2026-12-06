@@ -341,7 +341,11 @@ expected_hooks:
       The allowlist is config, not code, and carries no "inherit" spelling:
       an inherited model is the defect. Registered AHEAD of
       pre_tool_use_lane_open.sh so a refused dispatch does not first write a
-      phantom OPEN lane record.
+      phantom OPEN lane record. The one exception is the built-in web-fetch
+      agent (OMN-26996, operator ruling 2026-12-06): it needs no model and no
+      ROUTE line, a model it names must still be allowed, and the exception is
+      refused while any agent definition named web-fetch exists (see
+      lib/web_fetch_agent_exemption.py).
     enforcement: true
     on_failure: "block"
     lite_mode_exit: false
