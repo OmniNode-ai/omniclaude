@@ -45,3 +45,11 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_bash_guard_core_eintr_omn20118.py -q --no-cov"
+  - id: dod-004
+    description: "The hooks shard planner admits the Bash guard retry test: tests/hooks/test_bash_guard_core_eintr_omn20118.py has a measured entry in config/hooks_test_file_durations.json and the shard coverage test passes"
+    source: manual
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/ci/test_hooks_shard_omn19681.py -q --no-cov"
