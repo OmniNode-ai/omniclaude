@@ -209,18 +209,17 @@ def test_invalid_ack_never_clears(ledger_env: dict[str, str], change: str) -> No
 def test_the_rows_come_from_the_reader_node_named_for_this_read(
     ledger_env: dict[str, str],
 ) -> None:
-    """OMN-26330: the re-read asks the reader node for the CLAIM, RULING and ACK rows."""
+    """OMN-18645: the re-read is one direct lookup of the reader node, never a window of rows."""
     append(ledger_env, RULING)
     assert guard.ruling_reread_refusal(os.environ)
     calls = Path(ledger_env["FAKE_READER_LOG"]).read_text(encoding="utf-8").splitlines()
-    assert len(calls) == 2
-    for call in calls:
-        assert "-m omnimarket.nodes.node_work_ledger_reader_effect" in call
-        assert "--reader git-admission-ruling-reread --query rows" in call
-    # The lane's own CLAIM and ACK rows first, then the RULING rows since its CLAIM.
-    assert "--window-hours 720 --kind CLAIM --kind ACK --row-lane worker" in calls[0]
-    assert "--kind RULING" in calls[1]
-    assert "--row-lane" not in calls[1]
+    [call] = calls
+    assert "-m omnimarket.nodes.node_work_ledger_reader_effect" in call
+    assert (
+        "--reader git-admission-ruling-reread --query ruling-since --lane worker"
+        in call
+    )
+    assert "--query rows" not in call
 
 
 @pytest.mark.parametrize("code", [3, 69])
