@@ -1,6 +1,6 @@
 {
   "name": "onex",
-  "description": "ONEX customer delegation: the delegate skill and the delegation prompt hook; no agents, no commands.",
+  "description": "Sends your Claude Code tasks to your own models through onex.",
   "version": "0.4.0",
   "author": {
     "name": "OmniNode",

@@ -168,7 +168,12 @@ class TestSlimPluginShipsDelegateOnly:
             entry = data["plugins"][0] if "plugins" in data else data
             said = entry["description"]
             assert "no hooks" not in said, f"{path}: {said}"
-            assert "delegation prompt hook" in said, f"{path}: {said}"
+            # Amended 2026-12-06 (OMN-26620, operator: plain words for customers):
+            # the description says what the plugin does, not that it has a hook;
+            # the hook itself is checked by test_the_hook_is_declared above.
+            assert (
+                said == "Sends your Claude Code tasks to your own models through onex."
+            ), f"{path}: {said}"
 
     def test_zero_agents(self) -> None:
         assert not (DELEGATE_PLUGIN_DIR / "agents").exists(), (
