@@ -49,7 +49,7 @@
 ONEX_BASH_GUARDS_COLLECTED=99
 
 onex_guard_core() {
-    local _ogc_have_stdin=0 _ogc_stdin="" _ogc_stderr="merge" _ogc_cwd=""
+    local _ogc_runs="" _ogc_have_stdin=0 _ogc_stdin="" _ogc_stderr="merge" _ogc_cwd=""
     local -a _ogc_unset=() _ogc_set=()
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -85,29 +85,30 @@ onex_guard_core() {
                 ONEX_GUARD_RC=70
                 ONEX_GUARD_OUT="${ONEX_BASH_GUARDS_FAILURE:-the shared Bash guard interpreter returned no result for this guard (OMN-20118)}"
             fi
-            return 0
+            # A recorded run that died of a transient EINTR is run again below,
+            # as the standalone mode would, but only twice: the record was run 1.
+            [[ $ONEX_GUARD_RC -ne 0 && $ONEX_GUARD_RC -ne 2 && "$ONEX_GUARD_OUT" == *"Interrupted system call"* ]] || return 0; _ogc_runs="1 2"
             ;;
     esac
 
-    # Standalone: the decision core in its own interpreter, as before.
-    local _ogc_rc=0
-    ONEX_GUARD_OUT=$(
-        if [[ -n "$_ogc_cwd" ]]; then cd "$_ogc_cwd" || exit 1; fi
-        local _ogc_name
-        for _ogc_name in ${_ogc_unset[@]+"${_ogc_unset[@]}"}; do unset "$_ogc_name"; done
-        for _ogc_name in ${_ogc_set[@]+"${_ogc_set[@]}"}; do export "$_ogc_name"; done
-        if [[ "$_ogc_stderr" == merge ]]; then
-            exec 2>&1
-        else
-            exec 2>>"${_ogc_stderr#append:}"
-        fi
-        if [[ "$_ogc_have_stdin" -eq 1 ]]; then
-            printf '%s' "$_ogc_stdin" | "$@"
-        else
-            "$@"
-        fi
-    ) || _ogc_rc=$?
-    ONEX_GUARD_RC=$_ogc_rc
+    # Standalone: the decision core in its own interpreter, as before. A transient
+    # `Interrupted system call` (EINTR) is not a verdict (four lanes were blocked
+    # for good on one): run it again, up to two more times, only when the exit is
+    # neither 0 nor 2 and the output names that error. Other failures stay as they were.
+    local _ogc_rc _ogc_try
+    for _ogc_try in ${_ogc_runs:-0 1 2}; do
+        _ogc_rc=0
+        ONEX_GUARD_OUT=$(
+            if [[ -n "$_ogc_cwd" ]]; then cd "$_ogc_cwd" || exit 1; fi
+            local _ogc_name
+            for _ogc_name in ${_ogc_unset[@]+"${_ogc_unset[@]}"}; do unset "$_ogc_name"; done
+            for _ogc_name in ${_ogc_set[@]+"${_ogc_set[@]}"}; do export "$_ogc_name"; done
+            if [[ "$_ogc_stderr" == merge ]]; then exec 2>&1; else exec 2>>"${_ogc_stderr#append:}"; fi
+            if [[ "$_ogc_have_stdin" -eq 1 ]]; then printf '%s' "$_ogc_stdin" | "$@"; else "$@"; fi
+        ) || _ogc_rc=$?
+        ONEX_GUARD_RC=$_ogc_rc
+        [[ $_ogc_rc -ne 0 && $_ogc_rc -ne 2 && "$ONEX_GUARD_OUT" == *"Interrupted system call"* ]] || break
+    done
     return 0
 }
 

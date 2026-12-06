@@ -37,3 +37,19 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py -k test_the_session_directory_is_not_globbed_project_wide_twice -q --no-cov"
+  - id: dod-003
+    description: "A Bash guard decision core that fails once with Interrupted system call is retried by onex_guard_core (up to two more runs) and passes; a core failing with other text, or exiting 2, is not retried and stays fail-closed"
+    source: manual
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_bash_guard_core_eintr_omn20118.py -q --no-cov"
+  - id: dod-004
+    description: "The hooks shard planner admits the Bash guard retry test: tests/hooks/test_bash_guard_core_eintr_omn20118.py has a measured entry in config/hooks_test_file_durations.json and the shard coverage test passes"
+    source: manual
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/ci/test_hooks_shard_omn19681.py -q --no-cov"
