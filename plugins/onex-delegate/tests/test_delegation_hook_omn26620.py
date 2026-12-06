@@ -118,12 +118,15 @@ def _floors() -> dict[str, str]:
 
 def test_the_declared_onex_floor_has_the_hook_command() -> None:
     """PR #3371 review finding 2: an onex older than 0.0.3 has no
-    `delegation-hook`, so the hook would stay quiet for good. Both files that
-    declare the floor, and the install lines in them, name 0.0.3 or later, and
-    the same one.
+    `delegation-hook`, so the hook stays quiet on it. Until onex 0.0.3 is
+    published the declared floor is _DECLARED_FLOOR (0.0.2), the newest onex
+    on PyPI; a follow-up raises it to _FIRST_ONEX_WITH_THE_HOOK. Both files
+    that declare the floor, and the install lines in them, name exactly
+    _DECLARED_FLOOR.
 
-    Failure modes: a floor below 0.0.3 in plugin.json or in plugin-compat.yaml;
-    the two disagree; an install line still installs an older onex.
+    Failure modes: a floor other than _DECLARED_FLOOR in plugin.json or in
+    plugin-compat.yaml; the two disagree; an install line installs another
+    onex; the floor is raised without raising _DECLARED_FLOOR.
     """
     from packaging.version import Version
 
