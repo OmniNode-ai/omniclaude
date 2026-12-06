@@ -91,6 +91,7 @@ def _run_stub_install(
             "/bin/bash",
             str(ROOT / "scripts/install-delegation.sh"),
             "--apply",
+            "--developer-hooks",  # the native install is the developer one (AC103)
             "--skip-pip",
             "--skip-smoke",
             "--python",
@@ -477,7 +478,7 @@ def test_native_install_upgrade_repeat_and_off(
         assert result.returncode == 0, (result.stdout + result.stderr)[-5000:]
         return json.loads(path.read_text())
 
-    first = run("--apply")
+    first = run("--apply", "--developer-hooks")
     assert first.get("enabledPlugins", {}).get(PLUGIN) is True
     assert first["model"] == "preserve-model"
     assert first["enabledPlugins"]["unrelated@market"] is True
@@ -497,7 +498,7 @@ def test_native_install_upgrade_repeat_and_off(
     assert runtime["python"] == sys.executable
     # Consumer readiness and tamper refusal belong to omnimarket's real CLI
     # lifecycle suite; this package's lock also supports older consumers.
-    assert run("--apply") == first
+    assert run("--apply", "--developer-hooks") == first
     if already_removed:
         removed = subprocess.run(
             ["claude", "plugin", "uninstall", PLUGIN, "--scope", "user", "--json"],
@@ -788,6 +789,7 @@ def _spawn_stub_install(
             "/bin/bash",
             str(ROOT / "scripts/install-delegation.sh"),
             "--apply",
+            "--developer-hooks",  # the native install is the developer one (AC103)
             "--skip-pip",
             "--skip-smoke",
             "--python",
@@ -1025,7 +1027,7 @@ def test_uninstall_reads_the_native_verdict_as_a_string(tmp_path: Path) -> None:
     wrapper = tmp_path / "python-fixture"
     wrapper.write_text(
         "#!/bin/bash\n"
-        'case "$*" in *container_onboarding_assets\\ remove*) echo "stray output";; esac\n'
+        'case "$*" in *container_onboarding_assets\\ retire*) echo "stray output";; esac\n'
         f'exec "{sys.executable}" "$@"\n'
     )
     wrapper.chmod(0o755)
@@ -1253,7 +1255,7 @@ def _install_with(
     script: Path, home: Path, bin_dir: Path, *args: str
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["/bin/bash", str(script), "--apply", "--skip-pip", "--skip-smoke",
+        ["/bin/bash", str(script), "--apply", "--developer-hooks", "--skip-pip", "--skip-smoke",
          "--python", sys.executable, *args],
         env={"HOME": str(home), "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin"},
         cwd=home,

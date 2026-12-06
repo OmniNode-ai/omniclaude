@@ -43,9 +43,11 @@ chmod +x "${STUB_BIN}/claude"
 PY_BIN="$(command -v python3)"
 [[ -x "${PY_BIN}" ]] || fail "python3 not on PATH"
 
+# --developer-hooks: this suite covers the install that registers a hook, which a
+# plain --apply no longer does (OMN-26620 AC98, AC103).
 run_install() {
   HOME="${SANDBOX_HOME}" PATH="${STUB_BIN}:${PATH}" \
-    bash "${INSTALL_SCRIPT}" --python "${PY_BIN}" "$@"
+    bash "${INSTALL_SCRIPT}" --developer-hooks --python "${PY_BIN}" "$@"
 }
 
 # --- Test 1: --help exits 0 and prints usage --------------------------------
