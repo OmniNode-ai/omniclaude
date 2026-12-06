@@ -10,6 +10,20 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+requirements:
+  - id: "req-omn26996-web-fetch"
+    statement: "The built-in web-fetch agent passes the background model guard and the main-session Agent ban, and every other agent type stays gated. This change is the model guard half (AC1, AC2, AC4); the main-session ban half is a separate operator hook."
+    acceptance:
+      - id: "AC1"
+        statement: "AC1: the model guard passes an Agent call with subagent_type web-fetch and no ROUTE line and no model, and refuses web-fetch with a model off the allowlist -- falsifier: uv run pytest tests/hooks/test_workflow_model_guard.py -k web_fetch -q"
+      - id: "AC2"
+        statement: "AC2: the model guard still refuses general-purpose with no model, and every other subagent type, exactly as before -- falsifier: uv run pytest tests/hooks/test_workflow_model_guard.py -k web_fetch -q"
+      - id: "AC3"
+        statement: "AC3: the main-session guard passes web-fetch from the main session and still refuses general-purpose from the main session -- falsifier: uv run pytest tests/hooks/test_main_session_agent_guard.py -q"
+      - id: "AC4"
+        statement: "AC4: both hooks refuse the exemption when a definition named web-fetch exists in a scanned location -- falsifier: uv run pytest tests/hooks/test_web_fetch_agent_exemption.py -q"
+      - id: "AC5"
+        statement: "AC5: after installing from the branch, a lane still starts and the installed hooks decide a sample web-fetch payload as allowed -- falsifier: read the decision of each installed hook for the sample payload and one lane start receipt"
 evidence_requirements:
   - kind: tests
     description: "The model guard passes web-fetch with no model and no ROUTE line, refuses it on a model off the allowlist, still refuses general-purpose with no model, and refuses the exemption when a definition named web-fetch exists."
