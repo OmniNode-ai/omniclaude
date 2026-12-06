@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
-"""The web-fetch exemption core, and both hooks refusing it when a definition shadows it (OMN-26996).
+"""The web-fetch exemption core, and the model guard refusing it when a definition shadows it (OMN-26996).
 
 The exemption holds only while no agent definition named ``web-fetch`` exists in any
 location the core can read. These tests build agent locations under ``tmp_path`` and
-check the scan, then drive both hooks (the plugin's model guard and the tracked
-user-level main-session guard) with a definition present.
+check the scan, then drive the registered model guard with a definition present. The
+user-level main-session ban is a separate operator hook with the same fixtures.
 """
 
 from __future__ import annotations
@@ -24,11 +24,10 @@ import pytest
 pytestmark = pytest.mark.unit
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_LIB = _REPO_ROOT / "plugins" / "onex" / "hooks" / "lib"
+_CORE = _REPO_ROOT / "src" / "omniclaude" / "handlers" / "web_fetch_agent_exemption.py"
 _MODEL_GUARD_HOOK = (
     _REPO_ROOT / "plugins/onex/hooks/scripts/pre_tool_use_agent_model_guard.sh"
 )
-_MAIN_SESSION_GUARD = _REPO_ROOT / "scripts/user-hooks/main-session-agent-guard.py"
 
 
 def _load(name: str, path: Path) -> ModuleType:
@@ -40,7 +39,7 @@ def _load(name: str, path: Path) -> ModuleType:
     return module
 
 
-EXEMPTION = _load("web_fetch_agent_exemption", _LIB / "web_fetch_agent_exemption.py")
+EXEMPTION = _load("web_fetch_agent_exemption", _CORE)
 
 _WEB_FETCH_INPUT: dict[str, object] = {
     "subagent_type": "web-fetch",
@@ -238,7 +237,7 @@ def test_a_scan_over_the_file_bound_is_unverifiable(
 
 
 # ---------------------------------------------------------------------------
-# Both hooks refuse the exemption when a definition exists
+# The model guard refuses the exemption when a definition exists
 # ---------------------------------------------------------------------------
 
 
@@ -271,20 +270,6 @@ def _run_model_guard(home: Path, tmp_path: Path) -> subprocess.CompletedProcess[
     )
 
 
-def _run_main_session_guard(
-    home: Path, payload: dict[str, object]
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-I", str(_MAIN_SESSION_GUARD)],
-        input=json.dumps(payload),
-        capture_output=True,
-        text=True,
-        env={"PATH": os.environ.get("PATH", ""), "HOME": str(home)},
-        timeout=60,
-        check=False,
-    )
-
-
 def test_the_model_guard_refuses_web_fetch_when_a_definition_of_that_name_exists(
     tmp_path: Path,
 ) -> None:
@@ -298,28 +283,3 @@ def test_the_model_guard_passes_web_fetch_when_no_definition_exists(
 ) -> None:
     result = _run_model_guard(tmp_path / "home", tmp_path)
     assert result.returncode == 0, (result.stdout, result.stderr)
-
-
-def test_the_main_session_guard_refuses_web_fetch_when_a_definition_of_that_name_exists(
-    tmp_path: Path,
-) -> None:
-    result = _run_main_session_guard(
-        _shadowed_home(tmp_path),
-        {"tool_name": "Agent", "tool_input": _WEB_FETCH_INPUT},
-    )
-    assert result.returncode == 2, (result.stdout, result.stderr)
-    assert "the main session may not call the Agent tool" in result.stderr
-    assert "web-fetch exemption does not apply" in result.stderr
-    assert result.stderr.count("\n") == 1
-
-
-def test_the_main_session_guard_passes_web_fetch_when_no_definition_exists(
-    tmp_path: Path,
-) -> None:
-    home = tmp_path / "home"
-    home.mkdir()
-    result = _run_main_session_guard(
-        home, {"tool_name": "Agent", "tool_input": _WEB_FETCH_INPUT}
-    )
-    assert result.returncode == 0, (result.stdout, result.stderr)
-    assert result.stderr == ""
