@@ -11,7 +11,6 @@ summary: >-
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
-delivers: [AC2]
 requirements:
   - id: req-omn19229-both-roots-sanctioned
     statement: "The worktree guard judges the destination against both sanctioned roots even when ONEX_WORKTREES_ROOT names one of them, and still refuses a destination outside both."
