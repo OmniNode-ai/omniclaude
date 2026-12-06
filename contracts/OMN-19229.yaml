@@ -11,20 +11,29 @@ summary: >-
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+requirements:
+  - id: req-omn19229-both-roots-sanctioned
+    statement: "The worktree guard judges the destination against both sanctioned roots even when ONEX_WORKTREES_ROOT names one of them, and still refuses a destination outside both."
+    acceptance:
+      - id: AC2
+        statement: "AC2: Fail-closed is preserved. A variable that is unset, or expands outside the root, is still refused, and the refusal names the expanded value it judged. -- falsifier: the same test module feeds `WT` unset and `WT=/tmp/x`, and asserts refusal for both with the judged value printed."
+evidence_requirements:
+  - kind: tests
+    description: "With the override at the internal root, adds under both roots pass and a stray root is refused naming both roots"
+    command: "uv run pytest tests/hooks/test_worktree_add_guard.py -q --no-cov -k override_pointing_at_internal_root_keeps_both_roots_sanctioned"
 emergency_bypass:
   enabled: false
   justification: ""
   follow_up_ticket_id: ""
 dod_evidence:
-  - id: "dod-001"
+  - id: dod-001
     description: >-
       With ONEX_WORKTREES_ROOT at the internal root, an add under the
       OMNI_HOME worktrees root and one under the internal root pass, and a
       stray root and a stray mkdir are still refused.
     source: "manual"
-    status: "verified"
+    binds_ac:
+      - "AC2"
     checks:
-      - check_type: "command"
-        check_value: >-
-          uv run pytest tests/hooks/test_worktree_add_guard.py -q --no-cov
-          -k override_pointing_at_internal_root_keeps_both_roots_sanctioned
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py -q --no-cov -k override_pointing_at_internal_root_keeps_both_roots_sanctioned"
