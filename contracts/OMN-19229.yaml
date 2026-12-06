@@ -43,3 +43,30 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py -q --no-cov -k override_pointing_at_internal_root_keeps_both_roots_sanctioned"
+  - id: dod-002
+    description: >-
+      With the override at the internal root, a quoted variable, a braced variable and an OMNI_HOME destination are still expanded and admitted.
+    source: "manual"
+    binds_ac:
+      - "AC1"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py tests/hooks/test_worktree_add_guard.py::TestExpansion::test_worktree_guard_expands_env_variable tests/hooks/test_worktree_add_guard.py::TestExpansion::test_worktree_guard_expands_braced_variable_and_home tests/hooks/test_worktree_add_guard.py::TestStrayWorktreeRoot::test_override_pointing_at_internal_root_keeps_both_roots_sanctioned -q --no-cov"
+  - id: dod-003
+    description: >-
+      With the override at the internal root, a command substitution or backtick destination is still refused and never run, and the guard spawns no process.
+    source: "manual"
+    binds_ac:
+      - "AC3"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py tests/hooks/test_worktree_add_guard.py::TestExpansion::test_command_substitution_is_refused_and_never_run tests/hooks/test_worktree_add_guard.py::TestExpansion::test_evaluate_spawns_no_process tests/hooks/test_worktree_add_guard.py::TestStrayWorktreeRoot::test_override_pointing_at_internal_root_keeps_both_roots_sanctioned -q --no-cov"
+  - id: dod-004
+    description: >-
+      With the override at the internal root, the worktree, pr-body-stamp and shared-tree git guards still share one expansion helper.
+    source: "manual"
+    binds_ac:
+      - "AC4"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py tests/hooks/test_worktree_add_guard.py::TestExpansion::test_expand_helper_shared tests/hooks/test_worktree_add_guard.py::TestStrayWorktreeRoot::test_override_pointing_at_internal_root_keeps_both_roots_sanctioned -q --no-cov"
