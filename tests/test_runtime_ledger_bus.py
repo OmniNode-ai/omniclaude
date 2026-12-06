@@ -41,6 +41,10 @@ MOVED = [
     "src/omniclaude/nodes/node_hook_refusal_record_effect/models/model_subagent_lane_request.py",
     "plugins/onex/hooks/lib/hook_emit_bounded.py",
     "scripts/public_repo_hygiene_gate.py",
+    "scripts/worktree_auto_prune.py",
+    "scripts/install-hook-process-canary.sh",
+    "scripts/launchd/ai.omninode.hook-process-canary.plist",
+    "src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py",
 ]
 
 

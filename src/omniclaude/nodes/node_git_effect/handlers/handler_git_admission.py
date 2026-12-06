@@ -1829,7 +1829,7 @@ def _doubled_root_refusal(
     inside it; a lane that followed it created a stray untracked directory
     there, and two lanes wrote scratch output into it over three weeks before
     anyone noticed (2026-08-19 and 2026-09-16,
-    ``docs/tracking/ROLLING_WORK_LEDGER.md:3695``). The directory was never
+    the rolling work ledger (line 3695)). The directory was never
     git-added, so no repo-scoped CI gate could see it, and removing the wrong
     instruction does not stop the next lane typing the segment from stale
     memory or a stale doc.
