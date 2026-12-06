@@ -72,3 +72,15 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest plugins/onex-delegate/tests/test_plain_plugin_words_omn26620.py -q --no-cov"
+  - id: dod-omn26620-plugin-deploy-probe
+    description: >-
+      The customer plugin file Claude Code reads, as published at this
+      commit, runs onex delegation-hook and nothing else. The plugin ships
+      inside the omninode-claude wheel; after the 0.28.1 release it is
+      installed and read back working through onex delegation on.
+    source: manual
+    binds_ac: [AC98]
+    checks:
+      - check_type: command
+        check_value: "gh api repos/OmniNode-ai/omniclaude/contents/plugins/onex-delegate/hooks/hooks.json?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c 'onex delegation-hook'"
+        cwd: ${OMNI_HOME}/omniclaude
