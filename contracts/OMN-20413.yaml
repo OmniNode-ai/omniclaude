@@ -1,36 +1,32 @@
----
 schema_version: "1.0.0"
 ticket_id: OMN-20413
-title: "dev's container evidence checks run as written, so no PR has to edit an inherited item"
-summary: >
-  onex scm pr-create refuses a command check whose first token is docker on a host without
-  docker, and the OMN-19513 container smoke lacked pydantic-settings in its uv --with list.
-  Pull requests citing OMN-17427 or OMN-19513 had to edit those inherited items, and
-  repo-evidence / dod-verify then failed them as always-pass at the merge base. dev now
-  carries the repaired items, so a pull request inherits them unchanged.
+title: The omnibase-core dev-tag pin carries the module the pinned omnimarket imports
+summary: >-
+  The omnimarket pin (dev-20261119022921) loads omnimarket.nodes.node_onex_setup_effect.cli, which imports omnibase_core.models.event_bus.model_run_node_hosted. The omnibase-core pin (dev-20261114062146) predates that module, so scripts/check_onex_cli_imports.py failed in Code Quality for every pull request and reason-graph rolled the failure up as ROOT PRODUCT_FAILED. The core pin moves to dev-20261119015828-f3468bcd7fd1, the newest core dev tag before the omnimarket pin, and uv.lock is relocked.
 is_seam_ticket: false
 interface_change: false
-interfaces_touched: []
 requirements:
-  - id: req-omn20413-container-checks-carried
-    statement: dev's docker run evidence checks start with a resolvable token and the OMN-19513 container smoke installs what omniclaude.hooks imports.
+  - id: req-omn20413-core-pin
+    statement: The omnibase-core pin contains every omnibase_core module the pinned omnimarket imports at CLI load.
     acceptance:
       - id: AC1
-        statement: 'AC1: no command check in contracts/*.yaml starts with a bare docker run, the OMN-17427, OMN-19513 and OMN-20883 container checks lead with env or bash -c, and the OMN-19513 smoke lists pydantic-settings, omnibase-infra, tiktoken and requests -- falsifier: uv run pytest tests/ci/test_inherited_container_checks_omn20413.py -q --no-cov fails at the merge base'
+        statement: "AC1: the packaged onex CLI loads every entry point -- falsifier: uv run python scripts/check_onex_cli_imports.py exits 1 at the merge base and 0 at the head"
 evidence_requirements:
   - kind: tests
-    description: The inherited container checks carry the forms onex scm pr-create accepts and the OMN-19513 smoke's full dependency list.
-    command: uv run pytest tests/ci/test_inherited_container_checks_omn20413.py -q --no-cov
+    description: The CLI import check passes at the head.
+    command: uv run python scripts/check_onex_cli_imports.py
 emergency_bypass:
   enabled: false
   justification: ""
   follow_up_ticket_id: ""
 dod_evidence:
-  - id: dod-omn20413-container-checks-carried
-    description: The structural test reads every contract's command checks and refuses a bare docker run lead or a missing OMN-19513 smoke dependency.
+  - id: dod-omn20413-ac1-cli-imports
+    description: The packaged onex CLI loads every entry point against the locked environment.
     source: manual
-    checks:
-      - check_type: test_passes
-        check_value: uv run pytest tests/ci/test_inherited_container_checks_omn20413.py -q --no-cov
     binds_ac:
       - AC1
+    checks:
+      - check_type: test_passes
+        check_value: uv run python scripts/check_onex_cli_imports.py
+      - check_type: grep
+        check_value: grep -q 'dev-20261119015828-f3468bcd7fd1' pyproject.toml
