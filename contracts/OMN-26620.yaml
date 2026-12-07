@@ -85,3 +85,15 @@ dod_evidence:
       - check_type: command
         check_value: "gh api repos/OmniNode-ai/omniclaude/contents/plugins/onex-delegate/hooks/hooks.json?ref=$(git rev-parse HEAD) --jq .content | base64 -d | grep -c 'onex delegation-hook'"
         cwd: ${OMNI_HOME}/omniclaude
+
+  - id: dod-omn26620-release-0-28-1
+    description: >-
+      pyproject.toml and the uv.lock entry for omninode-claude read 0.28.1, the release
+      that carries the one customer onex plugin, and the release floor test requires them
+      to agree. Fails at the merge base, where both read 0.28.0.
+    source: manual
+    binds_ac: [AC98]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov tests/ci/test_release_version_floor_omn26620.py
+        cwd: ${OMNI_HOME}/omniclaude

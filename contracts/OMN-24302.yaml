@@ -44,13 +44,13 @@ emergency_bypass:
   follow_up_ticket_id: ""
 dod_evidence:
   - id: dod-omn24302-ac1-generator-check
-    description: The generator's own check passes against omnimarket's emit registry; at the merge base it reports content.captured generated redact_capture against committed None and exits 1.
+    description: The generator's own check passes against omnimarket's emit registry on dev (content.captured passthrough after omnimarket#7454, RULING 2026-12-06T22:19:23Z); the content.captured route carries no transform. AC1's text still names redact_capture and is superseded by that ruling; AC4 carries the live criterion.
     source: manual
     binds_ac:
       - AC1
     checks:
       - check_type: test_passes
-        check_value: uv run python -c "from omniclaude.hooks.capture_redaction import redact_capture; from omniclaude.hooks.event_registry import EVENT_REGISTRY; assert [r.transform for r in EVENT_REGISTRY['content.captured'].fan_out] == [redact_capture]"
+        check_value: uv run python -c "from omniclaude.hooks.event_registry import EVENT_REGISTRY; assert [r.transform for r in EVENT_REGISTRY['content.captured'].fan_out] == [None]"
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn24302-ac2-planted-credential
     description: The rule the registry holds for content.captured replaces a planted credential-shaped span and keeps the rest of the record; hook.event is the raw control.

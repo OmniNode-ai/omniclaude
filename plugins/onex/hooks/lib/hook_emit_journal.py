@@ -60,6 +60,7 @@ confirmed publish, so a drainer killed mid-publish replays rather than drops
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import fcntl
 import json
@@ -106,6 +107,17 @@ __all__ = [
 LOSS_LOG_FILENAME = "hook_emit_journal_losses.jsonl"
 LOSS_LOG_ENV = "ONEX_HOOK_EMIT_LOSS_LOG"
 _LEDGER_EVENT_PREFIX = "work.ledger."
+
+# OMN-27000: the cloud spool. The cloud sender (omnimarket node_hook_cloud_send_effect) drains its own
+# directory to the cloud dev batch ingest door, independent of the lab drainer. While the sender
+# accepts (it keeps an ``.accepting`` marker in the spool as the store setting hook_cloud_route
+# says), every ``hook.event`` record :func:`append` journals is hard-linked into the spool: the
+# cloud copy is on disk before the hook returns and outlives the drainer's ack of the journal
+# record. ``ONEX_HOOK_CLOUD_SPOOL_DIR`` overrides; the default sits beside the journal, on the
+# same filesystem, so the link is one syscall. The route itself is the store's, never a file.
+CLOUD_SPOOL_ENV = "ONEX_HOOK_CLOUD_SPOOL_DIR"
+CLOUD_SPOOL_DIRNAME = "hook_cloud_spool"
+CLOUD_SPOOL_ACCEPTING = ".accepting"
 
 # OMN-20735: a ledger row is exempt from the over-bound eviction (it shares the
 # journal with high-volume hook events, and is the oldest record by the time a
@@ -282,12 +294,30 @@ def append(
 
     Raises :class:`JournalWriteError` when the record cannot be written.
     """
-    return _write_record(
+    outcome = _write_record(
         Path(journal_dir),
         event_type=event_type,
         payload=payload,
         correlation_id=correlation_id,
     )
+    _tee_to_cloud_spool(outcome.path, event_type)
+    return outcome
+
+
+def cloud_spool_dir(journal_dir: Path | str) -> Path:
+    env = os.environ.get(CLOUD_SPOOL_ENV)
+    return Path(env) if env else Path(journal_dir).parent / CLOUD_SPOOL_DIRNAME
+
+
+# OMN-27000: never raises. The journal record is already durable and the cloud copy must
+# not fail the hook; a failed link is said on stderr, which the hook log carries.
+def _tee_to_cloud_spool(record: Path, event_type: str) -> None:
+    spool = cloud_spool_dir(record.parent)
+    try:
+        if event_type == "hook.event" and (spool / CLOUD_SPOOL_ACCEPTING).exists():
+            os.link(record, spool / record.name)
+    except OSError as exc:
+        sys.stderr.write(f"hook_emit_journal: cloud spool: {record.name}: {exc}\n")
 
 
 def _write_record(
@@ -387,9 +417,7 @@ def release_deferred(
 def loss_log_path(journal_dir: Path | str) -> Path:
     """Where the loss lines go: the override, else beside the journal directory."""
     override = os.environ.get(LOSS_LOG_ENV)
-    if override:
-        return Path(override)
-    return Path(journal_dir).parent / LOSS_LOG_FILENAME
+    return Path(override) if override else Path(journal_dir).parent / LOSS_LOG_FILENAME
 
 
 def record_loss(
@@ -542,10 +570,8 @@ def enforce_bound(
             except FileNotFoundError:
                 pass
     finally:
-        try:
+        with contextlib.suppress(OSError):
             fcntl.flock(fd, fcntl.LOCK_UN)
-        except OSError:
-            pass
         os.close(fd)
     return dropped
 
@@ -591,12 +617,8 @@ def list_pending(
 
 def ack(entry: JournalEntry) -> None:
     """Remove a successfully-published record. Idempotent."""
-    try:
+    with contextlib.suppress(OSError):
         entry.path.unlink()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        pass
 
 
 class SingletonLock:
@@ -625,30 +647,22 @@ class SingletonLock:
             return False
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as exc:
+        except OSError:
             os.close(fd)
-            if exc.errno in (errno.EAGAIN, errno.EACCES, errno.EWOULDBLOCK):
-                return False
             return False
-        try:
+        with contextlib.suppress(OSError):
             os.ftruncate(fd, 0)
             os.write(fd, f"{os.getpid()}\n".encode())
-        except OSError:
-            pass
         self._fd = fd
         return True
 
     def release(self) -> None:
         if self._fd is None:
             return
-        try:
+        with contextlib.suppress(OSError):
             fcntl.flock(self._fd, fcntl.LOCK_UN)
-        except OSError:
-            pass
-        try:
+        with contextlib.suppress(OSError):
             os.close(self._fd)
-        except OSError:
-            pass
         self._fd = None
 
     def __enter__(self) -> bool:
