@@ -12,7 +12,6 @@ returns and outlives the lab drainer's ack of the journal record.
 from __future__ import annotations
 
 import importlib
-import os
 import sys
 from pathlib import Path
 
@@ -125,31 +124,7 @@ def test_a_spool_failure_never_fails_the_append(
         raise PermissionError(13, "denied")
 
     monkeypatch.setattr(journal.os, "link", refuse)
-    monkeypatch.setattr(journal, "_copy_into", refuse)
     out = journal.append(
         tmp_path / "journal", event_type="hook.event", payload={}, correlation_id=None
     )
     assert out.path.exists()
-
-
-def test_a_cross_device_spool_gets_a_copy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    spool = _accepting(tmp_path, monkeypatch)
-
-    def cross_device(*_a: object, **_k: object) -> None:
-        raise OSError(18, "Cross-device link")
-
-    monkeypatch.setattr(journal.os, "link", cross_device)
-    out = journal.append(
-        tmp_path / "journal",
-        event_type="hook.event",
-        payload={"a": 1},
-        correlation_id=None,
-    )
-    copies = _records(spool)
-    assert [p.read_bytes() for p in copies] == [out.path.read_bytes()]
-    assert not any(
-        p.name.startswith(".") and p.name.endswith(".tmp") for p in spool.iterdir()
-    )
-    assert os.stat(copies[0]).st_ino != os.stat(out.path).st_ino
