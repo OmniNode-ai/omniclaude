@@ -11,8 +11,8 @@
   "requires": {
     "onex_cli": {
       "package": "omninode-onex",
-      "min_version": "0.0.1.post2",
-      "install_hint": "pipx install --python 3.12 'omninode-onex>=0.0.1.post2'",
+      "min_version": "0.0.3",
+      "install_hint": "pipx install --python 3.12 'omninode-onex>=0.0.3'",
       "source_of_truth": "plugin-compat.yaml#min_runtime_version"
     },
     "python": ">=3.12"

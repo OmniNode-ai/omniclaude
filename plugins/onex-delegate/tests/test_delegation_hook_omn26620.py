@@ -96,7 +96,10 @@ _FIRST_ONEX_WITH_THE_HOOK = "0.0.3"
 # at the newest published onex, 0.0.2, until onex 0.0.3 is on PyPI, because the
 # plugin-compat gate installs the floor from the index and onex 0.0.3 pins this
 # plugin. A follow-up raises the floor to _FIRST_ONEX_WITH_THE_HOOK.
-_DECLARED_FLOOR = "0.0.2"
+# Amended 2026-12-07 (OMN-26620, onex 0.0.3 release): the follow-up named
+# above. onex 0.0.3 is the release that ships the hook, so the declared floor
+# is _FIRST_ONEX_WITH_THE_HOOK.
+_DECLARED_FLOOR = _FIRST_ONEX_WITH_THE_HOOK
 
 
 def _floors() -> dict[str, str]:
@@ -137,4 +140,5 @@ def test_the_declared_onex_floor_has_the_hook_command() -> None:
         assert Version(floor) == Version(_DECLARED_FLOOR), (name, floor)
     # Positive control: the floor the plugin shipped with first is caught.
     assert Version("0.0.1.post2") < Version(_DECLARED_FLOOR)
-    assert Version(_DECLARED_FLOOR) < Version(_FIRST_ONEX_WITH_THE_HOOK)
+    # Amended 2026-12-07 (OMN-26620): the floor has reached the hook release.
+    assert Version(_DECLARED_FLOOR) == Version(_FIRST_ONEX_WITH_THE_HOOK)
