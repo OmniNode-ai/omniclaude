@@ -32,6 +32,8 @@ requirements:
         statement: "AC2: the registry rule publishes a content.captured record with a planted credential replaced while hook.event stays raw -- falsifier: uv run pytest tests/hooks/test_sibling_refresh_capture_metadata_omn13902.py -q --no-cov -k planted_credential fails at the merge base"
       - id: AC3
         statement: "AC3: integrated: the hook emit drainer on the lab host that runs it publishes a content.captured record with the redaction transform applied, read from the drainer's published record -- falsifier: the record read on that host after the install still carries a credential-shaped span or redaction_state is absent"
+      - id: AC4
+        statement: "AC4: per RULING 2026-12-06T22:19:23Z the registry routes for content.captured and hook.event publish the full payload with no transform -- falsifier: uv run pytest tests/hooks/test_sibling_refresh_capture_metadata_omn13902.py -q --no-cov -k keeps_a_planted_credential fails at the merge base"
 evidence_requirements:
   - kind: tests
     description: The registry generator check passes at the head, and the registry-pinned tests pass; at the merge base the generator check exits 1 and the planted-credential test fails.
@@ -71,6 +73,8 @@ dod_evidence:
   - id: dod-omn24302-full-payload-no-redaction
     description: RULING 2026-12-06T22:19:23Z. The registry routes for content.captured and hook.event publish the full payload with no transform; a planted credential-shaped span and a command cross unchanged and no redaction_state or sha256 digest is stamped.
     source: manual
+    binds_ac:
+      - AC4
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_sibling_refresh_capture_metadata_omn13902.py tests/unit/hooks/test_hook_claude_capture_omn19513.py tests/unit/hooks/test_hook_payload_encryption_omn19513.py -q --no-cov -k "keeps_a_planted_credential or projects_omnimarkets or sealed_envelope_crosses or preserves_raw"
