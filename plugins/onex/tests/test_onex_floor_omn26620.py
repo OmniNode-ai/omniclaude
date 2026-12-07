@@ -47,7 +47,7 @@ def _blocks() -> list[tuple[str, dict[str, object]]]:
         found.append((path.name, yaml.safe_load(path.read_text())["onex_cli"]))
     for path in MANIFESTS:
         data = json.loads(path.read_text())
-        entries = data["plugins"] if "plugins" in data else [data]
+        entries = data.get("plugins", [data])
         for entry in entries:
             block = entry.get("requires", {}).get("onex_cli")
             if block is not None:
