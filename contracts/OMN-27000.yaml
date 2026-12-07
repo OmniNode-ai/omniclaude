@@ -1,0 +1,31 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-27000
+title: "OMN-27000: the hook journal keeps every hook event in the cloud spool while its sender accepts"
+summary: "The omniclaude slice of OMN-27000 phase 1 (operator 2026-12-07 about 02:15Z: start with the durable capture now). The journal append hard-links each hook.event record into the cloud spool beside the journal while the cloud sender (omnimarket node_hook_cloud_send_effect) keeps its accepting marker there, so the cloud copy is on disk before the hook returns and outlives the lab drainer's ack."
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn27000-hook-cloud-spool
+    statement: Every hook event the journal writes is on disk in the cloud spool while the sender accepts, unchanged, and the copy never fails the hook.
+    acceptance:
+      - id: AC6
+        statement: "AC6: with the accepting marker present a journalled hook.event is in the cloud spool byte for byte and stays after the drainer acks the journal record; with no marker, or for another event type, nothing is spooled; a failed link never fails the append -- falsifier: uv run pytest tests/unit/hooks/test_hook_emit_journal_cloud_spool.py -q fails at the merge base and passes at the head"
+evidence_requirements:
+  - kind: tests
+    description: "The cloud spool tests fail on a journal that does not link, links without the marker or raises on a failed link, and pass with this change."
+    command: uv run pytest tests/unit/hooks/test_hook_emit_journal_cloud_spool.py tests/unit/hooks/test_hook_emit_journal.py tests/hooks/test_hook_emit_journal.py -q
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27000-hook-cloud-spool-tests
+    description: "The journal append keeps each hook event in the cloud spool while the sender accepts, and only then."
+    source: manual
+    binds_ac: [AC6]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_hook_emit_journal_cloud_spool.py tests/unit/hooks/test_hook_emit_journal.py tests/hooks/test_hook_emit_journal.py -q
+        cwd: .
