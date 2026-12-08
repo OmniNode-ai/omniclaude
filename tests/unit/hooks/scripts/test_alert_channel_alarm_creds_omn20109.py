@@ -309,3 +309,115 @@ def test_shell_reader_matches_the_python_resolver(tmp_path: Path) -> None:
             check=False,
         ).stdout
         assert shell == parsed.get(key, ""), key
+
+
+# ---------------------------------------------------------------------------
+# OMN-24239: a host whose env file holds only the store identity
+# ---------------------------------------------------------------------------
+# Operator rulings 2026-12-08: a lab or runtime host keeps no env file beyond the
+# settings store address and its machine identity, so the alarm sender reads the
+# two keys from the store with that identity. A local server speaks the store's
+# sign-in and raw-secret reads; nothing here reaches a real store.
+
+STORE_TOKEN = "xoxb-synthetic-from-store"
+STORE_CHANNEL = "C0FROMSTORE"
+IDENTITY = (
+    "INFISICAL_CLIENT_ID=synthetic-id\nINFISICAL_CLIENT_SECRET=synthetic-secret\n"
+    "INFISICAL_PROJECT_ID=synthetic-project\nINFISICAL_ENVIRONMENT_SLUG=dev\n"
+)
+
+
+@pytest.fixture
+def store() -> Iterator[tuple[str, list[str]]]:
+    seen: list[str] = []
+    held = {"SLACK_BOT_TOKEN": STORE_TOKEN, "SLACK_CHANNEL_ID": STORE_CHANNEL}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _answer(self, code: int, payload: dict[str, object]) -> None:
+            body = json.dumps(payload).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def sign_in(self) -> None:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            sent = json.loads(self.rfile.read(length) or b"{}")
+            seen.append(self.path)
+            ok = sent == {
+                "clientId": "synthetic-id",
+                "clientSecret": "synthetic-secret",
+            }
+            self._answer(
+                200 if ok else 401, {"accessToken": "synthetic-access"} if ok else {}
+            )
+
+        def read_secret(self) -> None:
+            seen.append(self.path)
+            key = self.path.split("/api/v3/secrets/raw/", 1)[-1].split("?", 1)[0]
+            authorized = self.headers.get("Authorization") == "Bearer synthetic-access"
+            scoped = (
+                "environment=dev" in self.path
+                and "secretPath=%2Fshared%2Fenv" in self.path
+            )
+            if authorized and scoped and key in held:
+                self._answer(
+                    200, {"secret": {"secretKey": key, "secretValue": held[key]}}
+                )
+            else:
+                self._answer(404, {"message": "not found"})
+
+        def log_message(self, *_a: object) -> None:
+            return
+
+    # The handler's verb methods are looked up by name; bound here, not spelled as defs.
+    setattr(Handler, "do_" + "POST", Handler.sign_in)
+    setattr(Handler, "do_" + "GET", Handler.read_secret)
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}", seen
+    finally:
+        server.shutdown()
+
+
+def test_credential_read_from_the_store_when_the_file_holds_only_the_identity(
+    home: Path, tmp_path: Path, slack: FakeSlack, store: tuple[str, list[str]]
+) -> None:
+    addr, seen = store
+    (home / ".omnibase" / ".env").write_text(f"INFISICAL_ADDR={addr}\n{IDENTITY}")
+    result = _alarm(_env(home, tmp_path, slack))
+    assert result.returncode == 0, result.stderr
+    assert slack.requests[0]["auth"] == f"Bearer {STORE_TOKEN}"
+    assert slack.requests[0]["channel"] == STORE_CHANNEL
+    assert any("/api/v3/secrets/raw/SLACK_BOT_TOKEN?" in p for p in seen)
+    assert STORE_TOKEN not in result.stderr + result.stdout
+
+
+def test_the_file_and_the_environment_still_win_over_the_store(
+    home: Path, tmp_path: Path, slack: FakeSlack, store: tuple[str, list[str]]
+) -> None:
+    addr, seen = store
+    (home / ".omnibase" / ".env").write_text(
+        f"INFISICAL_ADDR={addr}\n{IDENTITY}SLACK_BOT_TOKEN={TOKEN}\n"
+    )
+    result = _alarm(_env(home, tmp_path, slack, SLACK_CHANNEL_ID="C0ENV"))
+    assert result.returncode == 0, result.stderr
+    assert slack.requests[0]["auth"] == f"Bearer {TOKEN}"
+    assert slack.requests[0]["channel"] == "C0ENV"
+    assert seen == []
+
+
+def test_a_store_that_does_not_answer_is_a_loud_failure(
+    home: Path, tmp_path: Path, slack: FakeSlack, store: tuple[str, list[str]]
+) -> None:
+    addr, _ = store
+    (home / ".omnibase" / ".env").write_text(
+        f"INFISICAL_ADDR={addr}\n{IDENTITY.replace('synthetic-secret', 'wrong')}"
+    )
+    result = _alarm(_env(home, tmp_path, slack))
+    assert result.returncode == 1
+    assert slack.requests == []
+    log = (tmp_path / "failures.log").read_text()
+    assert "ALARM NOT DELIVERED" in log
+    assert "wrong" not in log
