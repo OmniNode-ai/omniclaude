@@ -33,7 +33,8 @@ component_counts:
 # One row per marketplace entry (OMN-22272, T1 of the plugin-surface retirement plan).
 # default_install marks the entry a user gets from the public marketplace with no extra step;
 # exactly one row may be true, and plugins/onex-delegate/tests/test_delegate_only_surface.py
-# refuses a second row, a second SKILL.md behind the default entry, or a hooks/agents/commands directory.
+# refuses a second row, a second SKILL.md behind the default entry, an agents or commands directory, or
+# any hook file beyond the delegation prompt hook it lists (OMN-26620 AC98).
 plugins:
 - name: onex
   marketplace: omninode-tools

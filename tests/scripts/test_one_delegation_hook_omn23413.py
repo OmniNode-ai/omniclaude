@@ -99,12 +99,20 @@ def _run_installer(home: Path, tmp_path: Path) -> None:
 
 def _older_install(home: Path) -> dict:
     """Settings an older `onex delegation on` left: six owned rows plus one unrelated."""
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1):
+    # the old rows are removed only once the onex plugin is on.
+    registry = home / ".claude" / "plugins" / "installed_plugins.json"
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    registry.write_text(
+        json.dumps({"plugins": {"onex@omninode-tools": [{"scope": "user"}]}})
+    )
     plugin = home / ".omninode" / "delegation" / "plugin" / "plugins" / "onex" / "hooks"
     scripts = plugin / "scripts"
     py = "PLUGIN_PYTHON_BIN=/usr/bin/python3"
     sub = "^(Agent|Task)$"
     return {
         "model": "keep-me",
+        "enabledPlugins": {"onex@omninode-tools": True},
         "hooks": {
             "UserPromptSubmit": [
                 {

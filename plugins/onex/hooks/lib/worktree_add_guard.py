@@ -182,7 +182,7 @@ class _Roots:
 
     def sanctioned(self) -> tuple[Path, ...]:
         roots = (self.primary, *self.extra) if self.primary else self.extra
-        return tuple(Path(os.path.realpath(r)) for r in roots)
+        return tuple(dict.fromkeys(Path(os.path.realpath(r)) for r in roots))
 
     def describe(self) -> str:
         return " or ".join(str(r) for r in self.sanctioned())

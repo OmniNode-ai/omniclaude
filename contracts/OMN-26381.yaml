@@ -10,6 +10,32 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-retro-notice:
+      - label: AC1
+        criterion_hash: "sha256:4e0db22cf5fca54eeb1c274c310a8ff87ca0ad79ce483002d9d56724379c2d09"
+        proposed_by: lane=dod-closeout-bind-2026-12-08T0745Z-c1
+        accepted_by: lane=dod-closeout-accept-2026-12-08T0745Z-c1
+        accepted_at: "2026-12-08T08:18:08Z"
+    dod-retro-categories:
+      - label: AC2
+        criterion_hash: "sha256:fdfe0f27df184ea49ebfd67d9e1ea6c61e700fbb31d78d1abcb81945f80abc6d"
+        proposed_by: lane=dod-closeout-bind-2026-12-08T0745Z-c1
+        accepted_by: lane=dod-closeout-accept-2026-12-08T0745Z-c1
+        accepted_at: "2026-12-08T08:18:08Z"
+    dod-retro-plugs-in:
+      - label: AC3
+        criterion_hash: "sha256:65fd1320f8f33ee207793fec5ba9c5bffb72288edd88010d2556288d4f7eb808"
+        proposed_by: lane=dod-closeout-bind-2026-12-08T0745Z-c1
+        accepted_by: lane=dod-closeout-accept-2026-12-08T0745Z-c1
+        accepted_at: "2026-12-08T08:18:08Z"
+    dod-retro-worked-example:
+      - label: AC4
+        criterion_hash: "sha256:9229ecf9cd44eec357af8b2ef8ba8d5927bb35ac97a20aa91103e8c2ae09aba3"
+        proposed_by: lane=dod-closeout-bind-2026-12-08T0745Z-c1
+        accepted_by: lane=dod-closeout-accept-2026-12-08T0745Z-c1
+        accepted_at: "2026-12-08T08:18:08Z"
 requirements:
   - id: req-omn26381-retro-skill
     statement: "The retro skill reviews one session and plugs into the friction skills instead of duplicating them."
@@ -45,6 +71,7 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/skills/test_retro_skill.py -k notice -q --no-cov"
+        cwd: "."
     binds_ac: ["AC1"]
   - id: "dod-retro-categories"
     description: "The skill names the three categories, the deterministic-check rule and both write routes."
@@ -53,6 +80,7 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/skills/test_retro_skill.py -k categories -q --no-cov"
+        cwd: "."
     binds_ac: ["AC2"]
   - id: "dod-retro-plugs-in"
     description: "The skill names friction_triage, friction-record and record_friction and restates no row grammar or count threshold."
@@ -61,6 +89,7 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/skills/test_retro_skill.py -k plugs_in -q --no-cov"
+        cwd: "."
     binds_ac: ["AC3"]
   - id: "dod-retro-worked-example"
     description: "The worked example holds three findings, each with a kind from the three categories and a reason."
@@ -69,6 +98,7 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/skills/test_retro_skill.py -k worked_example -q --no-cov"
+        cwd: "."
     binds_ac: ["AC4"]
   - id: "dod-retro-manifest"
     description: "The skill has one manifest row and the retro tests and manifest tests pass."
@@ -77,4 +107,5 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/skills/test_retro_skill.py -q --no-cov -k manifest"
+        cwd: "."
     binds_ac: ["AC5"]

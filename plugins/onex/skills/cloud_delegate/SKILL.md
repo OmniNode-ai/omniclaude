@@ -70,7 +70,7 @@ the `onex.cli` entry-point group — installing that package is what makes
 | `omnimarket` | the `cloud` command group (`login`, `delegate`, `receipt`, `status`, `logout`) |
 
 ```bash
-uv tool install --python 3.12 --no-build 'omninode-onex>=0.0.1.post2'
+uv tool install --python 3.12 --no-build 'omninode-onex>=0.0.3'
 ```
 
 If you installed `onex` from `omnibase-core` before, run `uv tool uninstall omnibase-core` first.

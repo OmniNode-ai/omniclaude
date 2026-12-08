@@ -30,6 +30,7 @@ def install(home: Path, profile: Path) -> subprocess.CompletedProcess[str]:
             "/bin/bash",
             str(INSTALLER),
             "--apply",
+            "--developer-hooks",  # a plain --apply writes no manifest now (AC98)
             "--skip-pip",
             "--skip-smoke",
             "--python",
