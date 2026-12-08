@@ -55,11 +55,7 @@ _ALERT_CHANNEL_HOST="${HOSTNAME:-$(hostname -s 2>/dev/null || echo unknown)}"
 # Default lives beside the canonical env file so an operator finds it in the
 # place they already look. ONEX_ALERT_DELIVERY_LOG overrides it.
 alert_channel_failure_log() {
-    if [[ -n "${ONEX_ALERT_DELIVERY_LOG:-}" ]]; then
-        printf '%s' "${ONEX_ALERT_DELIVERY_LOG}"
-    else
-        printf '%s' "${HOME}/.omnibase/alert_delivery_failures.log"
-    fi
+    printf '%s' "${ONEX_ALERT_DELIVERY_LOG:-${HOME}/.omnibase/alert_delivery_failures.log}"
 }
 
 # -----------------------------------------------------------------------------
@@ -69,18 +65,9 @@ alert_channel_failure_log() {
 # is not a notification — somebody has to be told at the console. Resolution
 # order: explicit override, macOS osascript, Linux notify-send.
 alert_channel_local_notifier_cmd() {
-    if [[ -n "${ONEX_ALERT_LOCAL_NOTIFY_CMD:-}" ]]; then
-        printf '%s' "${ONEX_ALERT_LOCAL_NOTIFY_CMD}"
-        return 0
-    fi
-    if [[ -x /usr/bin/osascript ]]; then
-        printf '%s' /usr/bin/osascript
-        return 0
-    fi
-    if command -v notify-send >/dev/null 2>&1; then
-        command -v notify-send
-        return 0
-    fi
+    if [[ -n "${ONEX_ALERT_LOCAL_NOTIFY_CMD:-}" ]]; then printf '%s' "${ONEX_ALERT_LOCAL_NOTIFY_CMD}"; return 0; fi
+    if [[ -x /usr/bin/osascript ]]; then printf '%s' /usr/bin/osascript; return 0; fi
+    if command -v notify-send >/dev/null 2>&1; then command -v notify-send; return 0; fi
     return 1
 }
 
@@ -240,7 +227,9 @@ alert_channel_send() {
 # alert_channel_alarm is the sender for those paths. It resolves the two named
 # keys the way hook_edge_lane.read_operator_env_file does for the lane
 # credential: from the environment first, then by READING (never sourcing) the
-# one operator env file, OMNIBASE_OPERATOR_ENV_FILE or ~/.omnibase/.env. Reading
+# one operator env file, OMNIBASE_OPERATOR_ENV_FILE or ~/.omnibase/.env, then
+# (OMN-24239) from the settings store, signed in with the identity that file
+# holds, which is all a lab or runtime host's file keeps. Reading
 # named keys keeps the rest of that file's secrets out of this process. A
 # credential that cannot be resolved is a recorded delivery failure (durable
 # log plus local notification) and returns 1, never 2.
@@ -280,6 +269,25 @@ _alert_channel_read_key() {
     printf '%s' "$last"
 }
 
+# _alert_channel_store_read <identity-file> <KEY>: KEY's value from the settings store
+# (OMN-24239, operator rulings 2026-12-08: a lab or runtime host keeps no env file, only
+# the store address and its machine identity). Signs in with the identity the file
+# holds (INFISICAL_ADDR, INFISICAL_CLIENT_ID, INFISICAL_CLIENT_SECRET) and reads KEY from
+# the folder ONEX_ALERT_STORE_PATH (URL-encoded, /shared/env when unset) of
+# INFISICAL_PROJECT_ID / INFISICAL_ENVIRONMENT_SLUG. curl only: the client pair and the
+# access token travel on curl's stdin, never in argv. Empty on any failure.
+_alert_channel_store_read() {
+    local f="$1" addr tok max="${ONEX_ALERT_STORE_MAX_TIME:-5}"
+    addr="$(_alert_channel_read_key "$f" INFISICAL_ADDR)"
+    tok="$(printf '{"clientId":"%s","clientSecret":"%s"}' "$(_alert_channel_read_key "$f" INFISICAL_CLIENT_ID)" "$(_alert_channel_read_key "$f" INFISICAL_CLIENT_SECRET)" \
+        | curl -sS --max-time "$max" -H 'Content-Type: application/json' --data @- --url "${addr%/}/api/v1/auth/universal-auth/login" 2>/dev/null \
+        | sed -n 's/.*"accessToken" *: *"\([^"]*\)".*/\1/p')"
+    [[ -n "$addr" && -n "$tok" ]] || return 0
+    printf 'header = "Authorization: Bearer %s"\n' "$tok" \
+        | curl -sS --max-time "$max" -K - --url "${addr%/}/api/v3/secrets/raw/$2?workspaceId=$(_alert_channel_read_key "$f" INFISICAL_PROJECT_ID)&environment=$(_alert_channel_read_key "$f" INFISICAL_ENVIRONMENT_SLUG)&secretPath=${ONEX_ALERT_STORE_PATH:-%2Fshared%2Fenv}" 2>/dev/null \
+        | sed -n 's/.*"secretValue" *: *"\([^"\\]*\)".*/\1/p'
+}
+
 alert_channel_alarm() {
     local category="$1"
     local text="$2"
@@ -290,6 +298,9 @@ alert_channel_alarm() {
 
     [[ -n "$token" ]] || token="$(_alert_channel_read_key "$env_file" SLACK_BOT_TOKEN)"
     [[ -n "$channel" ]] || channel="$(_alert_channel_read_key "$env_file" SLACK_CHANNEL_ID)"
+    # OMN-24239: a host whose env file holds only the store identity reads both from the store.
+    [[ -n "$token" ]] || token="$(_alert_channel_store_read "$env_file" SLACK_BOT_TOKEN)"
+    [[ -n "$channel" ]] || channel="$(_alert_channel_store_read "$env_file" SLACK_CHANNEL_ID)"
 
     if [[ -z "$token" || -z "$channel" ]]; then
         alert_channel_record_failure "$category" \

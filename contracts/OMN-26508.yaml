@@ -8,6 +8,10 @@ summary: >-
   record itself and publishes over the bus) or read through the work-ledger reader node, and name neither
   the ledger file nor its path variable. The other twelve files are listed in the pull request body with
   the reason each stays.
+
+  Second slice: the worktree auto prune script, the hook process canary installer and its launchd unit, and
+  the git admission handler already read through the bus on dev (OMN-26330); this slice pins that with the
+  no-file-path test and removes the last ledger file citations from the prune script and the handler.
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -62,6 +66,19 @@ dod_evidence:
     description: >-
       No moved runtime file names the ledger path variable or the ledger file name; at the merge base
       every one of these checks fails.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC3
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/test_runtime_ledger_bus.py -k no_file_path -q
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn26508-ac3-second-slice-no-file-path
+    description: >-
+      The worktree auto prune script, the canary installer, its launchd unit and the git admission handler
+      name neither the ledger path variable nor the ledger file; at the merge base the prune script and the
+      handler still cite the file by name, so the check fails there.
     source: manual
     execution_scope: hosted_and_local
     binds_ac:

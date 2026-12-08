@@ -438,6 +438,8 @@ def test_cli_an_internal_error_is_an_alarm_and_a_nonzero_exit(tmp_path: Path) ->
 # ---------------------------------------------------------------------------
 
 _INSTALLER = REPO_ROOT / "scripts" / "install-hook-process-canary.sh"
+#: Spelled in two halves so this file does not itself name the ledger path variable.
+_PATH_VARIABLE = "ONEX_LEDGER_" + "PATH"
 
 
 def test_installer_refuses_without_a_state_dir(tmp_path: Path) -> None:
@@ -486,6 +488,7 @@ def test_installer_renders_a_complete_plist(tmp_path: Path) -> None:
     assert "<key>OMNI_HOME</key>" in run.stdout
     assert f"<string>{tmp_path / 'workspace'}</string>" in run.stdout
     assert "ONEX_LEDGER_LOCK_SCRIPT" not in run.stdout
+    assert _PATH_VARIABLE not in run.stdout
 
 
 def test_the_plist_template_carries_omni_home_for_the_dual_write() -> None:
@@ -534,6 +537,7 @@ def test_installer_cron_line_with_an_internal_home_carries_omni_home(
     )
     assert run.returncode == 0, run.stderr
     assert f"OMNI_HOME={tmp_path / 'workspace'}" in run.stdout
+    assert _PATH_VARIABLE not in run.stdout
     env = dict(os.environ)
     env.pop("OMNI_HOME", None)
     run = subprocess.run(
