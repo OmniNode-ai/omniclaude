@@ -1,0 +1,31 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-24239
+title: "OMN-24239: the alarm sender reads its Slack credential from the settings store on a host that keeps no env file"
+summary: "The omniclaude slice of OMN-24239 phase 2 (operator rulings 2026-12-08T13:10:12Z and 13:15:15Z: every lab and runtime host env file moves into the settings store; a host keeps only the store address and its machine identity). alert_channel_alarm resolves SLACK_BOT_TOKEN and SLACK_CHANNEL_ID from the environment, then the operator env file, then the settings store, signed in with the identity that file holds, using curl only, with the client pair and access token on curl's stdin."
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn24239-alarm-credential-from-store
+    statement: The alarm sender delivers on a host whose env file holds only the store identity, and a store that does not answer is a recorded delivery failure.
+    acceptance:
+      - id: AC8
+        statement: "AC8: the alarm sender (omniclaude alert-channel.sh alert_channel_alarm) reads SLACK_BOT_TOKEN and SLACK_CHANNEL_ID from the settings store with the identity the host's bootstrap file holds when neither the environment nor the file sets them -- falsifier: tests/unit/hooks/scripts/test_alert_channel_alarm_creds_omn20109.py fails when the store read is removed"
+evidence_requirements:
+  - kind: tests
+    description: "The alarm credential tests, including a local server speaking the store's sign-in and raw-secret reads."
+    command: uv run pytest tests/unit/hooks/scripts/test_alert_channel_alarm_creds_omn20109.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn24239-alarm-store-tests
+    description: "The alarm sender delivers with the store's credential when the file holds only the identity; the environment and the file still win; a refused sign-in is a recorded failure with no value logged."
+    source: manual
+    binds_ac: [AC8]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/scripts/test_alert_channel_alarm_creds_omn20109.py -q --no-cov
+        cwd: .
