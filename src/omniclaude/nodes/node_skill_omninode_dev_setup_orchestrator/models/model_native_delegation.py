@@ -9,25 +9,24 @@ from pydantic import BaseModel, ConfigDict
 
 
 class ModelNativeDelegationRequest(BaseModel):
-    """Prepare plugin files or remove this profile's owned registrations."""
+    """Prepare plugin files or retire this profile's owned install."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     operation: Literal[
         "prepare",
-        "remove",
+        "retire",
         "snapshot",
         "restore",
         "recover",
         "settings",
         "manifest",
-        "classic-remove",
     ]
     install_root: Path
     claude_settings: Path
     python_bin: str
     # The one operand an installer run step needs: the run's snapshot folder
     # (restore, settings), "dry" (recover), the pre-install backup (manifest)
-    # or "true" to keep the history helper (classic-remove).
+    # or, for retire, "apply", "dry", "pause" or "uninstall".
     argument: str = ""
 
 

@@ -44,11 +44,24 @@ def _other_tool_hook(python: str) -> dict[str, Any]:
     }
 
 
+def _onex_plugin_on(home: Path) -> None:
+    """The onex plugin registered for the user, as Claude Code records it."""
+    registry = home / ".claude" / "plugins" / "installed_plugins.json"
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    registry.write_text(
+        json.dumps({"plugins": {"onex@omninode-tools": [{"scope": "user"}]}})
+    )
+
+
 def _seed_settings(home: Path) -> dict[str, Any]:
     python = "/opt/py with space/bin/python3"  # another tool's python may hold spaces
     legacy = f"{home}/.omninode/delegation/hook-scripts/pre_tool_use_delegation.sh"
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1):
+    # an older install is removed only once the onex plugin is on.
+    _onex_plugin_on(home)
     settings = {
         "model": "opus",
+        "enabledPlugins": {"onex@omninode-tools": True},
         "hooks": {
             "UserPromptSubmit": [{"hooks": [_other_tool_hook(python)]}],
             "PreToolUse": [

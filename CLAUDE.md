@@ -181,13 +181,18 @@ non-OmniNode repos, are passed through untouched.
 
 ### Claude Code delegation switch (OMN-22498, OMN-23413)
 
-The canonical installer (`scripts/install-delegation.sh`) registers the dedicated
-`onex-delegation@onex-delegation-local` native plugin in the selected Claude profile.
-Its `turn.step` adapter calls the existing delegation runner and renders accepted answers as
-assistant turns. Actions, approvals and failed delegation stay with Claude; accepted turns remain
-in conversation history. Upgrades remove owned classic command hooks, so the two answer paths
-never run together. Use `onex delegation on|off|status` or the onex TUI `/delegation`; OFF removes
-the owned native registration and history helpers. Claude's subagents stay with Claude.
+A customer has one plugin: `onex@omninode-tools` (`plugins/onex-delegate`) carries the `delegate`
+skill and the delegation prompt hook, and no hook code. `hooks/hooks.json` declares one
+`UserPromptSubmit` command that runs `onex delegation-hook` from the installed `onex` (omnimarket
+owns the handler) and stays quiet when `onex` is missing or too old. The `onex` release with that
+command must be out before the plugin version that calls it. A plain `scripts/install-delegation.sh
+--apply` registers nothing in Claude Code and removes an earlier install once, keeping the delegation
+store.
+
+A developer setup keeps `onex@omninode-tools-dev`, which has no delegation hook of its own, and
+asks for one with `install-delegation.sh --apply --developer-hooks`. That registers the
+`onex-delegation@onex-delegation-local` plugin, whose `turn.step` module (`src/index.ts`) calls
+`pre_tool_use_delegation.sh`. Claude's subagents stay with Claude. Use `onex delegation on|off|status`.
 
 - **One switch**: `onex hooks disable POST_SKILL_DELEGATION_ENFORCER` turns it off; with the bit off
   the runner passes every prompt to Claude unchanged. `onex delegation on --no-prompts` keeps
@@ -195,7 +200,7 @@ the owned native registration and history helpers. Claude's subagents stay with 
   (`0x800`, ordinal 11) is **borrowed**, as Jake ruled on OMN-22498: no free `EnumHookBit` ordinal
   exists, the same reason as `PRE_TOOL_AGENT_DISPATCH_GATE` above. It is not the delegation hooks'
   own bit, and disabling it also turns off the delegation enforcer.
-- **Customer install**: the installer writes `~/.omninode/delegation/hooks-delegation.json`. When it
+- **Developer install**: the installer writes `~/.omninode/delegation/hooks-delegation.json`. When it
   exists, neither the lite default nor the OmniNode-repo guard silences the hook; without it a
   plugin user keeps the lite no-op. ONEX installation/status checks verify the native
   interpreter binding and closure. Adapter failures leave the prompt with Claude.
@@ -203,7 +208,8 @@ the owned native registration and history helpers. Claude's subagents stay with 
   EXIT trap before `exit 2`, or the trap turns it into exit 0 and Claude Code runs the agent natively
   after delegating it. Keep that if the mode is ever registered again.
 - Tests: `uv run pytest tests/unit/hooks/scripts/test_delegation_switch_omn22498.py
-  tests/scripts/test_one_delegation_hook_omn23413.py -q`.
+  tests/scripts/test_install_delegation_one_plugin_omn26620.py
+  plugins/onex-delegate/tests -q`.
 
 ---
 

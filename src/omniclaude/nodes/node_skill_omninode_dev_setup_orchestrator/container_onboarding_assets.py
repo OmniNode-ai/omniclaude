@@ -51,9 +51,7 @@ if __name__ == "__main__":
         handler = container.get_service(HandlerNativeDelegation)
         result = handler.handle(request)
         # The installer reads the last stdout line as the step's answer.
-        if request.operation == "remove":
-            sys.stdout.write(str(result.native).lower() + "\n")
-        elif request.operation in ("snapshot", "settings", "classic-remove"):
+        if request.operation in ("snapshot", "settings", "retire"):
             sys.stdout.write(result.output + "\n")
     finally:
         container.close()

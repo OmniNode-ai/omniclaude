@@ -86,7 +86,16 @@ def _install(tmp_path: Path) -> Path:
         "TMPDIR": str(tmp_path),
     }
     proc = subprocess.run(
-        ["bash", str(_INSTALLER), "--apply", "--skip-pip", "--python", sys.executable],
+        # --developer-hooks: this installs a hook, which a plain --apply no longer does (AC98).
+        [
+            "bash",
+            str(_INSTALLER),
+            "--apply",
+            "--developer-hooks",
+            "--skip-pip",
+            "--python",
+            sys.executable,
+        ],
         capture_output=True,
         text=True,
         env=env,
