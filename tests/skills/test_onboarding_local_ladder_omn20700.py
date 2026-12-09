@@ -79,9 +79,9 @@ def test_registered_local_url_is_on_the_unpinned_ladder(
             sys.executable,
             "-c",
             "from omnimarket.nodes.node_delegation_routing_reducer.handlers.handler_delegation_routing import first_eligible_tier, backend_id_for_tier; "
-            f"tier = first_eligible_tier({task!r}); "
+            f"tier = first_eligible_tier({task!r}, prompt='route this short prompt'); "
             f"assert tier == 'local', tier; "
-            f"assert backend_id_for_tier(tier, {task!r}) == 'local-url'",
+            f"assert backend_id_for_tier(tier, {task!r}, prompt='route this short prompt') == 'local-url'",
         ],
         env={
             "HOME": str(path.parent),

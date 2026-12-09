@@ -126,15 +126,17 @@ def _run(
 
 def test_any_prompt_is_delegated_and_its_answer_blocks_claude(tmp_path: Path) -> None:
     """P1, S1: "hi" is not delegatable to the classifier; AC33 still delegates it,
-    and the accepted answer is a block naming the model and run."""
+    and the accepted answer is context naming the model and run."""
     bin_dir = _fake_onex(tmp_path, [_doc("Hello! How can I help?", "r-hi")])
     out = json.loads(
         _run(tmp_path, _prompt("hello there, how are you today?"), bin_dir)
     )
-    assert out["decision"] == "block"
-    assert out["reason"].startswith("Hello! How can I help?")
-    assert "Qwen3.8-27B" in out["reason"]
-    assert "run r-hi" in out["reason"]
+    # Since omnimarket OMN-26776 the answer is context for Claude to relay, not a block.
+    assert "decision" not in out
+    context = out["hookSpecificOutput"]["additionalContext"]
+    assert "Hello! How can I help?" in context
+    assert "Qwen3.8-27B" in context
+    assert "run r-hi" in context
     (argv,) = _calls(tmp_path)
     assert "--system-prompt" in argv
 

@@ -101,7 +101,10 @@ def test_a_delegated_task_comes_back_with_the_models_answer(tmp_path: Path) -> N
     assert lines[0].startswith("DELEGATED: ")
     assert "answered by Qwen3.8-27B" in lines[0]
     assert "553d07cd" in lines[0]
-    assert _ANSWER in lines
+    # The model's answer rides in the last line, a subagent deny whose plain
+    # reason ends with it (omnimarket OMN-26776), not as a line of its own.
+    reply = json.loads(lines[-1])
+    assert _ANSWER in json.dumps(reply)
 
 
 def test_a_failed_delegation_passes_the_task_through(tmp_path: Path) -> None:

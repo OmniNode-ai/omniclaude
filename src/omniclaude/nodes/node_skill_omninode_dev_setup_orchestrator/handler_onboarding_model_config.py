@@ -15,6 +15,30 @@ from omniclaude.nodes.node_skill_omninode_dev_setup_orchestrator.models.model_on
     ModelOnboardingModelConfigResult,
 )
 
+# The task classes of the shipped local rungs (local-coder and
+# local-heavy-reasoning): a registered local URL answers every one of them.
+_LOCAL_URL_TASK_CLASSES = (
+    "code_generation",
+    "refactor",
+    "validator_generation",
+    "test",
+    "research",
+    "reasoning",
+    "complex_reasoning",
+    "planning",
+    "review",
+    "document",
+    "escalation",
+    "evidence_comment",
+    "documentation",
+    "summarization",
+    "brief_drafting",
+    "extraction_proposer",
+    "tail_summary",
+    "context_selection",
+    "context_compaction",
+)
+
 
 class HandlerOnboardingModelConfig:
     """Own model configuration file reads and the atomic placement write."""
@@ -82,7 +106,10 @@ class HandlerOnboardingModelConfig:
             return
         placement = {
             "tier": "local",
-            "fallback_for": ["local-coder", "local-heavy-reasoning"],
+            # The packaged ladder names no local rung (a local rung's input
+            # limit is an overlay value, OMN-23885), so there is none to be a
+            # fallback for: the URL is a rung of its own and names its classes.
+            "use_for": list(_LOCAL_URL_TASK_CLASSES),
             "max_context_tokens": 8192,
         }
         # Source marks preserve comments and every unrelated route. Refuse a
