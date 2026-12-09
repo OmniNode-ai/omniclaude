@@ -20,6 +20,11 @@ requirements:
         statement: "AC1: with omnibase-core locked at a dev merge tag whose metadata version has no release tag, the step fetches the locked sha and runs no clone by v<version> -- falsifier: tests/ci/test_precommit_suite_job_omn19612.py::test_sibling_core_clone_follows_a_dev_tag_git_source_by_locked_sha fails over the merge base"
       - id: "AC2"
         statement: "AC2: with omnibase-core locked from a release, the step still clones the v<version> tag, and a git source with no locked sha fails the step without cloning -- falsifier: the two other test_sibling_core_clone tests in the same file"
+  - id: "req-omn19612-uv-hooks-serial"
+    statement: "A filename-taking pre-commit hook that runs through uv run is serial, so parallel file chunks cannot race on the shared venv sync that dropped omnibase_core in omniclaude#3375."
+    acceptance:
+      - id: "AC3"
+        statement: "AC3: every local hook that takes filenames and runs through uv run declares require_serial -- falsifier: tests/ci/test_precommit_uv_hooks_serial_omn19612.py::test_uv_filename_hooks_are_serial fails over the merge base, which lists 11 parallel hooks"
 evidence_requirements:
   - kind: tests
     description: "The step's own shell, run against a dev-tag lock, a release lock and a shaless git lock with git stubbed"
@@ -44,4 +49,12 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/ci/test_precommit_suite_job_omn19612.py -q --no-cov -p no:cacheprovider -k 'keeps_the_release_tag or fails_closed'"
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: "dod-omn19612-ac3-uv-hooks-serial"
+    description: "AC3: uv-run filename hooks are serial"
+    source: "manual"
+    binds_ac: ["AC3"]
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/ci/test_precommit_uv_hooks_serial_omn19612.py -q --no-cov -p no:cacheprovider"
         cwd: "${OMNI_HOME}/omniclaude"
