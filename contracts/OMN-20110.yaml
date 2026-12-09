@@ -4,6 +4,8 @@ ticket_id: OMN-20110
 title: Hook capture accepts current sidecars and journals before bus delivery
 summary: The capture accepts sidecars without description or origin fields, logs structured validation errors without private input, and always
   journals locally for delivery by the existing drainer. Live workstation verification and drainer repair remain pending.
+delivers:
+- AC3
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -125,3 +127,12 @@ dod_evidence:
     cwd: ${OMNI_HOME}/omniclaude
   binds_ac:
   - AC5
+- id: dod-omn20110-hung-bus
+  description: an emit with a bus that accepts and never answers returns inside the budget with the event journaled, and an emitter that does wait on it is cut off at the budget
+  source: manual
+  checks:
+  - check_type: test_passes
+    check_value: uv run pytest tests/hooks/test_hook_emit_bounded.py -q --no-cov -k hung_bus
+    cwd: ${OMNI_HOME}/omniclaude
+  binds_ac:
+  - AC3
