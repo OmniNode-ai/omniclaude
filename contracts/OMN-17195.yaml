@@ -8,7 +8,6 @@ summary: >
   refuses a clone with a modified tracked file. With no failure notice on disk the hook now reads the clone's
   local refs and prints how far behind origin it is, names the converge command when behind, and prints
   UNREADABLE outside a git clone.
-delivers: [AC1]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
