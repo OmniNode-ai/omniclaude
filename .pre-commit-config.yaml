@@ -426,7 +426,7 @@ repos:
   # markers too, with the same spelling. CI runs these same hook ids with
   # `pre-commit run <id> --all-files` (ci.yml, the arch-* jobs).
   - repo: https://github.com/OmniNode-ai/omnibase_core
-    rev: dev-20261114143324-d55e67e6a8ed
+    rev: dev-20261208172827-e5ce777be567
     hooks:
       - id: check-no-utcnow
         files: ^src/.*\.py$
@@ -1806,7 +1806,7 @@ repos:
 
       - id: validate-spdx-headers
         name: ONEX SPDX Header Requirement
-        entry: bash scripts/uv-run-worktree-safe.sh python -m omnibase_core.cli.cli_commands spdx validate
+        entry: env ONEX_CLI_SHOW_ALL_COMMANDS=1 bash scripts/uv-run-worktree-safe.sh python -m omnibase_core.cli.cli_commands spdx validate
         language: system
         require_serial: true
         pass_filenames: true

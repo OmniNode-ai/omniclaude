@@ -32,6 +32,23 @@ backends:
     secret_ref: null
 """
 
+_CODE_BUDGET_OVERLAY = """class_budgets_s:
+  code_generation: 120
+sizing_margin: 1.5
+round_up_to_s: 5
+min_completed_samples: 3
+ceiling_s: 600
+input_ceilings:
+  local-coder:
+    code_generation: 64512
+    document: 64512
+    summarization: 64512
+  local-heavy-reasoning:
+    code_generation: 64512
+    document: 64512
+    summarization: 64512
+"""
+
 
 def _place(
     tmp_path: Path, text: str = OVERLAY
@@ -72,6 +89,12 @@ def test_registered_local_url_is_on_the_unpinned_ladder(
 ) -> None:
     path, done = _place(tmp_path)
     assert done.returncode == 0, done.stderr
+    # The packaged ladder names its local rung only when an overlay root declares
+    # that backend's input ceilings (OMN-23631), so the probe mounts one.
+    overlay_root = tmp_path / "overlay-root"
+    budget = overlay_root / "node_delegation_code_budget_compute"
+    budget.mkdir(parents=True)
+    (budget / "overlay.yaml").write_text(_CODE_BUDGET_OVERLAY)
     # Use the actual routing authority, including its closed class ladder and
     # placement loader. A backend present only in bifrost is not sufficient.
     probe = subprocess.run(
@@ -79,14 +102,15 @@ def test_registered_local_url_is_on_the_unpinned_ladder(
             sys.executable,
             "-c",
             "from omnimarket.nodes.node_delegation_routing_reducer.handlers.handler_delegation_routing import first_eligible_tier, backend_id_for_tier; "
-            f"tier = first_eligible_tier({task!r}); "
+            f"tier = first_eligible_tier({task!r}, prompt='probe'); "
             f"assert tier == 'local', tier; "
-            f"assert backend_id_for_tier(tier, {task!r}) == 'local-url'",
+            f"assert backend_id_for_tier(tier, {task!r}, prompt='probe') == 'local-url'",
         ],
         env={
             "HOME": str(path.parent),
             "PATH": os.environ["PATH"],
             "BIFROST_OVERLAY_PATH": str(path),
+            "ONEX_SKILL_OVERLAY_ROOTS": str(overlay_root),
             "PYTHONDONTWRITEBYTECODE": "1",
         },
         capture_output=True,
