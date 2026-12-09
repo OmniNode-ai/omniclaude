@@ -63,5 +63,8 @@ dod_evidence:
       - check_type: command
         check_value: "grep -q '^def is_web_fetch_dispatch' src/omniclaude/handlers/web_fetch_agent_exemption.py"
         cwd: "."
+      - check_type: command
+        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/web_fetch_agent_exemption.py?ref=6a1992983d78fdeaf1afa7cb3c8126caaa302d42' --jq .content | base64 -d | grep -q '^def is_web_fetch_dispatch'"
+        cwd: "."
     binds_ac:
       - "AC1"
