@@ -195,6 +195,11 @@ def _transcript(tmp_path: Path, *user_lines: str) -> Path:
     return path
 
 
+def _answer_context(out: dict) -> str:
+    """The prompt hook answers through UserPromptSubmit additionalContext."""
+    return out["hookSpecificOutput"]["additionalContext"]
+
+
 def test_a_secret_earlier_in_the_session_is_never_sent(tmp_path: Path) -> None:
     """H4: the prompt is delegated without the sensitive conversation."""
     bin_dir = _fake_onex(tmp_path, [_doc(_ANSWER, "r-secret")])
@@ -207,7 +212,7 @@ def test_a_secret_earlier_in_the_session_is_never_sent(tmp_path: Path) -> None:
             bin_dir,
         )
     )
-    assert out["decision"] == "block"
+    assert _answer_context(out).startswith("ONEX delegation already answered")
     (argv,) = _calls(tmp_path)
     sent = " ".join(argv)
     assert "hunter2" not in sent
@@ -226,7 +231,7 @@ def test_a_clean_session_is_delegated_with_its_conversation(tmp_path: Path) -> N
             bin_dir,
         )
     )
-    assert out["decision"] == "block"
+    assert _answer_context(out).startswith("ONEX delegation already answered")
     (argv,) = _calls(tmp_path)
     assert "we were talking about networking" in " ".join(argv)
 
