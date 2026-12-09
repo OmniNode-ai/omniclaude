@@ -435,3 +435,66 @@ def test_failed_journal_write_still_blocks_loud(
     assert proc.returncode == 2, proc.stderr
     assert "The event was NOT recorded" in proc.stderr, proc.stderr
     assert len(_alarms(env)) == 1
+
+
+def test_hung_bus_does_not_delay_the_journalled_emit(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """OMN-20110: a bus that accepts and never answers cannot hold the hook.
+
+    The hook only journals; the drainer publishes later. A listener that
+    accepts connections and stays silent stands in for a hung bus, and every
+    bus URL the hook scripts know is pointed at it. The emit must return
+    inside the budget with the event journaled and no connection made.
+    """
+    import socket
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(8)
+    url = f"http://127.0.0.1:{server.getsockname()[1]}"
+    env = {
+        **env,
+        "ONEX_HOOK_LOCAL_BUS_HTTP_URL": url,
+        "KAFKA_BOOTSTRAP_SERVERS": f"127.0.0.1:{server.getsockname()[1]}",
+    }
+    try:
+        t0 = time.monotonic()
+        proc = _run(env, *_append_cmd(tmp_path), budget=10.0)
+        elapsed = time.monotonic() - t0
+        server.settimeout(0.2)
+        with pytest.raises(TimeoutError):
+            server.accept()  # the hook never opened a connection to the bus
+    finally:
+        server.close()
+    assert proc.returncode == 0, proc.stderr
+    assert elapsed < 8.0, f"emit took {elapsed:.1f}s with a hung bus"
+    journal_dir = tmp_path / "state" / "hook_emit_journal"
+    assert len(list(journal_dir.glob("*.json"))) == 1
+    assert _alarms(env) == []
+
+
+def test_hung_bus_known_bad_emitter_is_cut_off_at_the_budget(
+    env: dict[str, str],
+) -> None:
+    """Known bad: an emitter that does wait on the hung bus misses and blocks."""
+    import socket
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(8)
+    port = server.getsockname()[1]
+    code = (
+        "import socket;"
+        f"s=socket.create_connection(('127.0.0.1',{port}));"
+        "s.sendall(b'POST / HTTP/1.1\\r\\n\\r\\n');s.recv(1)"
+    )
+    try:
+        t0 = time.monotonic()
+        proc = _run(env, "/usr/bin/env", sys.executable, "-c", code, budget=1.5)
+        elapsed = time.monotonic() - t0
+    finally:
+        server.close()
+    assert proc.returncode == 2, proc.stderr
+    assert elapsed < 10.0
+    assert len(_alarms(env)) == 1
