@@ -11,6 +11,19 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+requirements:
+  - id: req-omn17195-stale-goal-cause
+    statement: A stale session goal names the clone's real distance behind origin and never calls it a missed fire.
+    acceptance:
+      - id: AC1
+        statement: >-
+          AC1: a stale goal in a clone behind origin prints the commits behind and the converge command -- falsifier: uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_in_a_clone_behind_origin_names_the_commits_behind, failing on the merge base
+      - id: AC2
+        statement: >-
+          AC2: a stale goal in a clone level with origin says the goal PR is open and unmerged or the tick did not fire -- falsifier: uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_in_a_current_clone_names_the_open_goal_pr, failing on the merge base
+      - id: AC3
+        statement: >-
+          AC3: a stale goal outside a git clone prints UNREADABLE and does not claim a missed fire -- falsifier: uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_outside_a_git_clone_does_not_claim_a_missed_fire, failing on the merge base
 evidence_requirements:
   - kind: tests
     description: "The session-start goal surface tests pass, including the three stale-cause cases."
@@ -23,21 +36,30 @@ dod_evidence:
   - id: dod-omn17195-stale-goal-names-clone-behind
     description: "A stale goal in a clone behind origin prints the commits behind and the converge command instead of a missed fire."
     source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC1
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_in_a_clone_behind_origin_names_the_commits_behind"
-        cwd: "."
+        cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn17195-stale-goal-current-clone
     description: "A stale goal in a clone level with origin says the goal PR is open and unmerged or the tick did not fire."
     source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC2
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_in_a_current_clone_names_the_open_goal_pr"
-        cwd: "."
+        cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn17195-stale-goal-not-a-clone
     description: "A stale goal outside a git clone prints UNREADABLE and does not claim a missed fire."
     source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC3
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_outside_a_git_clone_does_not_claim_a_missed_fire"
-        cwd: "."
+        cwd: ${OMNI_HOME}/omniclaude
