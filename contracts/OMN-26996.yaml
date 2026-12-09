@@ -57,11 +57,11 @@ dod_evidence:
     binds_ac:
       - "AC4"
   - id: dod-omn26996-deploy-exemption-module-present
-    description: "The exemption core module is present at the pinned PR head on the remote repository, read live through the GitHub contents API."
+    description: "The exemption core module is present at the PR head, read from the checked-out tree; the file is absent at the merge base, so the check fails there."
     source: manual
     checks:
       - check_type: command
-        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/web_fetch_agent_exemption.py?ref=6e8a1c149f4733eb9fc06aa0d6db4f506787f2ac' --jq .path"
+        check_value: "grep -q '^def is_web_fetch_dispatch' src/omniclaude/handlers/web_fetch_agent_exemption.py"
         cwd: "."
     binds_ac:
       - "AC1"
