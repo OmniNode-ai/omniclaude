@@ -53,6 +53,12 @@ def _env(tmp_path: Path, ledger: Path | None = None) -> dict[str, str]:
     )
     if ledger is not None:
         env["ONEX_LEDGER_PATH"] = str(ledger)
+        # omnimarket reads grants through the ledger reader interpreter, not the
+        # file: a stand-in interpreter prints the fixture ledger's rows.
+        reader = tmp_path / "ledger-reader"
+        reader.write_text('#!/bin/sh\ncat "$ONEX_LEDGER_PATH"\n', encoding="utf-8")
+        reader.chmod(0o755)
+        env["ONEX_LEDGER_BUS_APPEND_COMMAND"] = str(reader)
     return env
 
 
