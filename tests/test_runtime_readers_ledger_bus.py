@@ -31,7 +31,9 @@ LIVENESS = "plugins/onex/hooks/lib/lane_liveness.py"
 IDENTITY = "scripts/lane_identity.py"
 PLACEMENT = "scripts/private_repo_runner_placement_gate.py"
 #: The runtime files this ticket moved; each names neither the ledger file nor its path variable.
-MOVED = [LIVENESS, IDENTITY, PLACEMENT]
+BRANCH_CLAIM_HOOK = "scripts/hooks/pre-push-branch-claim"
+BRANCH_CLAIM = "src/omniclaude/handlers/branch_claim_reader.py"
+MOVED = [LIVENESS, IDENTITY, PLACEMENT, BRANCH_CLAIM_HOOK]
 
 #: OMN-26330: the files that named neither the ledger file nor its path variable in code once moved.
 CANARY_INSTALLER = "scripts/install-hook-process-canary.sh"
@@ -211,6 +213,42 @@ def test_placement_gate_confirms_a_ruling_through_the_reader_node(bus: Bus) -> N
         encoding="utf-8"
     )  # the point-read script spans several lines
     assert log.count("placement-gate-ruling 2026-10-16T17:44:32Z") == 2
+    assert bus.ledger_files() == []
+
+
+def _branch_claim(
+    module: ModuleType, tmp: Path, bus: Bus
+) -> tuple[int, list[str], list[str]]:
+    message = tmp / "message.txt"
+    message.write_text(
+        "feat(OMN-9903): work\n\nOnex-Lane: this-lane\nOnex-Session: " + "3" * 32,
+        encoding="utf-8",
+    )
+    return module.check(
+        "lane/omn-9903-scratch",
+        messages_from=str(message),
+        reader_python=str(bus.reader),
+    )
+
+
+def test_branch_claim_reads_the_claims_from_the_reader_node(bus: Bus) -> None:
+    module = load(BRANCH_CLAIM)
+    bus.answer(
+        f"{stamp(60)} | CLAIM | lane=holding-lane | tickets=OMN-9903 | taking it"
+    )
+    code, out, err = _branch_claim(module, bus.root, bus)
+    assert code == 1, (out, err)
+    assert "held-elsewhere" in out[0] and "holding-lane" in out[0]
+    assert any("--reader branch-claim" in call for call in bus.calls())
+    assert bus.ledger_files() == []
+
+
+def test_branch_claim_without_an_answer_refuses_never_reads_the_file(bus: Bus) -> None:
+    module = load(BRANCH_CLAIM)
+    bus.reader.write_text("#!/bin/sh\necho down >&2\nexit 69\n", encoding="utf-8")
+    code, _out, err = _branch_claim(module, bus.root, bus)
+    assert code == 2
+    assert "THE CHECK DID NOT RUN" in err[0]
     assert bus.ledger_files() == []
 
 
