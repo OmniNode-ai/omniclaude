@@ -223,6 +223,7 @@
   "tests/hooks/test_utilization_detector.py": 9.41,
   "tests/hooks/test_validate_occ_pr_stamp_hook.py": 13.15,
   "tests/hooks/test_verifier_role_guard.py": 0.05,
+  "tests/hooks/test_web_fetch_agent_exemption.py": 2.21,
   "tests/hooks/test_workflow_model_guard.py": 4.74,
   "tests/hooks/test_workspace_reconcile.py": 10.74,
   "tests/hooks/test_worktree_add_guard.py": 7.93,

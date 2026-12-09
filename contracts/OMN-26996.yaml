@@ -8,6 +8,7 @@ summary: >
   model it names, and refuses the exemption while an agent definition named web-fetch exists or a
   definition location cannot be read. Every other subagent type is judged as before.
 is_seam_ticket: false
+delivers: [AC1, AC2, AC4]
 interface_change: false
 interfaces_touched: []
 requirements:
@@ -60,3 +61,10 @@ dod_evidence:
         cwd: "."
     binds_ac:
       - "AC4"
+  - id: dod-omn26996-deploy-probe
+    description: "The pull request's own file list, read live from GitHub, carries the exemption core; the check fails when the file is not in the change."
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "gh api repos/OmniNode-ai/omniclaude/pulls/3372/files --paginate --jq '.[].filename' | grep -cFx 'src/omniclaude/handlers/web_fetch_agent_exemption.py'"
+        cwd: "."
