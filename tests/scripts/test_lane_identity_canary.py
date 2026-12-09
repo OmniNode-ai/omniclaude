@@ -127,8 +127,7 @@ def workspace(tmp_path: Path) -> dict:
         "ONEX_LANE_REGISTRY_ROOT": str(home / ".onex_state"),
         "ONEX_LANE_PYTHON": sys.executable,
         "ONEX_LEDGER_READER_PYTHON": str(tmp_path / "reader-python"),
-        "ONEX_BRANCH_CLAIM_LEDGER": str(home / LEDGER_NAME),
-        "ONEX_BRANCH_CLAIM_LEDGER_NAME": LEDGER_NAME,
+        "ONEX_BRANCH_CLAIM_STORE_NAME": LEDGER_NAME,
     }
     for leaked in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
         env.pop(leaked, None)
@@ -157,7 +156,9 @@ def workspace(tmp_path: Path) -> dict:
     # The work-ledger reader node, faked (OMN-26527): the backfill reads open claims through it.
     reader = tmp_path / "reader-python"
     reader.write_text(
-        f"#!/bin/sh\ncat {home}/open-claims.txt 2>/dev/null\nexit 0\n", encoding="utf-8"
+        f'#!/bin/sh\ncase "$*" in\n  *branch-claim*) cat {home}/{LEDGER_NAME} ;;\n'
+        f"  *) cat {home}/open-claims.txt 2>/dev/null ;;\nesac\nexit 0\n",
+        encoding="utf-8",
     )
     reader.chmod(0o755)
 

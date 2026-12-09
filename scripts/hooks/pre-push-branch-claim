@@ -32,10 +32,10 @@
 # `core.hooksPath` and a `SKIP=` style switch each convert a governed result into
 # degraded evidence that later reads as proof. The escape from a refusal is the
 # RELEASE PATH, which the refusal prints in full with the holder, the citable row
-# and the ticket already filled in. The `ONEX_BRANCH_CLAIM_LEDGER*` variables
-# below relocate the claim store for tests; they are not a bypass, because a
-# path that does not resolve REFUSES rather than skipping — see the fail-closed
-# note.
+# and the ticket already filled in. The `ONEX_LEDGER_READER_PYTHON` variable
+# below names the interpreter of the claim reader for tests; it is not a bypass,
+# because a reader that does not answer REFUSES rather than skipping — see the
+# fail-closed note.
 #
 # WHAT IT REFUSES, and what it only reports: the wrong-lane case and a commit
 # whose fence is behind the live claim. A commit carrying NO lane trailer is
@@ -113,21 +113,21 @@ if ! "$PYTHON" "$MODULE_DIR/lane_identity.py" resolve --worktree . >/dev/null 2>
   exit 0
 fi
 
-# THE CLAIM STORE. Resolved fail-fast from the workspace root, with no default
-# path: a silent default would point at a file that does not exist, and the
-# resolution would then refuse every push on the box rather than skip — loud, but
-# for the wrong reason. Name the cause here instead.
-LEDGER="${ONEX_BRANCH_CLAIM_LEDGER:-}"
-LEDGER_NAME="${ONEX_BRANCH_CLAIM_LEDGER_NAME:-docs/tracking/ROLLING_WORK_LEDGER.md}"
-if [ -z "$LEDGER" ]; then
-  if [ -z "${OMNI_HOME:-}" ]; then
-    echo "pre-push: this worktree is registered as a lane but the workspace root is" >&2
-    echo "  not set, so the claim store cannot be located and the push is refused." >&2
-    echo "  Set OMNI_HOME, or unregister this worktree if it is not a lane." >&2
-    exit 1
-  fi
-  LEDGER="${LEDGER:-$OMNI_HOME/$LEDGER_NAME}"
-fi
+# THE CLAIM STORE. The claim rows come from the work-ledger reader node
+# (OMN-26527), through `src/omniclaude/handlers/branch_claim_reader.py`; the hook opens no
+# file and names no path. A reader that does not answer refuses the push, because
+# no rows reads exactly like every branch being unclaimed. The interpreter of the
+# node is $ONEX_LEDGER_READER_PYTHON, then the host's own.
+READER_LOADER='import importlib.util, sys
+spec = importlib.util.spec_from_file_location("onex_branch_claim_reader", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
+spec.loader.exec_module(mod)
+code, out, err = mod.check(sys.argv[2], rev_range=sys.argv[3], not_on_remote=sys.argv[4], reader_python=sys.argv[5], store_name=sys.argv[6])
+print("\n".join(out))
+print("\n".join(err), file=sys.stderr)
+sys.exit(code)'
+CLAIM_STORE_NAME="${ONEX_BRANCH_CLAIM_STORE_NAME:-work ledger (reader branch-claim)}"
 
 # git feeds one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
 #
@@ -155,18 +155,15 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     # "everything on this tip that is not already on the remote". Using the
     # branch's whole history instead would read commits this push is not
     # introducing and attribute somebody else's unstamped commit to this lane.
-    args=(--range "$local_sha" --not-on-remote "$REMOTE_NAME")
+    rev_range="$local_sha"
+    not_on_remote="$REMOTE_NAME"
   else
-    args=(--range "$remote_sha..$local_sha")
+    rev_range="$remote_sha..$local_sha"
+    not_on_remote=""
   fi
 
-  if ! "$PYTHON" "$BRANCH_CLAIM" check \
-      --mode refuse \
-      --branch "$branch" \
-      --repo . \
-      "${args[@]}" \
-      --ledger "$LEDGER" \
-      --ledger-name "$LEDGER_NAME"; then
+  if ! "$PYTHON" -c "$READER_LOADER" "$MODULE_DIR/../src/omniclaude/handlers/branch_claim_reader.py" \
+      "$branch" "$rev_range" "$not_on_remote" "${ONEX_LEDGER_READER_PYTHON:-}" "$CLAIM_STORE_NAME"; then
     status=1
   fi
 done <<< "$REF_LINES"

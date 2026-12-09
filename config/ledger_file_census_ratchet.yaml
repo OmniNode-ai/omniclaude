@@ -1,7 +1,7 @@
 # The shrink-only count of files in this repository that read or write the ledger file.
 # A repository whose count rises above its row fails the hook; a row is only ever lowered.
 ratchet:
-  omniclaude: 36
+  omniclaude: 35
 # The `files` table holds the files that hold such a reader or writer, with their line counts (run the
 # census node with --per-file): a file with no row, or with more lines than its row, fails the census.
 # A row is only ever lowered, and a file is only ever dropped.
@@ -11,7 +11,6 @@ files:
     config/public_repo_hygiene_scrub_map.yaml: 1
     plugins/onex/hooks/config/credential_rotation_policy.json: 1
     plugins/onex/hooks/tests/test_ticket_route_gate.py: 1
-    scripts/hooks/pre-push-branch-claim: 1
     src/omniclaude/nodes/node_git_effect/git_admission_policy.json: 2
     tests/conftest.py: 1
     tests/handlers/test_ledger_write_guard_omn19513.py: 1
