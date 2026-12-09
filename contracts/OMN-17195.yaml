@@ -8,6 +8,7 @@ summary: >
   refuses a clone with a modified tracked file. With no failure notice on disk the hook now reads the clone's
   local refs and prints how far behind origin it is, names the converge command when behind, and prints
   UNREADABLE outside a git clone.
+delivers: [AC1]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -23,6 +24,7 @@ dod_evidence:
   - id: dod-omn17195-stale-goal-names-clone-behind
     description: "A stale goal in a clone behind origin prints the commits behind and the converge command instead of a missed fire."
     source: manual
+    binds_ac: [AC1]
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_in_a_clone_behind_origin_names_the_commits_behind"
@@ -30,6 +32,7 @@ dod_evidence:
   - id: dod-omn17195-stale-goal-current-clone
     description: "A stale goal in a clone level with origin says the goal PR is open and unmerged or the tick did not fire."
     source: manual
+    binds_ac: [AC1]
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_in_a_current_clone_names_the_open_goal_pr"
@@ -37,6 +40,7 @@ dod_evidence:
   - id: dod-omn17195-stale-goal-not-a-clone
     description: "A stale goal outside a git clone prints UNREADABLE and does not claim a missed fire."
     source: manual
+    binds_ac: [AC1]
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov -k test_a_stale_goal_outside_a_git_clone_does_not_claim_a_missed_fire"
