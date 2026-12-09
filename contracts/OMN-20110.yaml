@@ -4,8 +4,6 @@ ticket_id: OMN-20110
 title: Hook capture accepts current sidecars and journals before bus delivery
 summary: The capture accepts sidecars without description or origin fields, logs structured validation errors without private input, and always
   journals locally for delivery by the existing drainer. Live workstation verification and drainer repair remain pending.
-delivers:
-- AC3
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
