@@ -56,3 +56,12 @@ dod_evidence:
         cwd: "."
     binds_ac:
       - "AC4"
+  - id: dod-omn26996-deploy-exemption-module-present
+    description: "The exemption core module is present at the pinned PR head on the remote repository, read live through the GitHub contents API."
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/web_fetch_agent_exemption.py?ref=6e8a1c149f4733eb9fc06aa0d6db4f506787f2ac' --jq .path"
+        cwd: "."
+    binds_ac:
+      - "AC1"
