@@ -109,7 +109,11 @@ def scratch(tmp_path: Path) -> dict:
     run("push", "-q", "origin", "main")
 
     ledger = tmp_path / LEDGER_NAME
-    ledger.write_text("# scratch claim store\n", encoding="utf-8")
+    ledger.write_text("", encoding="utf-8")
+    # The fake work-ledger reader node (OMN-26527): answers the rows of `ledger` and ignores its arguments.
+    reader = tmp_path / "reader-python"
+    reader.write_text('#!/bin/sh\ncat "$FAKE_BUS_ROWS"\nexit 0\n', encoding="utf-8")
+    reader.chmod(0o755)
 
     registry = tmp_path / "registry"
     registry.mkdir()
@@ -119,6 +123,7 @@ def scratch(tmp_path: Path) -> dict:
         "repo": repo,
         "remote": remote,
         "ledger": ledger,
+        "reader": reader,
         "registry": registry,
         "env": env,
         "run": run,
@@ -129,8 +134,9 @@ def _hook_env(scratch: dict) -> dict:
     return {
         **scratch["env"],
         "ONEX_LANE_REGISTRY_ROOT": str(scratch["registry"]),
-        "ONEX_BRANCH_CLAIM_LEDGER": str(scratch["ledger"]),
-        "ONEX_BRANCH_CLAIM_LEDGER_NAME": LEDGER_NAME,
+        "ONEX_LEDGER_READER_PYTHON": str(scratch["reader"]),
+        "FAKE_BUS_ROWS": str(scratch["ledger"]),
+        "ONEX_BRANCH_CLAIM_STORE_NAME": LEDGER_NAME,
         "ONEX_LANE_PYTHON": sys.executable,
     }
 
@@ -274,7 +280,7 @@ def test_a_push_to_a_branch_held_by_another_lane_is_refused(scratch: dict) -> No
     assert result.returncode != 0, result.stdout + result.stderr
     combined = result.stdout + result.stderr
     assert "holding-lane" in combined
-    assert f"{LEDGER_NAME}:2" in combined
+    assert f"{LEDGER_NAME}:1" in combined
     assert "RELEASE" in combined
     assert "| CLAIM |" in combined
     assert "supersedes-claim=" in combined
@@ -422,7 +428,10 @@ def test_an_unreadable_claim_store_refuses_the_push(scratch: dict) -> None:
     _commit_on_branch(scratch, "this-lane")
 
     env = _hook_env(scratch)
-    env["ONEX_BRANCH_CLAIM_LEDGER"] = str(scratch["tmp"] / "no-such-store.md")
+    down = scratch["tmp"] / "reader-down"
+    down.write_text("#!/bin/sh\necho down >&2\nexit 69\n", encoding="utf-8")
+    down.chmod(0o755)
+    env["ONEX_LEDGER_READER_PYTHON"] = str(down)
     result = subprocess.run(
         ["git", "push", "origin", BRANCH],
         cwd=scratch["repo"],
@@ -432,7 +441,7 @@ def test_an_unreadable_claim_store_refuses_the_push(scratch: dict) -> None:
         env=scrub_git_location_env(env),
     )
     assert result.returncode != 0, result.stdout + result.stderr
-    assert "no-such-store.md" in result.stdout + result.stderr
+    assert "THE CHECK DID NOT RUN" in result.stdout + result.stderr
 
 
 def test_the_installer_refuses_a_hooks_directory_outside_the_repo(
