@@ -131,10 +131,12 @@ def test_any_prompt_is_delegated_and_its_answer_blocks_claude(tmp_path: Path) ->
     out = json.loads(
         _run(tmp_path, _prompt("hello there, how are you today?"), bin_dir)
     )
-    assert out["decision"] == "block"
-    assert out["reason"].startswith("Hello! How can I help?")
-    assert "Qwen3.8-27B" in out["reason"]
-    assert "run r-hi" in out["reason"]
+    # The accepted answer rides additionalContext between the delegated-answer markers.
+    context = out["hookSpecificOutput"]["additionalContext"]
+    assert "<delegated-answer>" in context
+    assert "Hello! How can I help?" in context
+    assert "Qwen3.8-27B" in context
+    assert "run r-hi" in context
     (argv,) = _calls(tmp_path)
     assert "--system-prompt" in argv
 

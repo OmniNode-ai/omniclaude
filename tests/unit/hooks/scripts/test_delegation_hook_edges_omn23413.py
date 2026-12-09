@@ -207,7 +207,7 @@ def test_a_secret_earlier_in_the_session_is_never_sent(tmp_path: Path) -> None:
             bin_dir,
         )
     )
-    assert out["decision"] == "block"
+    assert _ANSWER in out["hookSpecificOutput"]["additionalContext"]
     (argv,) = _calls(tmp_path)
     sent = " ".join(argv)
     assert "hunter2" not in sent
@@ -226,7 +226,7 @@ def test_a_clean_session_is_delegated_with_its_conversation(tmp_path: Path) -> N
             bin_dir,
         )
     )
-    assert out["decision"] == "block"
+    assert _ANSWER in out["hookSpecificOutput"]["additionalContext"]
     (argv,) = _calls(tmp_path)
     assert "we were talking about networking" in " ".join(argv)
 

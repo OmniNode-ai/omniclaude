@@ -1742,7 +1742,7 @@ wheels = [
 
 [[package]]
 name = "omnibase-core"
-version = "0.47.82.dev6+g6b3bad5d9"
+version = "0.47.82.dev6+g6b3bad5d"
 source = { git = "https://github.com/OmniNode-ai/omnibase_core.git?tag=dev-20261129034636-6b3bad5d9476#6b3bad5d94763853c17b93c155378ca310fe4f55" }
 dependencies = [
     { name = "blake3" },

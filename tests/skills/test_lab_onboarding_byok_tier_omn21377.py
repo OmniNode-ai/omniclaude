@@ -89,6 +89,9 @@ def key_only_machine(
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    # A key-only machine has no house overlay root: one named here would route the
+    # call through the host's own ladder rather than the registered key.
+    monkeypatch.delenv("ONEX_SKILL_OVERLAY_ROOTS", raising=False)
     overlay = _write_overlay(home)
     monkeypatch.setenv("DELEGATION_ROUTING_OVERLAY_PATH", str(overlay))
 
@@ -133,13 +136,19 @@ def test_the_ladder_opens_on_the_key_rather_than_a_platform_rung(
         evidence_db_path=tmp_path / "evidence.sqlite",
         effect_process_boundary=False,
     )
-    first = port._resolve_initial_backend(
-        "document",
-        roi_overlay=None,
-        backend_id=None,
-        spread_key="omn-21377",
-        quota_state=None,
-    )
+    # The routing prompt rides a context variable the dispatch entry point sets
+    # before it resolves a backend; a direct call has to set it as that entry does.
+    prompt_token = port_mod._ACTIVE_PROMPT.set("probe")
+    try:
+        first = port._resolve_initial_backend(
+            "document",
+            roi_overlay=None,
+            backend_id=None,
+            spread_key="omn-21377",
+            quota_state=None,
+        )
+    finally:
+        port_mod._ACTIVE_PROMPT.reset(prompt_token)
 
     assert first.backend_id == "byok-gemini"
     assert first.backend_id != "cloud-gemini-flash"

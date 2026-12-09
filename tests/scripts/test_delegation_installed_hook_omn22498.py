@@ -292,6 +292,9 @@ def _onex_hooks(tmp_path: Path, home: Path, verb: str) -> None:
         "HOME": str(home),
         "PATH": _customer_path(tmp_path),
         "TMPDIR": str(tmp_path),
+        # omnibase_core hides the developer command groups (hooks among them)
+        # from the default `onex` surface; the switch lives in one of them.
+        "ONEX_CLI_SHOW_ALL_COMMANDS": "1",
     }
     proc = subprocess.run(
         [str(onex), "hooks", verb, "post_skill_delegation_enforcer"],

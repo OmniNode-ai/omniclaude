@@ -66,6 +66,40 @@ def _place(
     return path, done
 
 
+def _code_budget_overlay_root(tmp_path: Path) -> Path:
+    """An overlay root whose code budget names the local rungs' input windows.
+
+    The packaged ladder declares no input window for its local rungs (OMN-23631):
+    a rung whose backend the code budget overlay does not name is dropped, so a
+    placement that falls back onto it has no rung to mirror. A real install gets
+    that overlay from its overlay roots; the test supplies a minimal one.
+    """
+    root = tmp_path / "overlay-root"
+    node = root / "node_delegation_code_budget_compute"
+    node.mkdir(parents=True, exist_ok=True)
+    ceilings = {
+        backend: dict.fromkeys(("document", "summarization", "code_generation"), 65536)
+        for backend in ("local-coder", "local-heavy-reasoning")
+    }
+    (node / "overlay.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "class_budgets_s": {
+                    "document": 180,
+                    "summarization": 180,
+                    "code_generation": 600,
+                },
+                "sizing_margin": 1.5,
+                "round_up_to_s": 60,
+                "min_completed_samples": 3,
+                "ceiling_s": 600,
+                "input_ceilings": ceilings,
+            }
+        )
+    )
+    return root
+
+
 @pytest.mark.parametrize("task", ["document", "summarization", "code_generation"])
 def test_registered_local_url_is_on_the_unpinned_ladder(
     tmp_path: Path, task: str
@@ -79,14 +113,15 @@ def test_registered_local_url_is_on_the_unpinned_ladder(
             sys.executable,
             "-c",
             "from omnimarket.nodes.node_delegation_routing_reducer.handlers.handler_delegation_routing import first_eligible_tier, backend_id_for_tier; "
-            f"tier = first_eligible_tier({task!r}); "
+            f"tier = first_eligible_tier({task!r}, prompt='probe'); "
             f"assert tier == 'local', tier; "
-            f"assert backend_id_for_tier(tier, {task!r}) == 'local-url'",
+            f"assert backend_id_for_tier(tier, {task!r}, prompt='probe') == 'local-url'",
         ],
         env={
             "HOME": str(path.parent),
             "PATH": os.environ["PATH"],
             "BIFROST_OVERLAY_PATH": str(path),
+            "ONEX_SKILL_OVERLAY_ROOTS": str(_code_budget_overlay_root(tmp_path)),
             "PYTHONDONTWRITEBYTECODE": "1",
         },
         capture_output=True,

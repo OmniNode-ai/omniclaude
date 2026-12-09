@@ -79,6 +79,13 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_sibling_refresh_capture_metadata_omn13902.py tests/unit/hooks/test_hook_claude_capture_omn19513.py tests/unit/hooks/test_hook_payload_encryption_omn19513.py -q --no-cov -k "keeps_a_planted_credential or projects_omnimarkets or sealed_envelope_crosses or preserves_raw"
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn24302-pin-bump-ci-drift-fixed
+    description: The omnimarket and omnibase-core pin advance leaves the focused suites green. uv.lock records the omnibase-core version string the git build reports (so no run reinstalls it), the onex hooks CLI test sets the operator switch the new core needs to list that group, the delegation hook tests read the delegated answer where the hook now puts it, and the onboarding routing tests supply the code budget overlay and routing prompt the new omnimarket reads.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/skills/test_onboarding_local_ladder_omn20700.py tests/skills/test_lab_onboarding_byok_tier_omn21377.py tests/unit/hooks/scripts/test_delegation_hook_edges_omn23413.py tests/unit/hooks/scripts/test_delegation_hook_answers_omn23413.py tests/unit/hooks/scripts/test_prompt_delegation_ac33_omn23413.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
   - id: dod-deploy
     description: The registry is a Python literal read by the hook emit drainer on the host; the test files above assert its shape and no deployed service is needed on the hosted runner.
     source: manual
