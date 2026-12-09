@@ -10,6 +10,8 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+# OMN-26961: this change delivers the model guard half; AC3 (main-session guard) and AC5 (installed-hook readback) are not proven here and stay unbound.
+delivers: ["AC1", "AC2", "AC4"]
 requirements:
   - id: "req-omn26996-web-fetch"
     statement: "The built-in web-fetch agent passes the background model guard and the main-session Agent ban, and every other agent type stays gated. This change is the model guard half (AC1, AC2, AC4); the main-session ban half is a separate operator hook."
