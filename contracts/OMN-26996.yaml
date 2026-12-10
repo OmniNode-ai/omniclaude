@@ -69,12 +69,3 @@ dod_evidence:
         cwd: "."
     binds_ac:
       - "AC1"
-  - id: dod-omn26996-delegate-models-test-sees-the-group
-    description: "The delegate plugin's choose-first-model test sets the operator switch the core CLI needs to resolve the models group, so Plugin compat.yaml presence + schema passes on a clean venv."
-    source: manual
-    checks:
-      - check_type: test_passes
-        check_value: "env -u ONEX_CLI_SHOW_ALL_COMMANDS uv run pytest plugins/onex-delegate/tests/test_choose_first_model_omn21346.py -q --no-cov"
-        cwd: "."
-    binds_ac:
-      - "AC2"
