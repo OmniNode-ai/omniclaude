@@ -84,3 +84,40 @@ def test_deployed_registry_names_no_transform_for_the_four_topics(
     rules = [r for r in events[event_type]["fan_out"] if r["topic"] == topic]
     assert len(rules) == 1
     assert rules[0].get("transform") in (None, "passthrough")
+
+
+def _digests(text: str) -> set[str]:
+    import hashlib
+
+    raw = hashlib.sha256(text.encode("utf-8"))
+    return {raw.hexdigest(), f"sha256:{raw.hexdigest()}"}
+
+
+@pytest.mark.parametrize("event_type", sorted(FOUR))
+def test_ac2_default_settings_publish_no_digest_of_an_input_field(
+    event_type: str,
+) -> None:
+    """OMN-27212 AC2: no field of the published payload is a digest of an input field."""
+    rules = {r.topic_base: r for r in EVENT_REGISTRY[event_type].fan_out}
+    payload = _payload()
+    published = rules[FOUR[event_type]].apply_transform(deepcopy(payload))
+
+    input_digests: set[str] = set()
+    for value in payload.values():
+        if isinstance(value, str):
+            input_digests |= _digests(value)
+    assert not input_digests.intersection(
+        v for v in published.values() if isinstance(v, str)
+    )
+    assert set(published) == set(payload)
+
+
+@pytest.mark.parametrize("event_type", sorted(FOUR))
+def test_ac1_each_topic_publishes_known_text_unchanged(event_type: str) -> None:
+    """OMN-27212 AC1: prompt, command and assistant text cross each topic in full."""
+    rules = {r.topic_base: r for r in EVENT_REGISTRY[event_type].fan_out}
+    published = rules[FOUR[event_type]].apply_transform(_payload())
+    assert published["prompt"] == PROMPT
+    assert published["prompt_preview"] == PROMPT
+    assert published["command"] == COMMAND
+    assert published["assistant_text"] == ASSISTANT_TEXT
