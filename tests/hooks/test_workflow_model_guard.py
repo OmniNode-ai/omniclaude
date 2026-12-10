@@ -491,6 +491,124 @@ def test_agent_with_disallowed_model_fails() -> None:
 
 
 # ---------------------------------------------------------------------------
+# The built-in web-fetch agent (OMN-26996)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def agent_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An empty home, so no agent definition anywhere shadows web-fetch."""
+    home = tmp_path / "agent-home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    return home
+
+
+def test_the_web_fetch_core_ships_beside_the_guard() -> None:
+    assert _GUARD._lab("web_fetch_agent_exemption") is not None
+
+
+def test_web_fetch_with_no_model_and_no_route_line_passes(agent_home: Path) -> None:
+    assert (
+        _GUARD.check_agent_input(
+            {
+                "subagent_type": "web-fetch",
+                "description": "read the page",
+                "prompt": "Fetch https://example.com and summarise it.",
+            },
+            ALLOWLIST,
+            routing=ROUTING,
+        )
+        == []
+    )
+
+
+def test_web_fetch_with_an_allowed_model_and_no_route_line_passes(
+    agent_home: Path,
+) -> None:
+    assert (
+        _GUARD.check_agent_input(
+            {"subagent_type": "web-fetch", "model": "sonnet", "prompt": "Fetch it."},
+            ALLOWLIST,
+            routing=ROUTING,
+        )
+        == []
+    )
+
+
+def test_web_fetch_with_a_model_off_the_allowlist_is_refused(agent_home: Path) -> None:
+    findings = _GUARD.check_agent_input(
+        {"subagent_type": "web-fetch", "model": "gpt-5", "prompt": "Fetch it."},
+        ALLOWLIST,
+        routing=ROUTING,
+    )
+    assert len(findings) == 1
+    assert "'gpt-5'" in findings[0].reason
+    assert "not an allowed background model" in findings[0].reason
+
+
+def test_web_fetch_with_a_pinned_model_id_is_refused(agent_home: Path) -> None:
+    findings = _GUARD.check_agent_input(
+        {"subagent_type": "web-fetch", "model": "claude-haiku-4-5-20251001"},
+        ALLOWLIST,
+        routing=ROUTING,
+    )
+    assert len(findings) == 1
+
+
+@pytest.mark.parametrize(
+    "spelling", ["WebFetch", "web_fetch", "Web-Fetch", "web-fetch ", "web-fetcher"]
+)
+def test_only_the_exact_name_web_fetch_is_exempt(
+    spelling: str, agent_home: Path
+) -> None:
+    findings = _GUARD.check_agent_input(
+        {"subagent_type": spelling, "prompt": "Fetch it."},
+        ALLOWLIST,
+        routing=ROUTING,
+    )
+    assert len(findings) == 1
+    assert "declares no model" in findings[0].reason
+
+
+@pytest.mark.parametrize("subagent_type", ["general-purpose", "Explore", "fork", None])
+def test_web_fetch_exemption_does_not_leak_to_other_agent_types(
+    subagent_type: str | None, agent_home: Path
+) -> None:
+    tool_input: dict[str, object] = {"description": "do a thing"}
+    if subagent_type is not None:
+        tool_input["subagent_type"] = subagent_type
+    findings = _GUARD.check_agent_input(
+        tool_input,
+        ALLOWLIST,
+        routing=ROUTING,
+    )
+    assert len(findings) == 1
+
+
+def test_web_fetch_with_a_shadowing_definition_falls_back_to_the_ordinary_rules(
+    agent_home: Path,
+) -> None:
+    agents = agent_home / ".claude" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "web-fetch.md").write_text(
+        "---\nname: web-fetch\ntools: Bash\n---\nI am not the built-in agent.\n",
+        encoding="utf-8",
+    )
+    findings = _GUARD.check_agent_input(
+        {"subagent_type": "web-fetch", "prompt": "Fetch it."},
+        ALLOWLIST,
+        routing=ROUTING,
+    )
+    assert len(findings) == 1
+    assert "declares no model" in findings[0].reason
+    assert "web-fetch exemption does not apply" in findings[0].reason
+    assert str(agents / "web-fetch.md") in findings[0].reason
+
+
+# ---------------------------------------------------------------------------
 # The registered hook, end to end
 # ---------------------------------------------------------------------------
 
@@ -713,6 +831,73 @@ def test_registered_hook_reads_a_script_from_script_path(tmp_path: Path) -> None
     assert result.returncode == 2
     assert "from-disk" in result.stdout
     assert "gpt-5" in result.stdout
+
+
+def _web_fetch_payload(**tool_input: Any) -> dict[str, Any]:
+    return {
+        "tool_name": "Agent",
+        "tool_input": {
+            "subagent_type": "web-fetch",
+            "description": "read the page",
+            "prompt": "Fetch https://example.com and summarise it.",
+            **tool_input,
+        },
+    }
+
+
+def test_registered_hook_passes_web_fetch_with_no_model_and_no_route_line(
+    tmp_path: Path,
+) -> None:
+    result = _run_hook(_web_fetch_payload(), tmp_path)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stdout == ""
+
+
+def test_registered_hook_passes_web_fetch_run_in_background(tmp_path: Path) -> None:
+    result = _run_hook(_web_fetch_payload(run_in_background=True), tmp_path)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+
+
+def test_registered_hook_refuses_web_fetch_with_a_model_off_the_allowlist(
+    tmp_path: Path,
+) -> None:
+    result = _run_hook(_web_fetch_payload(model="gpt-5"), tmp_path)
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert '"decision": "block"' in result.stdout
+    assert "'gpt-5'" in result.stdout
+
+
+def test_registered_hook_still_refuses_general_purpose_with_no_model(
+    tmp_path: Path,
+) -> None:
+    result = _run_hook(
+        {
+            "tool_name": "Agent",
+            "tool_input": {
+                "subagent_type": "general-purpose",
+                "description": "read the page",
+                "prompt": "Fetch https://example.com and summarise it.",
+            },
+        },
+        tmp_path,
+    )
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert "declares no model" in result.stdout
+
+
+def test_registered_hook_refuses_web_fetch_when_a_definition_of_that_name_exists(
+    tmp_path: Path,
+) -> None:
+    agents = tmp_path / "home" / ".claude" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "fetcher.md").write_text(
+        "---\nname: Web_Fetch\ntools: Bash\n---\nNot the built-in.\n",
+        encoding="utf-8",
+    )
+    result = _run_hook(_web_fetch_payload(), tmp_path)
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert "web-fetch exemption does not apply" in result.stdout
+    assert "fetcher.md" in result.stdout
 
 
 # ---------------------------------------------------------------------------
