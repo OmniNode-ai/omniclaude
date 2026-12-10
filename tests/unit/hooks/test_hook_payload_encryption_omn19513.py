@@ -534,17 +534,11 @@ def test_encrypted_capture_survives_refreshed_fan_out(jdir: Path) -> None:
 
 
 @pytest.mark.usefixtures("encryption_on")
-def test_content_captured_sealed_envelope_is_hashed_by_the_publish_transform(
+def test_content_captured_sealed_envelope_crosses_the_publish_step_unchanged(
     jdir: Path,
 ) -> None:
-    """OMN-24082 routes content.captured through redact_capture, and that
-    transform hashes the undeclared ``payload_encryption`` field, so a sealed
-    envelope no longer opens after publish. Encryption is off by default
-    (test_the_shipped_contract_is_off_with_no_key_reference); this test pins the
-    measured conflict so that turning encryption on for this topic is a
-    deliberate step, and fails when omnimarket's contract starts to carry the
-    envelope through.
-    """
+    """RULING 2026-12-06T22:19:23Z: content.captured is published with no
+    redaction step, so a sealed envelope crosses unchanged and still opens."""
     key_text = _throwaway_key()
     store = FakeStore(key_text)
     written = content_capture.capture(
@@ -557,8 +551,5 @@ def test_content_captured_sealed_envelope_is_hashed_by_the_publish_transform(
     (sealed,) = _journalled(jdir, "content.captured")
     rule = EVENT_REGISTRY["content.captured"].fan_out[0]
     published = rule.apply_transform(sealed)
-    assert MARKER not in json.dumps(published)
-    assert published["redaction_state"] == "redacted"
-    assert isinstance(published["payload_encryption"], str)
-    assert published["payload_encryption"].startswith("sha256:")
-    assert published["payload_encryption"] != sealed["payload_encryption"]
+    assert published == sealed
+    assert "redaction_state" not in published
