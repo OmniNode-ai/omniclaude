@@ -1,0 +1,29 @@
+schema_version: "1.0.0"
+ticket_id: OMN-27212
+title: Every Claude Code hook topic publishes the full payload, with no redaction or digest-only fields
+summary: >-
+  RULING 2026-12-04T18:43:06Z, amended 2026-12-06T22:19:23Z: every Claude Code hook event is captured with its full payload, with no redaction. The registry rules for session.started, session.ended, prompt.submitted and tool.executed, in the Python registry and in the deployed registry the emit daemon loads, no longer name redact_capture, so a prompt, a command and an assistant text cross each topic unchanged and no field is a digest of an input field.
+is_seam_ticket: true
+interface_change: true
+interfaces_touched:
+  - topics
+  - events
+delivers:
+  - AC1
+  - AC2
+evidence_requirements:
+  - kind: tests
+    description: The full-payload tests pass at the head and fail at the merge base.
+    command: uv run pytest tests/hooks/test_hook_topics_full_payload_omn18893.py tests/hooks/test_event_registry.py tests/hooks/test_all_class_capture_registration.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27212-four-topics-full-payload
+    description: AC1 and AC2. A planted credential, a command and an assistant text cross each of the four topics unchanged, and no published field is a digest of an input field.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_hook_topics_full_payload_omn18893.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
