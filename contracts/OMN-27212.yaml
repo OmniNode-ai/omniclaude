@@ -11,6 +11,14 @@ interfaces_touched:
 delivers:
   - AC1
   - AC2
+requirements:
+  - id: req-omn27212-full-payload
+    statement: The four hook topics publish the full payload with no redaction or digest.
+    acceptance:
+      - id: AC1
+        statement: 'AC1: the four hook topics (session started, session ended, prompt submitted, tool executed) publish the prompt, command and assistant text in full, not a digest -- falsifier: a test emits each of the four events with known text and asserts the published payload carries that text unchanged'
+      - id: AC2
+        statement: 'AC2: no redaction or hashing default remains on the hook emit path -- falsifier: a test with the default settings asserts no field of the published payload is a digest of an input field'
 evidence_requirements:
   - kind: tests
     description: The full-payload tests pass at the head and fail at the merge base.
