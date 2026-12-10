@@ -52,7 +52,12 @@ def _env(tmp_path: Path, ledger: Path | None = None) -> dict[str, str]:
         HOME=str(tmp_path),
     )
     if ledger is not None:
-        env["ONEX_LEDGER_PATH"] = str(ledger)
+        # The grant is read through the ledger reader node, run as
+        # ``<interpreter> -m <reader module> ...``; this interpreter answers with the rows.
+        reader = tmp_path / "fake_ledger_reader"
+        reader.write_text(f'#!/bin/sh\ncat "{ledger}"\n', encoding="utf-8")
+        reader.chmod(0o755)
+        env["ONEX_LEDGER_BUS_APPEND_COMMAND"] = str(reader)
     return env
 
 

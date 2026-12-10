@@ -143,7 +143,13 @@ def test_dev_runtime_mutation_could_not_judge_lab_host_admits_under_grant(
     tmp_path: Path,
 ) -> None:
     env = _lab_env(tmp_path, registry_venv=True)
-    env["ONEX_LEDGER_PATH"] = str(_grant_ledger(tmp_path))
+    ledger = _grant_ledger(tmp_path)
+    # The grant is read through the ledger reader node, run as
+    # ``<interpreter> -m <reader module> ...``; this interpreter answers with the rows.
+    reader = tmp_path / "fake_ledger_reader"
+    reader.write_text(f'#!/bin/sh\ncat "{ledger}"\n', encoding="utf-8")
+    reader.chmod(0o755)
+    env["ONEX_LEDGER_BUS_APPEND_COMMAND"] = str(reader)
     result = _run(RECORDED_RECREATE, env)
     assert result.returncode == 0, (result.stdout, result.stderr)
     assert "OMN-21795" not in result.stdout + result.stderr
