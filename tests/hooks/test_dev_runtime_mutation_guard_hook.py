@@ -53,6 +53,14 @@ def _env(tmp_path: Path, ledger: Path | None = None) -> dict[str, str]:
     )
     if ledger is not None:
         env["ONEX_LEDGER_PATH"] = str(ledger)
+        # The grant source reads rows through the ledger reader node, run as
+        # `<first word of ONEX_LEDGER_BUS_APPEND_COMMAND> -m <reader module> ...`
+        # (omnimarket adapter_work_ledger_rows_reader). The stand-in prints the
+        # fixture ledger's rows the way the bus-fed projection would.
+        reader = tmp_path / "ledger-reader.sh"
+        reader.write_text(f'#!/bin/sh\ncat "{ledger}"\n', encoding="utf-8")
+        reader.chmod(0o755)
+        env["ONEX_LEDGER_BUS_APPEND_COMMAND"] = str(reader)
     return env
 
 
