@@ -72,10 +72,6 @@ def test_skill_started_and_completed_use_the_real_hook_boundaries() -> None:
 def test_all_content_bearing_producers_use_the_contract_transform() -> None:
     registry = yaml.safe_load(_EVENT_REGISTRY.read_text(encoding="utf-8"))
     expected = {
-        "session.started": "onex.evt.omniclaude.session-started.v1",
-        "session.ended": "onex.evt.omniclaude.session-ended.v1",
-        "prompt.submitted": "onex.evt.omniclaude.prompt-submitted.v1",
-        "tool.executed": "onex.evt.omniclaude.tool-executed.v1",
         "skill.started": "onex.evt.omniclaude.skill-started.v1",
         "skill.completed": "onex.evt.omniclaude.skill-completed.v1",
         "tool.output.captured": "onex.evt.omnimarket.tool-output-captured.v1",
@@ -85,6 +81,17 @@ def test_all_content_bearing_producers_use_the_contract_transform() -> None:
         rules = registry["events"][event]["fan_out"]
         rule = next(rule for rule in rules if rule["topic"] == topic)
         assert rule.get("transform") == "redact_capture"
+
+    # OMN-18893: the four lifecycle, prompt and tool routes carry the full payload.
+    for event, topic in {
+        "session.started": "onex.evt.omniclaude.session-started.v1",
+        "session.ended": "onex.evt.omniclaude.session-ended.v1",
+        "prompt.submitted": "onex.evt.omniclaude.prompt-submitted.v1",
+        "tool.executed": "onex.evt.omniclaude.tool-executed.v1",
+    }.items():
+        rules = registry["events"][event]["fan_out"]
+        rule = next(rule for rule in rules if rule["topic"] == topic)
+        assert rule.get("transform") is None
 
 
 def test_new_semantic_capture_producers_supply_their_required_fields() -> None:
