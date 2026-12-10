@@ -133,13 +133,19 @@ def test_the_ladder_opens_on_the_key_rather_than_a_platform_rung(
         evidence_db_path=tmp_path / "evidence.sqlite",
         effect_process_boundary=False,
     )
-    first = port._resolve_initial_backend(
-        "document",
-        roi_overlay=None,
-        backend_id=None,
-        spread_key="omn-21377",
-        quota_state=None,
-    )
+    # A resolution outside a dispatch has no active prompt and raises, so the
+    # test routes the way a dispatch does: with the prompt set for the call.
+    prompt_token = port_mod._ACTIVE_PROMPT.set("Explain how TCP and UDP differ.")
+    try:
+        first = port._resolve_initial_backend(
+            "document",
+            roi_overlay=None,
+            backend_id=None,
+            spread_key="omn-21377",
+            quota_state=None,
+        )
+    finally:
+        port_mod._ACTIVE_PROMPT.reset(prompt_token)
 
     assert first.backend_id == "byok-gemini"
     assert first.backend_id != "cloud-gemini-flash"

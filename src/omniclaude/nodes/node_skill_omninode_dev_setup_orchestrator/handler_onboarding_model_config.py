@@ -15,6 +15,21 @@ from omniclaude.nodes.node_skill_omninode_dev_setup_orchestrator.models.model_on
     ModelOnboardingModelConfigResult,
 )
 
+# The task classes the packaged `local` tier offers its rungs for.
+_LOCAL_URL_TASK_CLASSES: tuple[str, ...] = (
+    "code_generation",
+    "refactor",
+    "validator_generation",
+    "test",
+    "research",
+    "reasoning",
+    "complex_reasoning",
+    "planning",
+    "review",
+    "document",
+    "summarization",
+)
+
 
 class HandlerOnboardingModelConfig:
     """Own model configuration file reads and the atomic placement write."""
@@ -80,10 +95,14 @@ class HandlerOnboardingModelConfig:
         entry = next(b for b in data["backends"] if b.get("backend_id") == "local-url")
         if "placement" in entry:
             return
+        # The routing package no longer ships the house's local rungs, so there
+        # is no `local-coder` rung to mirror (apply_backend_placements refuses a
+        # fallback_for naming a rung its tier does not declare). The URL is a
+        # rung of its own that names every class it serves.
         placement = {
             "tier": "local",
-            "fallback_for": ["local-coder", "local-heavy-reasoning"],
             "max_context_tokens": 8192,
+            "use_for": list(_LOCAL_URL_TASK_CLASSES),
         }
         # Source marks preserve comments and every unrelated route. Refuse a
         # layout that cannot accept the insertion before replacing any bytes.

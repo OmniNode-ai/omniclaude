@@ -101,7 +101,9 @@ def test_a_delegated_task_comes_back_with_the_models_answer(tmp_path: Path) -> N
     assert lines[0].startswith("DELEGATED: ")
     assert "answered by Qwen3.8-27B" in lines[0]
     assert "553d07cd" in lines[0]
-    assert _ANSWER in lines
+    # The answer rides the last line, a deny envelope whose reason carries it.
+    reason = json.loads(lines[-1])["hookSpecificOutput"]["permissionDecisionReason"]
+    assert _ANSWER in reason
 
 
 def test_a_failed_delegation_passes_the_task_through(tmp_path: Path) -> None:

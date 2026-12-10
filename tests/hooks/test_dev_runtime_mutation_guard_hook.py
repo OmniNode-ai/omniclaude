@@ -31,6 +31,19 @@ PLANTED_RECREATE = (
 )
 
 
+def _ledger_reader_standin(tmp_path: Path, ledger: Path) -> str:
+    """A stand-in for the work-ledger reader node: it ignores its arguments and prints the
+    rows of the fixture ledger file. The guard reads rows through the reader (the first word
+    of ONEX_LEDGER_BUS_APPEND_COMMAND), never from a ledger path."""
+    reader = tmp_path / "ledger_reader_standin"
+    reader.write_text(
+        f"#!/bin/sh\ncat '{ledger}'\n",
+        encoding="utf-8",
+    )
+    reader.chmod(0o755)
+    return str(reader)
+
+
 def _env(tmp_path: Path, ledger: Path | None = None) -> dict[str, str]:
     env = {
         key: value
@@ -53,6 +66,7 @@ def _env(tmp_path: Path, ledger: Path | None = None) -> dict[str, str]:
     )
     if ledger is not None:
         env["ONEX_LEDGER_PATH"] = str(ledger)
+        env["ONEX_LEDGER_BUS_APPEND_COMMAND"] = _ledger_reader_standin(tmp_path, ledger)
     return env
 
 

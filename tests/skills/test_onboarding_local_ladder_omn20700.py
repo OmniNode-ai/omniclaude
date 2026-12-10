@@ -66,6 +66,10 @@ def _place(
     return path, done
 
 
+# The routing authority admits a rung against the prompt it is routing.
+_PROMPT = "Explain how TCP and UDP differ."
+
+
 @pytest.mark.parametrize("task", ["document", "summarization", "code_generation"])
 def test_registered_local_url_is_on_the_unpinned_ladder(
     tmp_path: Path, task: str
@@ -79,9 +83,9 @@ def test_registered_local_url_is_on_the_unpinned_ladder(
             sys.executable,
             "-c",
             "from omnimarket.nodes.node_delegation_routing_reducer.handlers.handler_delegation_routing import first_eligible_tier, backend_id_for_tier; "
-            f"tier = first_eligible_tier({task!r}); "
+            f"tier = first_eligible_tier({task!r}, prompt={_PROMPT!r}); "
             f"assert tier == 'local', tier; "
-            f"assert backend_id_for_tier(tier, {task!r}) == 'local-url'",
+            f"assert backend_id_for_tier(tier, {task!r}, prompt={_PROMPT!r}) == 'local-url'",
         ],
         env={
             "HOME": str(path.parent),
