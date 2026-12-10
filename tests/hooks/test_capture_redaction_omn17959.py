@@ -121,36 +121,29 @@ def test_generator_maps_the_exact_daemon_transform_name() -> None:
     assert TRANSFORM_NAME_TO_CALLABLE["redact_capture"] == "redact_capture"
 
 
-def test_prompt_submitted_evt_rule_uses_redact_capture() -> None:
-    """The OMN-16019 disclosure surface now carries the contract transform."""
+def test_prompt_submitted_evt_rule_carries_the_full_payload() -> None:
+    """OMN-18893, RULING 2026-12-06T22:19:23Z: no redaction on this route."""
     rules = {
         rule.topic_base: rule for rule in EVENT_REGISTRY["prompt.submitted"].fan_out
     }
-    assert rules[TopicBase.PROMPT_SUBMITTED].transform is redact_capture
+    assert rules[TopicBase.PROMPT_SUBMITTED].transform is None
 
 
-def test_tool_executed_rule_uses_redact_capture() -> None:
-    """The OMN-16979 relay-crossing topic is no longer transform-less."""
+def test_tool_executed_rule_carries_the_full_payload() -> None:
     rules = {rule.topic_base: rule for rule in EVENT_REGISTRY["tool.executed"].fan_out}
-    assert rules[TopicBase.TOOL_EXECUTED].transform is redact_capture
+    assert rules[TopicBase.TOOL_EXECUTED].transform is None
 
 
 def test_fan_out_rule_applies_the_topic_scoped_transform() -> None:
-    """``apply_transform`` must hand the transform its own rule's topic.
+    """``apply_transform`` hands a topic-scoped transform its own rule's topic.
 
-    A topic-blind call cannot select the right per-topic policy, and the two
-    governed topics have materially different ones (``prompt_preview`` is
-    shape-only on one and undeclared on the other).
+    Exercised on a route that still names ``redact_capture``.
     """
-    rules = {
-        rule.topic_base: rule for rule in EVENT_REGISTRY["prompt.submitted"].fan_out
-    }
-    result = rules[TopicBase.PROMPT_SUBMITTED].apply_transform(
-        {"session_id": "s-1", "prompt": "hello world", "prompt_preview": "hello world"}
-    )
-    assert "prompt" not in result
-    assert result["session_id"] == "s-1"
-    assert result["prompt_preview"] == {"type": "str", "length": 11}
+    rules = {rule.topic_base: rule for rule in EVENT_REGISTRY["skill.started"].fan_out}
+    rule = rules[TopicBase.SKILL_STARTED]
+    assert rule.transform is redact_capture
+    result = rule.apply_transform({"run_id": "r-1", "skill_name": "x"})
+    assert result["run_id"] == "r-1"
 
 
 # ---------------------------------------------------------------------------

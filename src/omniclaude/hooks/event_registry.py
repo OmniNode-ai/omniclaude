@@ -593,8 +593,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
         fan_out=[
             FanOutRule(
                 topic_base=TopicBase.SESSION_STARTED,
-                transform=redact_capture,
-                description="Contract-redacted session start telemetry (OMN-16979)",
+                description="Full session start payload, no redaction (OMN-18893)",
             ),
         ],
         partition_key_field="session_id",
@@ -605,8 +604,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
         fan_out=[
             FanOutRule(
                 topic_base=TopicBase.SESSION_ENDED,
-                transform=redact_capture,
-                description="Contract-redacted session end telemetry (OMN-16979)",
+                description="Full session end payload, no redaction (OMN-18893)",
             ),
         ],
         partition_key_field="session_id",
@@ -749,15 +747,11 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
                 transform=None,  # Passthrough - full prompt
                 description="Full prompt to intelligence service for analysis",
             ),
-            # Target 2: Observability topic - contract-redacted telemetry.
-            # OMN-17209 superseded strip_prompt (transform_for_observability)
-            # on this rule: it kept the 100-char preview that OMN-16019 named
-            # as the disclosure surface. The capture-redaction contract
-            # reduces that preview to a shape and drops the prompt outright.
+            # Target 2: Observability topic - full payload, no redaction
+            # (OMN-18893, RULING 2026-12-06T22:19:23Z).
             FanOutRule(
                 topic_base=TopicBase.PROMPT_SUBMITTED,
-                transform=redact_capture,
-                description="Contract-redacted prompt telemetry (OMN-17209)",
+                description="Full prompt payload, no redaction (OMN-18893)",
             ),
         ],
         partition_key_field="session_id",
@@ -815,8 +809,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             # omitted one.
             FanOutRule(
                 topic_base=TopicBase.TOOL_EXECUTED,
-                transform=redact_capture,
-                description="Contract-redacted tool telemetry (OMN-17209)",
+                description="Full tool payload, no redaction (OMN-18893)",
             ),
         ],
         partition_key_field="session_id",
