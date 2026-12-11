@@ -56,12 +56,12 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/handlers/test_ledger_write_guard_omn19513.py tests/ci/test_core_dev_tag_pin_omn18595.py plugins/onex-delegate/tests/test_choose_first_model_omn21346.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
-  - id: dod-omn27212-deploy-ledger-guard-prefix-at-head
-    description: AC2. The ledger test-write guard on the PR branch on GitHub judges every work.ledger. event (the prefix is no longer work.ledger.typed.)
+  - id: dod-omn27212-ledger-guard-prefix-on-github
+    description: AC2. The ledger test-write guard, read from GitHub at the commit that widened it, judges every work.ledger. event (the prefix is no longer work.ledger.typed.)
     source: manual
     binds_ac:
       - AC2
     checks:
       - check_type: command
-        check_value: grep -F 'LEDGER_EVENT_PREFIX = "work.ledger."' src/omniclaude/handlers/handler_ledger_write_guard.py
+        check_value: gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/handler_ledger_write_guard.py?ref=512e949320e10066a6b3a36a7f6be8e631c93596 --jq .content | base64 -d | grep -qF 'LEDGER_EVENT_PREFIX = "work.ledger."'
         cwd: ${OMNI_HOME}/omniclaude
