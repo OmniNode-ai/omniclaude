@@ -134,8 +134,22 @@ def test_every_registry_event_that_fans_out_to_a_ledger_topic_is_judged() -> Non
     }
     assert ledger_events
     assert all(e.startswith(guard.LEDGER_EVENT_PREFIX) for e in ledger_events)
-    typed = {e for e in EVENT_REGISTRY if e.startswith(guard.LEDGER_EVENT_PREFIX)}
-    assert typed == ledger_events
+    judged = {e for e in EVENT_REGISTRY if e.startswith(guard.LEDGER_EVENT_PREFIX)}
+    assert judged == ledger_events
+
+
+def test_the_accepted_row_event_through_a_real_socket_is_refused(
+    world: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OMN-27212: work.ledger.row_accepted fans out to a canonical ledger topic, so it is judged."""
+    client = with_client(monkeypatch, tmp_path / "real-emit.sock")
+    args = type(
+        "Args",
+        (),
+        {"payload": "{}", "timeout": None, "event_type": "work.ledger.row_accepted"},
+    )
+    assert emit_client_wrapper._cli_emit(args) == 79
+    assert client.emitted == []
 
 
 def test_the_suite_gives_each_test_a_scratch_ledger_and_no_bus() -> None:

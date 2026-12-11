@@ -45,7 +45,7 @@ from pathlib import Path
 GUARD_NAME = "ledger-test-write-guard"
 TEST_CONTEXT_ENV = "ONEX_TEST_CONTEXT"
 EXIT_TEST_WRITE_REFUSED = 79
-LEDGER_EVENT_PREFIX = "work.ledger.typed."
+LEDGER_EVENT_PREFIX = "work.ledger."
 CANONICAL_TOPIC = re.compile(
     r"^onex\.(?:evt|cmd)\.omnimarket\.work-ledger-[a-z0-9-]+\.v\d+$"
 )

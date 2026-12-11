@@ -79,10 +79,18 @@ def home(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _onex() -> str:
-    found = Path(sys.executable).parent / "onex"
-    assert found.exists(), f"no onex console script beside {sys.executable}"
-    return str(found)
+def _onex() -> list[str]:
+    """The core CLI the `onex` console script hands over to once somebody is signed in.
+
+    The console script refuses every command but a short list while nobody is signed in
+    (omnimarket node_onex_sign_in_effect, OMN-25070), and a scratch home holds no session.
+    The commands under test only touch the local routes file, so the test runs the core
+    CLI the script runs after its sign-in check.
+    """
+    assert (Path(sys.executable).parent / "onex").exists(), (
+        f"no onex console script beside {sys.executable}"
+    )
+    return [sys.executable, "-m", "omnibase_core.cli.cli_commands"]
 
 
 def _run(argv: list[str], home: Path) -> subprocess.CompletedProcess[str]:
@@ -91,7 +99,7 @@ def _run(argv: list[str], home: Path) -> subprocess.CompletedProcess[str]:
     # switch makes it resolvable, as the delegation hook tests set it too.
     env = {**os.environ, "HOME": str(home), "ONEX_CLI_SHOW_ALL_COMMANDS": "1"}
     return subprocess.run(
-        [_onex(), *argv[1:]],
+        [*_onex(), *argv[1:]],
         capture_output=True,
         text=True,
         env=env,

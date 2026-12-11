@@ -534,7 +534,7 @@ def emit_event(
 
     # OMN-19513: a test process never emits a v2 work-ledger event through a daemon that
     # reaches the real topics. The one deliberate raise in this "never raises" function.
-    if event_type.startswith("work.ledger.typed."):
+    if event_type.startswith("work.ledger."):
         guard = _ledger_write_guard()
         if guard is not None:
             guard.check_emit_event(event_type, client._socket_path)
