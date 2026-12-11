@@ -1,0 +1,71 @@
+schema_version: "1.0.0"
+ticket_id: OMN-26996
+title: "The built-in web-fetch agent passes the background model guard and the main-session Agent ban, and every other agent type stays gated"
+summary: >
+  This PR covers the model guard half of the ticket (AC1 to AC4 for this hook) and does not finish it
+  (the user-level main-session ban and the install readback stay open on the ticket and are not criteria of this contract). The model guard now
+  lets the built-in web-fetch agent through with no model and no ROUTE line, keeps the allowlist for a
+  model it names, and refuses the exemption while an agent definition named web-fetch exists or a
+  definition location cannot be read. Every other subagent type is judged as before.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+# This change delivers AC1, AC2 and AC4 (the model guard half). AC3 (main-session guard) and AC5 (installed-hook readback) are not proven here and are not listed. The pinned ModelTicketContract forbids a top-level delivers key.
+requirements:
+  - id: "req-omn26996-web-fetch"
+    statement: "The built-in web-fetch agent passes the background model guard and the main-session Agent ban, and every other agent type stays gated. This change is the model guard half (AC1, AC2, AC4); the main-session ban half is a separate operator hook."
+    acceptance:
+      - id: "AC1"
+        statement: "AC1: the model guard passes an Agent call with subagent_type web-fetch and no ROUTE line and no model, and refuses web-fetch with a model off the allowlist -- falsifier: uv run pytest tests/hooks/test_workflow_model_guard.py -k web_fetch -q"
+      - id: "AC2"
+        statement: "AC2: the model guard still refuses general-purpose with no model, and every other subagent type, exactly as before -- falsifier: uv run pytest tests/hooks/test_workflow_model_guard.py -k web_fetch -q"
+      - id: "AC4"
+        statement: "AC4: both hooks refuse the exemption when a definition named web-fetch exists in a scanned location -- falsifier: uv run pytest tests/hooks/test_web_fetch_agent_exemption.py -q"
+evidence_requirements:
+  - kind: tests
+    description: "The model guard passes web-fetch with no model and no ROUTE line, refuses it on a model off the allowlist, still refuses general-purpose with no model, and refuses the exemption when a definition named web-fetch exists."
+    command: "uv run pytest tests/hooks/test_web_fetch_agent_exemption.py tests/hooks/test_workflow_model_guard.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn26996-web-fetch-passes
+    description: "An Agent call with subagent_type web-fetch, no model and no ROUTE line passes the guard, with or without run_in_background; a model it names must be on the allowlist."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_workflow_model_guard.py -q --no-cov -k web_fetch"
+        cwd: "."
+    binds_ac:
+      - "AC1"
+  - id: dod-omn26996-other-types-gated
+    description: "general-purpose, fork, every other subagent type and every other spelling of the name are judged exactly as before."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_workflow_model_guard.py -q --no-cov -k 'web_fetch or only_the_exact_name'"
+        cwd: "."
+    binds_ac:
+      - "AC2"
+  - id: dod-omn26996-shadowing-definition-refused
+    description: "A definition named web-fetch in the user, project, managed, installed-plugin or manifest-named locations, an unreadable location or an oversized scan refuses the exemption, and the registered hook script refuses the call with the reason."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_web_fetch_agent_exemption.py -q --no-cov"
+        cwd: "."
+    binds_ac:
+      - "AC4"
+  - id: dod-omn26996-deploy-exemption-module-present
+    description: "The exemption core module is present at the PR head, read from the checked-out tree; the file is absent at the merge base, so the check fails there."
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "grep -q '^def is_web_fetch_dispatch' src/omniclaude/handlers/web_fetch_agent_exemption.py"
+        cwd: "."
+      - check_type: command
+        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/web_fetch_agent_exemption.py?ref=6a1992983d78fdeaf1afa7cb3c8126caaa302d42' --jq .content | base64 -d | grep -c '^def is_web_fetch_dispatch' | grep -qv '^0$'"
+        cwd: "."
+    binds_ac:
+      - "AC1"

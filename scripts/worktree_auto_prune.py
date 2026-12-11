@@ -11,7 +11,7 @@ rolling work ledger, hands them to the **pure** predicate in
 Why this exists
 ---------------
 Pruning is keyed to **what the worktree HOLDS** — operator ruling 2026-09-14,
-``docs/tracking/ROLLING_WORK_LEDGER.md`` line 7870. A worktree is removable when
+the rolling work ledger, line 7870. A worktree is removable when
 it is clean and zero commits ahead with no open ledger ``CLAIM``, or clean with a
 MERGED pull request and no open ``CLAIM``. The ticket's own state decides
 nothing: an empty or fully-merged worktree carries no work whatever the ticket
@@ -2107,7 +2107,7 @@ class ModelStaleDirtyRow(BaseModel):
     The lost-work hazard class [OMN-18688 AC4]. It is REPORT-ONLY: no field
     here is read by any removal path, and the age bar decides only which dirty
     rows are named, never what is deleted (operator consent row
-    ``docs/tracking/ROLLING_WORK_LEDGER.md:4236``: "age (7 days) is an alarm
+    the rolling work ledger (line 4236): "age (7 days) is an alarm
     input, never a deletion key").
     """
 
@@ -2559,7 +2559,7 @@ def render_report(
         f"Dirty tree, no open pull request, last commit older than {bar} day(s).",
         "**Never removed, by any flag.** The age bar decides only which dirty",
         "rows are NAMED here; it is an alarm input and never a deletion key",
-        "(operator consent row, `docs/tracking/ROLLING_WORK_LEDGER.md:4236`).",
+        "(operator consent row, the rolling work ledger, line 4236).",
         "",
         "Each row is listed individually rather than counted, because a count",
         "is the one rendering under which somebody's uncommitted work goes",

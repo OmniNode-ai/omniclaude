@@ -68,25 +68,25 @@ compat_get() {
 # Floor for the package that registers the subcommands (omnibase-infra).
 MIN_VERSION="$(compat_get min_version)"
 DELEGATE_PKG="$(compat_get package)"
-# Floor for the package that ships the `onex` executable itself (omnibase-core).
+# Floor for the package that ships the `onex` command (omninode-onex).
 # This is the one `onex --version` actually reports.
 CONSOLE_PKG="$(compat_get console_script_package)"
 CONSOLE_MIN="$(compat_get console_script_min_version)"
 INSTALL_HINT="$(compat_get install_hint)"
+INSTALL_HINT_PIPX="$(compat_get install_hint_pipx)"
 if [[ -z "${MIN_VERSION:-}" || -z "${CONSOLE_MIN:-}" ]]; then
     exit 0
 fi
 : "${DELEGATE_PKG:=omnibase-infra}"
-: "${CONSOLE_PKG:=omnibase-core}"
-: "${INSTALL_HINT:=uv tool install --python 3.12 --with '${DELEGATE_PKG}>=${MIN_VERSION}' '${CONSOLE_PKG}>=${CONSOLE_MIN}'}"
+: "${CONSOLE_PKG:=omninode-onex}"
+: "${INSTALL_HINT:=uv tool install --python 3.12 --no-build '${CONSOLE_PKG}>=${CONSOLE_MIN}'}"
+: "${INSTALL_HINT_PIPX:=pipx install --python 3.12 '${CONSOLE_PKG}>=${CONSOLE_MIN}'}"
 
 if ! command -v onex >/dev/null 2>&1; then
     printf '\n[onex-cli-pin] onex CLI not found on PATH.\n' >&2
-    printf '[onex-cli-pin]   Required: %s >= %s (ships the `onex` executable)\n' "$CONSOLE_PKG" "$CONSOLE_MIN" >&2
-    printf '[onex-cli-pin]              + %s >= %s (registers the subcommands)\n' "$DELEGATE_PKG" "$MIN_VERSION" >&2
+    printf '[onex-cli-pin]   Required: %s >= %s (ships the `onex` command)\n' "$CONSOLE_PKG" "$CONSOLE_MIN" >&2
     printf '[onex-cli-pin]   Install:  %s\n' "$INSTALL_HINT" >&2
-    printf '[onex-cli-pin]   or pipx:  pipx install --python 3.12 '"'"'%s>=%s'"'"' && pipx inject %s '"'"'%s>=%s'"'"'\n\n' \
-        "$CONSOLE_PKG" "$CONSOLE_MIN" "$CONSOLE_PKG" "$DELEGATE_PKG" "$MIN_VERSION" >&2
+    printf '[onex-cli-pin]   or pipx:  %s\n\n' "$INSTALL_HINT_PIPX" >&2
     exit 0
 fi
 
@@ -152,10 +152,9 @@ DELEGATE_VERSION="$(delegate_provider_version)" || DELEGATE_VERSION=""
 if [[ "$DELEGATE_VERSION" == "MISSING" ]]; then
     printf '\n[onex-cli-pin] `onex` is installed but %s is not in the same environment,\n' "$DELEGATE_PKG" >&2
     printf '[onex-cli-pin]   so `onex delegate` and the other subcommands do not exist.\n' >&2
-    printf '[onex-cli-pin]   Required: %s >= %s alongside %s.\n' "$DELEGATE_PKG" "$MIN_VERSION" "$CONSOLE_PKG" >&2
-    printf '[onex-cli-pin]   Fix:      %s\n' "$INSTALL_HINT" >&2
-    printf '[onex-cli-pin]   or pipx:  pipx inject %s '"'"'%s>=%s'"'"'\n\n' \
-        "$CONSOLE_PKG" "$DELEGATE_PKG" "$MIN_VERSION" >&2
+    printf '[onex-cli-pin]   Required: %s >= %s, which %s installs.\n' "$DELEGATE_PKG" "$MIN_VERSION" "$CONSOLE_PKG" >&2
+    printf '[onex-cli-pin]   Fix:      uv tool uninstall omnibase-core, then %s\n' "$INSTALL_HINT" >&2
+    printf '[onex-cli-pin]   or pipx:  pipx uninstall omnibase-core, then %s\n\n' "$INSTALL_HINT_PIPX" >&2
 elif [[ -n "$DELEGATE_VERSION" ]] && ver_lt "$DELEGATE_VERSION" "$MIN_VERSION"; then
     printf '\n[onex-cli-pin] %s %s is below the pin; subcommands may be missing.\n' \
         "$DELEGATE_PKG" "$DELEGATE_VERSION" >&2

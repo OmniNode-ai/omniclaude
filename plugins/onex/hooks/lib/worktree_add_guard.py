@@ -182,7 +182,7 @@ class _Roots:
 
     def sanctioned(self) -> tuple[Path, ...]:
         roots = (self.primary, *self.extra) if self.primary else self.extra
-        return tuple(Path(os.path.realpath(r)) for r in roots)
+        return tuple(dict.fromkeys(Path(os.path.realpath(r)) for r in roots))
 
     def describe(self) -> str:
         return " or ".join(str(r) for r in self.sanctioned())
@@ -945,9 +945,7 @@ def evaluate(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="OMN-19229 worktree add guard")
-    parser.add_argument(
-        "--root", required=True, help="canonical worktree root; empty when unresolvable"
-    )
+    parser.add_argument("--root", required=True, help="canonical root; empty if none")
     parser.add_argument(
         "--also-root",
         action="append",
@@ -976,7 +974,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         root = Path(args.root) if args.root else None
-        extra = [Path(r) for r in args.also_root if r]
+        # OMN-27328: ONEX_WORKTREES_EXTRA_ROOTS adds declared roots (absolute only).
+        declared = os.environ.get("ONEX_WORKTREES_EXTRA_ROOTS", "").split(":")
+        extra = [Path(r) for r in (*args.also_root, *declared) if r.startswith("/")]
         decision = evaluate(
             command, cwd=cwd, root=root, env=os.environ, extra_roots=extra
         )

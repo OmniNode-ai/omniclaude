@@ -137,6 +137,13 @@ def _run_main(
     return lines, code
 
 
+def _assert_deny_carries_answer(line: str) -> None:
+    """The last line is the deny envelope whose reason carries the delegated answer."""
+    output = json.loads(line)["hookSpecificOutput"]
+    assert output["permissionDecision"] == "deny"
+    assert _ANSWER in output["permissionDecisionReason"]
+
+
 def _tool_json(
     prompt: str,
     tool_name: str = "Agent",
@@ -171,7 +178,7 @@ def test_delegatable_emits_two_lines() -> None:
     assert code == 0
     assert len(lines) == 3  # DELEGATED, telemetry, the answer
     assert lines[0].startswith("DELEGATED:")
-    assert lines[2] == _ANSWER
+    _assert_deny_carries_answer(lines[2])
 
 
 @pytest.mark.unit
@@ -337,7 +344,8 @@ def test_telemetry_build_failure_does_not_crash() -> None:
 
     assert code == 0
     # The DELEGATED: line and the answer — no telemetry line when module unavailable
-    assert lines == [lines[0], _ANSWER]
+    assert len(lines) == 2
+    _assert_deny_carries_answer(lines[1])
     assert lines[0].startswith("DELEGATED:")
 
 
@@ -357,7 +365,8 @@ def test_telemetry_exception_during_build_does_not_crash() -> None:
                 lines, code = _run_main(_tool_json("explain this"))
 
     assert code == 0
-    assert lines == [lines[0], _ANSWER]
+    assert len(lines) == 2
+    _assert_deny_carries_answer(lines[1])
     assert lines[0].startswith("DELEGATED:")
 
 

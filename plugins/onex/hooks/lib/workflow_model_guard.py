@@ -247,17 +247,17 @@ _AGENT_TOOL_FILE: Final[str] = "<Agent tool call>"
 
 
 @functools.cache
-def _lab() -> ModuleType | None:
-    """The lab-host check, found (standard library only): beside this checkout, else in the installed ``omniclaude`` package."""
+def _lab(name: str = "lab_host_work") -> ModuleType | None:
+    """A handler (standard library only) found beside this checkout, else in the installed ``omniclaude`` package: the lab-host check, or ``web_fetch_agent_exemption``."""
     package = importlib.util.find_spec("omniclaude")
     roots = [Path(__file__).resolve().parents[4] / "src/omniclaude"]
     roots += map(Path, (package and package.submodule_search_locations) or ())
-    paths = (r / "handlers/lab_host_work.py" for r in roots)
+    paths = (r / f"handlers/{name}.py" for r in roots)
     path = next((p for p in paths if p.is_file()), None)
-    spec = path and importlib.util.spec_from_file_location("lab_host_work", path)
+    spec = path and importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         return None
-    module = importlib.util.module_from_spec(spec)
+    module = sys.modules[name] = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
@@ -1464,18 +1464,16 @@ def check_agent_input(
     """
     subagent_type = tool_input.get("subagent_type")
     description = tool_input.get("description")
-    label = (
-        description
-        if isinstance(description, str) and description.strip()
-        else (
-            subagent_type
-            if isinstance(subagent_type, str) and subagent_type.strip()
-            else "<Agent call>"
-        )
-    )
+    texts = [t.strip() for t in (description, subagent_type) if isinstance(t, str)]
+    label = next((t for t in texts if t), "<Agent call>")
+    exemption = _lab("web_fetch_agent_exemption")
+    exempt, text = exemption.decide(tool_input, allowlist) if exemption else (0, "")
 
-    def refuse(reason: str) -> list[Finding]:
-        return [Finding(file=_AGENT_TOOL_FILE, line=0, label=label, reason=reason)]
+    def refuse(why: str) -> list[Finding]:
+        return [Finding(file=_AGENT_TOOL_FILE, line=0, label=label, reason=why + text)]
+
+    if exempt:
+        return refuse("") if text else []
 
     if isinstance(subagent_type, str) and subagent_type.strip() == "fork":
         return refuse(

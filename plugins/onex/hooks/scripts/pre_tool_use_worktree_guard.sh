@@ -154,6 +154,11 @@ echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Checking Bash command for worktree-add 
 #                         Fail-fast: missing OMNI_HOME with no override blocks
 #                         with an actionable error rather than silently picking
 #                         a wrong default (omni_home CLAUDE.md rule #8).
+#   ONEX_WORKTREES_EXTRA_ROOTS colon-separated absolute paths (OMN-27328) ->
+#                         further sanctioned worktree roots beside the canonical
+#                         root, e.g. a second volume. Read by worktree_add_guard.py
+#                         itself; relative and empty entries are ignored. Unset:
+#                         today's roots, unchanged.
 #   OMNIBASE_INTERNAL_HOME absolute directory -> declared second registry root;
 #                         invalid overrides refuse rather than use a sibling.
 # ---------------------------------------------------------------------------
@@ -247,7 +252,7 @@ if [[ "$_JUDGE" -eq 1 ]]; then
             "BLOCKED: the worktree guard cannot run its decision core: lib/bash_guard_core.sh is missing beside ${GUARD_PY}. Repair the plugin install, or disable the guard deliberately: onex hooks disable WORKTREE_GUARD"
     fi
     onex_guard_core --stdin "$TOOL_INFO" --stderr "append:${LOG_FILE}" -- \
-        "$PYTHON_CMD" "$GUARD_PY" --root "$CANONICAL_ROOT" --also-root "$ALSO_ROOT" \
+        "$PYTHON_CMD" "$GUARD_PY" --root "$CANONICAL_ROOT" --also-root "$ALSO_ROOT" --also-root "${OMNI_HOME:+${OMNI_HOME%/}/omni_worktrees}" \
         --cwd "$HOOK_ORIGINAL_CWD"
     GUARD_OUT="$ONEX_GUARD_OUT"
     _rc="$ONEX_GUARD_RC"

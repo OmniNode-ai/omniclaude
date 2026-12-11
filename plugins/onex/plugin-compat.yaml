@@ -27,7 +27,8 @@ max_runtime_version: "1.0.0"
 
 # `onex` CLI pin (OMN-8799, SD-12).
 #
-# The `onex` CLI ships as a console_script in the `omnibase-core` package.
+# The `onex` command ships in the customer package `omninode-onex` (OMN-25070);
+# omnibase-core 0.47.85 declares none. The notes below on core are history.
 # `plugins/onex/.claude-plugin/plugin.json` (requires.onex_cli) and
 # `plugins/.claude-plugin/marketplace.json` (plugins[0].requires.onex_cli)
 # reference this block as their source of truth. CI
@@ -45,10 +46,10 @@ max_runtime_version: "1.0.0"
 onex_cli:
   package: "omnibase-infra"
   min_version: "0.38.67"
-  console_script_package: "omnibase-core"
-  console_script_min_version: "0.46.8"
-  install_hint: "uv tool install --python 3.12 --with 'omnibase-infra>=0.38.67' 'omnibase-core>=0.46.8'"
-  install_hint_pipx: "pipx install --python 3.12 'omnibase-core>=0.46.8' && pipx inject omnibase-core 'omnibase-infra>=0.38.67'"
+  console_script_package: "omninode-onex"
+  console_script_min_version: "0.0.3"
+  install_hint: "uv tool install --python 3.12 --no-build 'omninode-onex>=0.0.3'"
+  install_hint_pipx: "pipx install --python 3.12 'omninode-onex>=0.0.3'"
   # See plugins/onex-delegate/plugin-compat.yaml for the full blocker note:
   # omnibase-infra 0.38.4 is not yet published to PyPI (OMN-16041).
   installable_from_pypi: false

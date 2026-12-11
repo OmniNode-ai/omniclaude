@@ -41,7 +41,11 @@ max_runtime_version: "1.0.0"
 #   Installing only omnibase-core therefore yields, verbatim:
 #     Error: No such command 'delegate'. Did you mean 'gate'?   (exit 2)
 #
-# Both packages must be present IN THE SAME environment. `package` names the
+# OMN-25070: omnibase-core 0.47.85 no longer ships the console script. The
+# customer package `omninode-onex` does, and pins core, infra and omnimarket,
+# so the hints install that one package.
+#
+# All of them must be present IN THE SAME environment. `package` names the
 # package that provides this plugin's only command; `console_script_package`
 # names the package that provides the `onex` executable itself. The keys are
 # flat (never nested) because session_start_onex_cli_pin_check.sh parses this
@@ -49,8 +53,8 @@ max_runtime_version: "1.0.0"
 onex_cli:
   package: "omnibase-infra"
   min_version: "0.38.67"
-  console_script_package: "omnibase-core"
-  console_script_min_version: "0.46.8"
+  console_script_package: "omninode-onex"
+  console_script_min_version: "0.0.3"
   # The package that ships the BACKING NODE (OMN-16191). `package` and
   # `console_script_package` between them produce an `onex` with a `delegate`
   # subcommand, but the subcommand dispatches node_delegate_skill_orchestrator,
@@ -82,8 +86,8 @@ onex_cli:
   # Do NOT document `uv run onex delegate` — `uv run` resolves the venv of
   # whatever project the CURRENT directory belongs to, so it only works inside
   # a repo that happens to co-install omnibase-infra (see cwd_independent below).
-  install_hint: "uv tool install --python 3.12 --with 'omnibase-infra>=0.38.67' --with 'omnimarket>=0.4.205' 'omnibase-core>=0.46.8'"
-  install_hint_pipx: "pipx install --python 3.12 'omnibase-core>=0.46.8' && pipx inject omnibase-core 'omnibase-infra>=0.38.67' 'omnimarket>=0.4.205'"
+  install_hint: "uv tool install --python 3.12 --no-build 'omninode-onex>=0.0.3'"
+  install_hint_pipx: "pipx install --python 3.12 'omninode-onex>=0.0.3'"
   cwd_independent: true
   # GAP CLOSED 2026-08-16 (OMN-16041); RE-QUALIFIED 2026-08-18 (OMN-16191).
   # Literally true again as of OMN-19367: every package in the recipe is a

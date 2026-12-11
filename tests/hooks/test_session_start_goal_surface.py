@@ -31,6 +31,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -597,8 +598,82 @@ def test_the_cause_line_decodes_the_escapes_the_tick_writes(tmp_path: Path) -> N
     assert "\\u00b7" not in res.stdout
 
 
-def test_a_stale_goal_with_no_notice_says_the_fire_was_missed(tmp_path: Path) -> None:
-    """A missed fire and a failed fire are different defects; do not conflate."""
+def scrub_git_location_env(env: Mapping[str, str]) -> dict[str, str]:
+    return {k: v for k, v in env.items() if not k.startswith("GIT_")}
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        env=scrub_git_location_env(os.environ),
+    )
+
+
+def test_a_stale_goal_in_a_clone_behind_origin_names_the_commits_behind(
+    tmp_path: Path,
+) -> None:
+    """OMN-17195: the tick fired; the clone never received its merged goal."""
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    _git(origin, "init", "-q", "-b", "main")
+    (origin / "f").write_text("1")
+    _git(origin, "add", "f")
+    _git(origin, "commit", "-q", "-m", "one")
+    kb = tmp_path / "kb"
+    subprocess.run(
+        ["git", "clone", "-q", str(origin), str(kb)],
+        check=True,
+        capture_output=True,
+        env=scrub_git_location_env(os.environ),
+    )
+    (origin / "f").write_text("2")
+    _git(origin, "commit", "-q", "-am", "two")
+    _git(kb, "fetch", "-q", "origin")
+    _write_goal(kb, _iso(timedelta(hours=-30)))
+    omni = tmp_path / "omni"
+    omni.mkdir()
+
+    res = _run(str(kb), omni_root=str(omni))
+
+    assert res.returncode == 0
+    assert "behind origin by 1 commit(s)" in res.stdout
+    assert "converge-canonical-clone.sh" in res.stdout
+    assert "MISSED" not in res.stdout
+
+
+def test_a_stale_goal_in_a_current_clone_names_the_open_goal_pr(
+    tmp_path: Path,
+) -> None:
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    _git(origin, "init", "-q", "-b", "main")
+    (origin / "f").write_text("1")
+    _git(origin, "add", "f")
+    _git(origin, "commit", "-q", "-m", "one")
+    kb = tmp_path / "kb"
+    subprocess.run(
+        ["git", "clone", "-q", str(origin), str(kb)],
+        check=True,
+        capture_output=True,
+        env=scrub_git_location_env(os.environ),
+    )
+    _write_goal(kb, _iso(timedelta(hours=-30)))
+    omni = tmp_path / "omni"
+    omni.mkdir()
+
+    res = _run(str(kb), omni_root=str(omni))
+
+    assert "behind origin by 0 commit(s)" in res.stdout
+    assert "open and unmerged" in res.stdout
+    assert "MISSED" not in res.stdout
+
+
+def test_a_stale_goal_outside_a_git_clone_does_not_claim_a_missed_fire(
+    tmp_path: Path,
+) -> None:
     kb = tmp_path / "kb"
     omni = tmp_path / "omni"
     omni.mkdir()
@@ -607,7 +682,8 @@ def test_a_stale_goal_with_no_notice_says_the_fire_was_missed(tmp_path: Path) ->
     res = _run(str(kb), omni_root=str(omni))
 
     assert res.returncode == 0
-    assert "MISSED fire, not a failed one" in res.stdout
+    assert "behind origin by UNREADABLE commit(s)" in res.stdout
+    assert "MISSED" not in res.stdout
 
 
 def test_a_stale_goal_applies_no_default_for_an_unset_registry_root(

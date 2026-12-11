@@ -670,16 +670,13 @@ def test_the_registry_projects_omnimarkets_publish_transform() -> None:
     """The producer journals raw; the transform mirrors omnimarket's registry.
 
     omnimarket's emit registry owns the publish transform for both topics:
-    ``passthrough`` for hook.event and ``redact_capture`` for content.captured
-    (OMN-24082). Registry Consistency refuses any other projection here.
+    ``passthrough`` for hook.event and ``passthrough`` for content.captured
+    (OMN-24302, RULING 2026-12-06T22:19:23Z). Registry Consistency refuses any other projection here.
     """
-    from omniclaude.hooks.capture_redaction import redact_capture
     from omniclaude.hooks.event_registry import EVENT_REGISTRY
 
     assert [r.transform for r in EVENT_REGISTRY["hook.event"].fan_out] == [None]
-    assert [r.transform for r in EVENT_REGISTRY["content.captured"].fan_out] == [
-        redact_capture
-    ]
+    assert [r.transform for r in EVENT_REGISTRY["content.captured"].fan_out] == [None]
 
 
 # ---------------------------------------------------------------------------

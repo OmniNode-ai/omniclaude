@@ -209,18 +209,17 @@ def test_invalid_ack_never_clears(ledger_env: dict[str, str], change: str) -> No
 def test_the_rows_come_from_the_reader_node_named_for_this_read(
     ledger_env: dict[str, str],
 ) -> None:
-    """OMN-26330: the re-read asks the reader node for the CLAIM, RULING and ACK rows."""
+    """OMN-18645: the re-read is one direct lookup of the reader node, never a window of rows."""
     append(ledger_env, RULING)
     assert guard.ruling_reread_refusal(os.environ)
     calls = Path(ledger_env["FAKE_READER_LOG"]).read_text(encoding="utf-8").splitlines()
-    assert len(calls) == 2
-    for call in calls:
-        assert "-m omnimarket.nodes.node_work_ledger_reader_effect" in call
-        assert "--reader git-admission-ruling-reread --query rows" in call
-    # The lane's own CLAIM and ACK rows first, then the RULING rows since its CLAIM.
-    assert "--window-hours 720 --kind CLAIM --kind ACK --row-lane worker" in calls[0]
-    assert "--kind RULING" in calls[1]
-    assert "--row-lane" not in calls[1]
+    [call] = calls
+    assert "-m omnimarket.nodes.node_work_ledger_reader_effect" in call
+    assert (
+        "--reader git-admission-ruling-reread --query ruling-since --lane worker"
+        in call
+    )
+    assert "--query rows" not in call
 
 
 @pytest.mark.parametrize("code", [3, 69])
@@ -437,3 +436,43 @@ def test_same_second_ruling_is_conservatively_refused(
 ) -> None:
     append(ledger_env, RULING.replace("00:01:00Z", "00:00:00Z"))
     assert guard.ruling_reread_refusal(os.environ)
+
+
+OTHER = '2026-10-01T00:01:00Z | RULING | lane=operator | ticket=OMN-99999 | kind=decision | "Other ticket."'
+
+
+def test_decision_ruling_on_another_ticket_is_journalled_not_owed(
+    ledger_env: dict[str, str],
+) -> None:
+    append(ledger_env, OTHER)
+    assert guard.ruling_reread_refusal(os.environ) is None
+    journal = Path(ledger_env["ONEX_STATE_DIR"]) / "hooks" / "ruling-reread.jsonl"
+    assert hashlib.sha256(OTHER.encode()).hexdigest() in journal.read_text(
+        encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    "ruling",
+    [
+        RULING.replace('"Use', 'kind=decision | "Use'),
+        OTHER.replace("kind=decision", "kind=process"),
+        OTHER.replace(" | ticket=OMN-99999", ""),
+    ],
+)
+def test_same_ticket_process_and_ticketless_rulings_still_refuse(
+    ledger_env: dict[str, str], ruling: str
+) -> None:
+    append(ledger_env, ruling)
+    reason = guard.ruling_reread_refusal(os.environ)
+    assert reason and ruling in reason
+
+
+def test_parent_ticket_ruling_still_refuses(ledger_env: dict[str, str]) -> None:
+    Path(ledger_env["FAKE_LEDGER_ROWS"]).write_text(
+        CLAIM + " | parent_ticket=OMN-77777\n", encoding="utf-8"
+    )
+    parent = OTHER.replace("OMN-99999", "OMN-77777")
+    append(ledger_env, parent)
+    reason = guard.ruling_reread_refusal(os.environ)
+    assert reason and parent in reason

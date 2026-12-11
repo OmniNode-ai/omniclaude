@@ -87,7 +87,9 @@ def _onex() -> str:
 
 def _run(argv: list[str], home: Path) -> subprocess.CompletedProcess[str]:
     assert argv[0] == "onex"
-    env = {**os.environ, "HOME": str(home)}
+    # The core CLI hides the `models` group from the default view; the operator
+    # switch makes it resolvable, as the delegation hook tests set it too.
+    env = {**os.environ, "HOME": str(home), "ONEX_CLI_SHOW_ALL_COMMANDS": "1"}
     return subprocess.run(
         [_onex(), *argv[1:]],
         capture_output=True,

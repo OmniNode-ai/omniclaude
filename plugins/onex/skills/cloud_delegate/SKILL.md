@@ -65,12 +65,15 @@ the `onex.cli` entry-point group — installing that package is what makes
 
 | Package | Provides |
 |---|---|
-| `omnibase-core` | the `onex` console script and the `onex.cli` entry-point loader |
+| `omninode-onex` | the `onex` command; it installs the packages below |
+| `omnibase-core` | the `onex.cli` entry-point loader |
 | `omnimarket` | the `cloud` command group (`login`, `delegate`, `receipt`, `status`, `logout`) |
 
 ```bash
-uv tool install --python 3.12 --with omnimarket omnibase-core
+uv tool install --python 3.12 --no-build 'omninode-onex>=0.0.3'
 ```
+
+If you installed `onex` from `omnibase-core` before, run `uv tool uninstall omnibase-core` first.
 
 Verify: `onex cloud --help` must exit 0 from any directory. If it exits 2 with
 `No such command 'cloud'`, `omnimarket` is not installed in the same environment
@@ -130,4 +133,4 @@ keep what it generates. Always report the saved paths.
 - **CLI entrypoint**: `omnimarket/src/omnimarket/cli/cli_cloud.py`, registered as `[project.entry-points."onex.cli"] cloud` in `omnimarket/pyproject.toml`
 - **Registration ratchet**: `omnimarket/tests/unit/cli/test_cloud_cli_entry_point_registration_omn16967.py`
 - **Gateway client**: `omnimarket/src/omnimarket/cloud/transport_cloud_delegation.py`
-- **Console script**: `omnibase_core/pyproject.toml` `[project.scripts] onex`; the `onex.cli` group loader is `omnibase_core/src/omnibase_core/cli/cli_commands.py`
+- **Console script**: `omnimarket/packages/omninode-onex/pyproject.toml` `[project.scripts] onex`; the `onex.cli` group loader is `omnibase_core/src/omnibase_core/cli/cli_commands.py`

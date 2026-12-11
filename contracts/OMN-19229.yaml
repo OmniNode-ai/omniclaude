@@ -1,0 +1,72 @@
+---
+schema_version: "1.0.0"
+ticket_id: "OMN-19229"
+title: "Worktree guard keeps both sanctioned roots when ONEX_WORKTREES_ROOT is set"
+summary: >-
+  The worktree guard resolved its canonical root from ONEX_WORKTREES_ROOT and
+  its second root from the internal registry clone, so an override pointing at
+  the internal root made both roots the same path and refused every add under
+  the OMNI_HOME worktrees root. The guard now always sanctions both roots; the
+  override only chooses which one the refusal names first.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn19229-both-roots-sanctioned
+    statement: "The worktree guard judges the destination against both sanctioned roots even when ONEX_WORKTREES_ROOT names one of them, and still refuses a destination outside both."
+    acceptance:
+      - id: AC1
+        statement: "AC1: The guard judges the **expanded** destination. `$VAR`, `${VAR}` and `$OMNI_HOME/...` are resolved from the hook's environment, and relative paths against the command's cwd, before the root check. -- falsifier: `uv run pytest tests/hooks/ -k worktree_guard_expands` in omniclaude feeds `git worktree add \"$WT\" -b x` with `WT` set to a path under the worktrees root and asserts admission. RED today."
+      - id: AC2
+        statement: "AC2: Fail-closed is preserved. A variable that is unset, or expands outside the root, is still refused, and the refusal names the expanded value it judged. -- falsifier: the same test module feeds `WT` unset and `WT=/tmp/x`, and asserts refusal for both with the judged value printed."
+      - id: AC3
+        statement: "AC3: Command substitution is never executed to resolve a destination. `$(...)` and backticks stay refused as unresolvable. -- falsifier: a test feeds `git worktree add \"$(mktemp -d)\"` and asserts refusal, and that no subprocess was spawned by the guard."
+      - id: AC4
+        statement: "AC4: Shared rather than bespoke. The expansion is one helper, used by this guard and available to the pr-body-stamp and shared-tree git guards, so the class is retired in one place. -- falsifier: `uv run pytest tests/hooks/ -k expand_helper_shared` imports the helper from each guard module and asserts the same function object."
+evidence_requirements:
+  - kind: tests
+    description: "With the override at the internal root, adds under both roots pass and a stray root is refused naming both roots"
+    command: "uv run pytest tests/hooks/test_worktree_add_guard.py -q --no-cov -k override_pointing_at_internal_root_keeps_both_roots_sanctioned"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-001
+    description: >-
+      With ONEX_WORKTREES_ROOT at the internal root, an add under the
+      OMNI_HOME worktrees root and one under the internal root pass, and a
+      stray root and a stray mkdir are still refused.
+    source: "manual"
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py -q --no-cov -k override_pointing_at_internal_root_keeps_both_roots_sanctioned"
+  - id: dod-002
+    description: >-
+      With the override at the internal root, a quoted variable, a braced variable and an OMNI_HOME destination are still expanded and admitted.
+    source: "manual"
+    binds_ac:
+      - "AC1"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py tests/hooks/test_worktree_add_guard.py::TestExpansion::test_worktree_guard_expands_env_variable tests/hooks/test_worktree_add_guard.py::TestExpansion::test_worktree_guard_expands_braced_variable_and_home tests/hooks/test_worktree_add_guard.py::TestStrayWorktreeRoot::test_override_pointing_at_internal_root_keeps_both_roots_sanctioned -q --no-cov"
+  - id: dod-003
+    description: >-
+      With the override at the internal root, a command substitution or backtick destination is still refused and never run, and the guard spawns no process.
+    source: "manual"
+    binds_ac:
+      - "AC3"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py tests/hooks/test_worktree_add_guard.py::TestExpansion::test_command_substitution_is_refused_and_never_run tests/hooks/test_worktree_add_guard.py::TestExpansion::test_evaluate_spawns_no_process tests/hooks/test_worktree_add_guard.py::TestStrayWorktreeRoot::test_override_pointing_at_internal_root_keeps_both_roots_sanctioned -q --no-cov"
+  - id: dod-004
+    description: >-
+      With the override at the internal root, the worktree, pr-body-stamp and shared-tree git guards still share one expansion helper.
+    source: "manual"
+    binds_ac:
+      - "AC4"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_worktree_add_guard.py tests/hooks/test_worktree_add_guard.py::TestExpansion::test_expand_helper_shared tests/hooks/test_worktree_add_guard.py::TestStrayWorktreeRoot::test_override_pointing_at_internal_root_keeps_both_roots_sanctioned -q --no-cov"

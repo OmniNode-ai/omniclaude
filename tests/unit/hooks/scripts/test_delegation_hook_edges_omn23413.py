@@ -62,13 +62,17 @@ def _commands(event: str) -> list[tuple[str | None, str]]:
 
 
 def test_each_delegation_hook_is_labelled_in_claude_settings() -> None:
-    """H1."""
+    """H1: one delegation hook, the labelled prompt hook, with its history helper
+    on the same event (OMN-23413 Amendment 14a); no subagent row is registered."""
     assert _commands("UserPromptSubmit") == [
-        (None, f"ONEX_DELEGATION_HOOK=prompts {_SCRIPT}")
+        (None, f"ONEX_DELEGATION_HOOK=prompts {_SCRIPT}"),
+        (
+            None,
+            "${ONEX_DELEGATION_PYTHON} ${CLAUDE_PLUGIN_ROOT}/hooks/lib/"
+            "delegation_hook_runner.py --history-only 2>/dev/null || true",
+        ),
     ]
-    assert _commands("PreToolUse") == [
-        ("^(Agent|Task)$", f"ONEX_DELEGATION_HOOK=subagents {_SCRIPT}")
-    ]
+    assert "PreToolUse" not in json.loads(_MANIFEST.read_text())["hooks"]
 
 
 def _tools_without(tmp_path: Path, *missing: str) -> Path:
@@ -191,6 +195,11 @@ def _transcript(tmp_path: Path, *user_lines: str) -> Path:
     return path
 
 
+def _answer_context(out: dict) -> str:
+    """The prompt hook answers through UserPromptSubmit additionalContext."""
+    return out["hookSpecificOutput"]["additionalContext"]
+
+
 def test_a_secret_earlier_in_the_session_is_never_sent(tmp_path: Path) -> None:
     """H4: the prompt is delegated without the sensitive conversation."""
     bin_dir = _fake_onex(tmp_path, [_doc(_ANSWER, "r-secret")])
@@ -203,7 +212,7 @@ def test_a_secret_earlier_in_the_session_is_never_sent(tmp_path: Path) -> None:
             bin_dir,
         )
     )
-    assert out["decision"] == "block"
+    assert _answer_context(out).startswith("ONEX delegation already answered")
     (argv,) = _calls(tmp_path)
     sent = " ".join(argv)
     assert "hunter2" not in sent
@@ -222,7 +231,7 @@ def test_a_clean_session_is_delegated_with_its_conversation(tmp_path: Path) -> N
             bin_dir,
         )
     )
-    assert out["decision"] == "block"
+    assert _answer_context(out).startswith("ONEX delegation already answered")
     (argv,) = _calls(tmp_path)
     assert "we were talking about networking" in " ".join(argv)
 

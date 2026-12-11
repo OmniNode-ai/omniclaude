@@ -1,0 +1,16 @@
+{
+  "description": "Sends your prompt to onex when delegation is on.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "out=$(ONEX_CLI_SHOW_ALL_COMMANDS=1 onex delegation-hook 2>/dev/null) && printf '%s' \"$out\" || true",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

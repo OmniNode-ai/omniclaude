@@ -795,6 +795,43 @@ class TestStrayWorktreeRoot:
         else:
             _assert_allowed(result)
 
+    @pytest.mark.parametrize("target", ["workspace", "internal", "stray", "mkdir"])
+    def test_override_pointing_at_internal_root_keeps_both_roots_sanctioned(
+        self, workspace: Path, sandbox_home: Path, target: str
+    ) -> None:
+        """OMN-19229: ONEX_WORKTREES_ROOT at the internal root must not collapse both roots."""
+        internal = workspace.parent / ("omnibase" + "_internal") / "omni_worktrees"
+        internal.mkdir(parents=True)
+        env = {"ONEX_WORKTREES_ROOT": str(internal)}
+        if target == "mkdir":
+            result = _run_hook(
+                f"mkdir -p {self._stray(workspace)}/OMN-1",
+                workspace=workspace,
+                sandbox_home=sandbox_home,
+                cwd=workspace,
+                env_overrides=env,
+            )
+            _assert_refused(result)
+            return
+        dest = {
+            "workspace": workspace / "omni_worktrees" / "T" / "R",
+            "internal": internal / "T" / "R",
+            "stray": self._stray(workspace) / "T" / "R",
+        }[target]
+        result = _run_hook(
+            f"git worktree add {dest} -b test",
+            workspace=workspace,
+            sandbox_home=sandbox_home,
+            cwd=workspace,
+            env_overrides=env,
+        )
+        if target == "stray":
+            reason = _assert_refused(result)
+            assert str(internal) in reason
+            assert str(workspace / "omni_worktrees") in reason
+        else:
+            _assert_allowed(result)
+
     @pytest.mark.parametrize(
         "invalid", ["relative/internal", "/missing/canonical/internal"]
     )

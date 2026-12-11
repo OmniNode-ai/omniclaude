@@ -86,19 +86,20 @@ below.
 
 This is step 1 of the public OmniClaude Quickstart
 (`guides/onex-plugin-quickstart.md` in the `OmniNode-ai/knowledge_base` repository),
-and the command is the same. Three packages, one environment (the pins are declared in
-`plugin-compat.yaml` → `onex_cli`):
+for one environment. One command installs it: `omninode-onex` pins the other three (the
+floors are declared in `plugin-compat.yaml` → `onex_cli`):
 
 | Package | Provides |
 |---|---|
-| `omnibase-core >= 0.46.8` | the `onex` console script and the `onex.cli` entry-point loader |
+| `omninode-onex >= 0.0.3` | the `onex` command; installs the three below |
+| `omnibase-core >= 0.46.8` | the `onex.cli` entry-point loader |
 | `omnibase-infra >= 0.38.67` | the `delegate` subcommand, registered into the `onex.cli` group, and its `--json` flag |
 | `omnimarket >= 0.4.205` | `node_delegate_skill_orchestrator`, the node the subcommand dispatches |
 
 Install (this is the command to run):
 
 ```bash
-uv tool install --python 3.12 --with 'omnibase-infra>=0.38.67' --with 'omnimarket>=0.4.205' 'omnibase-core>=0.46.8'
+uv tool install --python 3.12 --no-build 'omninode-onex>=0.0.3'
 ```
 
 `--python 3.12` is required: without it uv installs under the newest interpreter it can fetch
@@ -106,9 +107,13 @@ uv tool install --python 3.12 --with 'omnibase-infra>=0.38.67' --with 'omnimarke
 for it, so the build fails. Python 3.12 and 3.13 both install cleanly; 3.12 is the floor the
 packages declare.
 
-All three come from PyPI. There is no source checkout to clone and no workspace variable to
-set. The version floors are the oldest releases supported; the command installs the newest
-published release of each. To update later: `uv tool upgrade omnibase-core`.
+If you installed `onex` from `omnibase-core` before, remove it first with
+`uv tool uninstall omnibase-core` (or `pipx uninstall omnibase-core`); otherwise the install
+stops because `onex` already exists.
+
+Everything comes from PyPI. There is no source checkout to clone and no workspace variable to
+set. Each `omninode-onex` release pins the exact versions it installs. To update later:
+`uv tool upgrade omninode-onex`.
 
 If the install ends with a warning that `~/.local/bin` is not on your PATH, run
 `uv tool update-shell` once, then close the terminal window, open a new one, and start
@@ -117,7 +122,7 @@ Claude Code again from that new window so it can find `onex`.
 With `pipx` instead of `uv`:
 
 ```bash
-pipx install --python 3.12 'omnibase-core>=0.46.8' && pipx inject omnibase-core 'omnibase-infra>=0.38.67' 'omnimarket>=0.4.205'
+pipx install --python 3.12 'omninode-onex>=0.0.3'
 ```
 
 Then, once per machine, give it an identity and a model (quickstart steps 2 and 3):
@@ -136,9 +141,9 @@ machine` before it reaches any model.
 
 The skill runs `onex delegate ... --json`. If `onex delegate --help` does not list
 `--json`, the installed `omnibase-infra` is older than the release that added it: run
-`uv tool upgrade omnibase-core` to take the newest releases.
+`uv tool upgrade omninode-onex` to take the newest release.
 
-Verify: `onex --version` prints `onex version 0.47.x` or newer, from any directory.
+Verify: `onex --version` prints the `omninode-onex` version, from any directory.
 
 `onex delegate --help` answering is not proof the command works — click answers it before
 any dispatch. If `omnimarket` is missing entirely, `--help` still exits 0 and the first real
@@ -157,9 +162,8 @@ repo that happens to co-install `omnibase-infra`, and fails everywhere else with
 `Error: No such command 'delegate'`. Install the CLI as a tool (above) and call
 the bare `onex` on PATH.
 
-Installing `omnibase-core` alone is not enough — `onex` will load, but
-`onex delegate` exits 2 with `Error: No such command 'delegate'. Did you mean
-'gate'?`.
+Installing `omnibase-core` as the tool installs no `onex` command at all from 0.47.85
+on. Install `omninode-onex` (above).
 
 ## One-time permission rule
 
@@ -242,7 +246,7 @@ what was tried. A provider whose key is not registered fails with `credential_ab
 ## Related
 
 - **CLI entrypoint**: `omnibase_infra/src/omnibase_infra/cli/cli_delegate.py`, registered as `[project.entry-points."onex.cli"] delegate` in `omnibase_infra/pyproject.toml`
-- **Console script**: `omnibase_core/pyproject.toml` `[project.scripts] onex`; the `onex.cli` group loader is `omnibase_core/src/omnibase_core/cli/cli_commands.py`
+- **Console script**: `omnimarket/packages/omninode-onex/pyproject.toml` `[project.scripts] onex`; the `onex.cli` group loader is `omnibase_core/src/omnibase_core/cli/cli_commands.py`
 - **Pin source of truth**: `plugins/onex-delegate/plugin-compat.yaml` → `onex_cli`
 - **Result model**: `omnimarket/src/omnimarket/models/delegation/wire/model_delegate_skill_response.py`
 - **Orchestrator contract**: `omnimarket/src/omnimarket/nodes/node_delegate_skill_orchestrator/contract.yaml`

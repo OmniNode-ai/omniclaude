@@ -196,6 +196,49 @@ def test_unknown_legacy_topic_is_quarantined_byte_for_byte(
     assert quarantined[0].read_bytes() == original
 
 
+def test_migration_streams_a_large_journal_in_bounded_memory(
+    jdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OMN-20109: migration parsed the whole journal into memory on every start.
+
+    603k records took 16 minutes and 4.5 GB before the first cycle. Peak memory
+    must not grow with the journal: a 3000-record journal of ~2 KB payloads
+    (12.5 MB peak before the fix, 2.3 MB after: the sorted names remain) stays under 5 MB, and the one legacy record in
+    it is still migrated.
+    """
+    import tracemalloc
+
+    filler = "x" * 2000
+    for i in range(3000):
+        journal.append(
+            jdir,
+            event_type="tool.executed",
+            payload={"i": i, "filler": filler},
+            correlation_id=None,
+        )
+    journal.append(
+        jdir,
+        event_type="onex.evt.omniclaude.tool-executed.v1",
+        payload={"filler": filler},
+        correlation_id=None,
+    )
+    monkeypatch.setattr(
+        drainer,
+        "_legacy_topic_to_semantic_event",
+        lambda: {"onex.evt.omniclaude.tool-executed.v1": "tool.executed"},
+    )
+    tracemalloc.start()
+    try:
+        assert drainer.migrate_legacy_journal(jdir) == (1, 0)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 5_000_000, f"migration peaked at {peak} bytes"
+    assert all(
+        e.record.event_type == "tool.executed" for e in journal.list_pending(jdir)
+    )
+
+
 def test_drain_respects_batch_limit(jdir: Path) -> None:
     _seed(jdir, 20)
     published, _, _ = drainer.drain_once(jdir, FakeEmitter(), batch_limit=6)  # type: ignore[arg-type]
@@ -787,7 +830,7 @@ def test_drainer_run_skips_backoff_after_dead_letter_and_reports_refused_classes
     monkeypatch.setattr(emitter, "close", lambda: None, raising=False)
     monkeypatch.setattr(drainer, "_Emitter", lambda **_kwargs: emitter)
     monkeypatch.setattr(drainer, "apply_declared_lane", lambda: None)
-    monkeypatch.setattr(drainer, "migrate_legacy_journal", lambda _: (0, 0))
+    monkeypatch.setattr(drainer, "migrate_legacy_journal", lambda _, **__: (0, 0))
     monkeypatch.setattr(drainer, "publishable_event_types", lambda: ("X", "ok"))
     monkeypatch.setattr(drainer, "_shutdown", False)
     sleeps: list[float] = []
@@ -1204,7 +1247,7 @@ def _reload_harness(
     monkeypatch.setattr(emitter, "close", lambda: None, raising=False)
     monkeypatch.setattr(drainer, "_Emitter", lambda **_kwargs: emitter)
     monkeypatch.setattr(drainer, "apply_declared_lane", lambda: None)
-    monkeypatch.setattr(drainer, "migrate_legacy_journal", lambda _: (0, 0))
+    monkeypatch.setattr(drainer, "migrate_legacy_journal", lambda _, **__: (0, 0))
     monkeypatch.setattr(drainer, "publishable_event_types", lambda: ("X",))
     monkeypatch.setattr(
         drainer,

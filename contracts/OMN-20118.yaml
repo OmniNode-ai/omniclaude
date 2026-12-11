@@ -1,0 +1,55 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-20118
+title: "Hook wall time: a sidecar lookup miss in the hook capture writer is O(1)"
+summary: "The capture's sidecar lookup records a miss and bounds its search, so a miss never globs every workflow run or project directory"
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn20118-capture-sidecar-miss-bounded
+    statement: "The hook capture writer's sidecar lookup keeps a capture inside the 30 s emit budget on a slow filesystem: a miss is recorded and bounded, never re-searched, and the projects root is searched once."
+    acceptance:
+      - id: AC3
+        statement: "AC3: hook_emit_bounded.py runs a writer in the hook lib directory in a forked child instead of a second interpreter, keeping the 30 s budget, the process-group kill, the loud failure and the operator alarm -- falsifier: uv run pytest tests/hooks/test_hook_emit_bounded.py tests/hooks_system/test_hook_broken_emit.py -q"
+evidence_requirements:
+  - kind: tests
+    description: "A miss on a slow filesystem searches once, is bounded, and a capture stays far under the 30 s emit budget"
+    command: "uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-001
+    description: "Capture sidecar lookup: a recorded miss is not searched again, the search is bounded, and one capture on a slow filesystem stays far under 30 s"
+    source: manual
+    binds_ac:
+      - "AC3"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py -q --no-cov"
+  - id: dod-002
+    description: "A hook event carrying only a session id resolves its transcript through the session index, so the project directory is searched once and later captures read the index"
+    source: manual
+    binds_ac:
+      - "AC3"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/hooks/test_hook_claude_capture_sidecar_index_omn20110.py -k test_the_session_directory_is_not_globbed_project_wide_twice -q --no-cov"
+  - id: dod-003
+    description: "A Bash guard decision core that fails once with Interrupted system call is retried by onex_guard_core (up to two more runs) and passes; a core failing with other text, or exiting 2, is not retried and stays fail-closed"
+    source: manual
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_bash_guard_core_eintr_omn20118.py -q --no-cov"
+  - id: dod-004
+    description: "The hooks shard planner admits the Bash guard retry test: tests/hooks/test_bash_guard_core_eintr_omn20118.py has a measured entry in config/hooks_test_file_durations.json and the shard coverage test passes"
+    source: manual
+    binds_ac:
+      - "AC2"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/ci/test_hooks_shard_omn19681.py -q --no-cov"

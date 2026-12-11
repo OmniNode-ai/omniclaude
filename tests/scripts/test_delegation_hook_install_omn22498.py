@@ -44,11 +44,24 @@ def _other_tool_hook(python: str) -> dict[str, Any]:
     }
 
 
+def _onex_plugin_on(home: Path) -> None:
+    """The onex plugin registered for the user, as Claude Code records it."""
+    registry = home / ".claude" / "plugins" / "installed_plugins.json"
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    registry.write_text(
+        json.dumps({"plugins": {"onex@omninode-tools": [{"scope": "user"}]}})
+    )
+
+
 def _seed_settings(home: Path) -> dict[str, Any]:
     python = "/opt/py with space/bin/python3"  # another tool's python may hold spaces
     legacy = f"{home}/.omninode/delegation/hook-scripts/pre_tool_use_delegation.sh"
+    # Amended 2026-12-06 (OMN-26620, PR #3371 review finding 1):
+    # an older install is removed only once the onex plugin is on.
+    _onex_plugin_on(home)
     settings = {
         "model": "opus",
+        "enabledPlugins": {"onex@omninode-tools": True},
         "hooks": {
             "UserPromptSubmit": [{"hooks": [_other_tool_hook(python)]}],
             "PreToolUse": [
@@ -75,7 +88,7 @@ def _apply(tmp_path: Path, home: Path) -> None:
     stub_bin = tmp_path / "bin"
     stub_bin.mkdir(exist_ok=True)
     claude = stub_bin / "claude"
-    claude.write_text('#!/usr/bin/env bash\necho "claude 1.0.0-stub"\n')
+    claude.write_text('#!/usr/bin/env bash\necho "claude 2.1.326-stub"\n')
     claude.chmod(0o755)
     env = {
         "HOME": str(home),
@@ -156,7 +169,9 @@ def test_delegation_hook_install_twice_is_byte_identical_and_keeps_other_rows(
     settings = json.loads(second)
     pre = _commands(settings, "PreToolUse")
     delegation = [c for c in pre if "pre_tool_use_delegation.sh" in c]
-    assert len(delegation) == 1, delegation  # F2
+    assert delegation == [], (
+        delegation
+    )  # Native adapter replaces classic commands (AC45).
     assert not any("/hook-scripts/" in c for c in pre), pre  # F4
 
     assert _other_tool_groups(settings) == _other_tool_groups(seeded)  # F3

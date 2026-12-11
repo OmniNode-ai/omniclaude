@@ -31,7 +31,9 @@ LIVENESS = "plugins/onex/hooks/lib/lane_liveness.py"
 IDENTITY = "scripts/lane_identity.py"
 PLACEMENT = "scripts/private_repo_runner_placement_gate.py"
 #: The runtime files this ticket moved; each names neither the ledger file nor its path variable.
-MOVED = [LIVENESS, IDENTITY, PLACEMENT]
+BRANCH_CLAIM_HOOK = "scripts/hooks/pre-push-branch-claim"
+BRANCH_CLAIM = "src/omniclaude/handlers/branch_claim_reader.py"
+MOVED = [LIVENESS, IDENTITY, PLACEMENT, BRANCH_CLAIM_HOOK]
 
 #: OMN-26330: the files that named neither the ledger file nor its path variable in code once moved.
 CANARY_INSTALLER = "scripts/install-hook-process-canary.sh"
@@ -130,6 +132,42 @@ def test_lane_liveness_without_an_answer_reads_no_row_never_the_file(
     assert bus.ledger_files() == []
 
 
+#: The slowest of nine reads of the `lane-liveness` reader from a lab host on 2026-11-23
+#: (OMN-26527): 7.1 s to 42.2 s, the slowest being a lane with no row in the window. The reader's
+#: own elapsed time equals the wall time; the python start is 0.8 s, so the time is the answerer's.
+SLOWEST_MEASURED_READ_S = 42.2
+#: A hook may wait this long for one probe at most; the bound must stay under it.
+HOOK_WAIT_CEILING_S = 60
+
+
+def test_lane_liveness_read_bound_outlasts_the_measured_reader(
+    bus: Bus, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A live lane reads ALIVE when the reader answers as slowly as it was measured to."""
+    module = load(LIVENESS)
+    bus.answer(f"{stamp(60)} | STATUS | lane=lane-a | ticket=OMN-26527 | working")
+    real_run = module.subprocess.run
+
+    def slow_reader(argv: list[str], **kwargs: object) -> object:
+        timeout = kwargs["timeout"]
+        assert isinstance(timeout, int | float)
+        if timeout < SLOWEST_MEASURED_READ_S:
+            raise module.subprocess.TimeoutExpired(argv, timeout)
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(module.subprocess, "run", slow_reader)
+    age, kind = module.last_ledger_row("lane-a")
+    assert kind == "STATUS" and age is not None and age < 120
+    verdict = module.probe("lane-a", root=tmp_path / "no-claude-root")
+    assert verdict.state == module.ALIVE
+
+
+def test_lane_liveness_read_bound_stays_under_what_a_hook_may_wait() -> None:
+    assert (
+        SLOWEST_MEASURED_READ_S < load(LIVENESS).READ_TIMEOUT_S <= HOOK_WAIT_CEILING_S
+    )
+
+
 def test_lane_identity_backfill_reads_open_claims_from_the_reader_node(
     bus: Bus,
 ) -> None:
@@ -175,6 +213,42 @@ def test_placement_gate_confirms_a_ruling_through_the_reader_node(bus: Bus) -> N
         encoding="utf-8"
     )  # the point-read script spans several lines
     assert log.count("placement-gate-ruling 2026-10-16T17:44:32Z") == 2
+    assert bus.ledger_files() == []
+
+
+def _branch_claim(
+    module: ModuleType, tmp: Path, bus: Bus
+) -> tuple[int, list[str], list[str]]:
+    message = tmp / "message.txt"
+    message.write_text(
+        "feat(OMN-9903): work\n\nOnex-Lane: this-lane\nOnex-Session: " + "3" * 32,
+        encoding="utf-8",
+    )
+    return module.check(
+        "lane/omn-9903-scratch",
+        messages_from=str(message),
+        reader_python=str(bus.reader),
+    )
+
+
+def test_branch_claim_reads_the_claims_from_the_reader_node(bus: Bus) -> None:
+    module = load(BRANCH_CLAIM)
+    bus.answer(
+        f"{stamp(60)} | CLAIM | lane=holding-lane | tickets=OMN-9903 | taking it"
+    )
+    code, out, err = _branch_claim(module, bus.root, bus)
+    assert code == 1, (out, err)
+    assert "held-elsewhere" in out[0] and "holding-lane" in out[0]
+    assert any("--reader branch-claim" in call for call in bus.calls())
+    assert bus.ledger_files() == []
+
+
+def test_branch_claim_without_an_answer_refuses_never_reads_the_file(bus: Bus) -> None:
+    module = load(BRANCH_CLAIM)
+    bus.reader.write_text("#!/bin/sh\necho down >&2\nexit 69\n", encoding="utf-8")
+    code, _out, err = _branch_claim(module, bus.root, bus)
+    assert code == 2
+    assert "THE CHECK DID NOT RUN" in err[0]
     assert bus.ledger_files() == []
 
 

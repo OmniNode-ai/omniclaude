@@ -202,6 +202,7 @@ repos:
         name: Require PR failure citations (OMN-18782)
         entry: uv run --no-project --with pydantic python scripts/lint_verification_evidence.py --pr-body --body-files
         language: system
+        require_serial: true
         files: '(^|/)(PR_BODY|pr[-_]body)\.md$'
         stages: [pre-commit]
 
@@ -425,7 +426,7 @@ repos:
   # markers too, with the same spelling. CI runs these same hook ids with
   # `pre-commit run <id> --all-files` (ci.yml, the arch-* jobs).
   - repo: https://github.com/OmniNode-ai/omnibase_core
-    rev: dev-20261114143324-d55e67e6a8ed
+    rev: dev-20261208172827-e5ce777be567
     hooks:
       - id: check-no-utcnow
         files: ^src/.*\.py$
@@ -888,6 +889,7 @@ repos:
         name: No faked inference/routing/dispatch boundary — COMPUTE/bus (OMN-13501)
         entry: uv run python -m omnibase_core.validation.no_faked_boundary.runtime_no_faked_boundary
         language: system
+        require_serial: true
         types: [python]
         exclude: >-
           (?x)^(
@@ -1053,6 +1055,7 @@ repos:
         name: ruff format --check (staged files, never rewrites)
         entry: bash scripts/uv-run-worktree-safe.sh --frozen ruff format --check --diff
         language: system
+        require_serial: true
         types: [python]
         exclude: '\.github/workflows/.*|^\.[^/]*$|^\..*/.*|_archive/.*|src/omniclaude/lib/.*'
         stages: [pre-commit]
@@ -1061,6 +1064,7 @@ repos:
         name: ruff check (staged files, never rewrites)
         entry: bash scripts/uv-run-worktree-safe.sh --frozen ruff check
         language: system
+        require_serial: true
         types: [python]
         exclude: '\.github/workflows/.*|^\.[^/]*$|^\..*/.*|_archive/.*|src/omniclaude/lib/.*'
         stages: [pre-commit]
@@ -1128,6 +1132,7 @@ repos:
         name: ruff check (staged files)
         entry: bash scripts/uv-run-worktree-safe.sh ruff check
         language: system
+        require_serial: true
         types: [python]
         exclude: '\.github/workflows/.*|^\.[^/]*$|^\..*/.*|_archive/.*|src/omniclaude/lib/.*'
         stages: [pre-commit]
@@ -1372,6 +1377,7 @@ repos:
         name: bandit security scan
         entry: bash scripts/uv-run-worktree-safe.sh bandit -r -c .bandit
         language: system
+        require_serial: true
         types: [python]
         exclude: '^\.[^/]*$|^\..*/.*|_archive/.*|tests/.*|lib/.*'
         pass_filenames: true
@@ -1424,6 +1430,7 @@ repos:
         name: ONEX Secret Detection
         entry: bash scripts/uv-run-worktree-safe.sh python scripts/validation/validate_secrets.py
         language: system
+        require_serial: true
         pass_filenames: true
         types: [python]
         exclude: '^\.[^/]*$|^\..*/.*|_archive/.*|tests/.*'
@@ -1521,6 +1528,7 @@ repos:
       - id: check-node-identity-keying
         name: Node-identity bare-name-keying check
         language: system
+        require_serial: true
         entry: bash scripts/uv-run-worktree-safe.sh python scripts/validation/check_node_identity_keying.py
         types: [python]
         pass_filenames: true
@@ -1534,6 +1542,7 @@ repos:
       - id: aislop-prohibited-patterns
         name: Aislop prohibited pattern check
         language: system
+        require_serial: true
         entry: bash scripts/uv-run-worktree-safe.sh python scripts/ci/run_aislop_precommit.py
         types: [python]
         pass_filenames: true
@@ -1674,6 +1683,7 @@ repos:
         name: Block hardcoded Kafka broker URL fallbacks
         entry: bash scripts/uv-run-worktree-safe.sh python scripts/validation/validate_no_hardcoded_kafka_broker.py
         language: system
+        require_serial: true
         pass_filenames: true
         types_or: [python, yaml]
         files: ^(src|plugins|shared_lib|hooks|scripts)/.*\.py$|^\.pre-commit-config\.yaml$
@@ -1796,8 +1806,9 @@ repos:
 
       - id: validate-spdx-headers
         name: ONEX SPDX Header Requirement
-        entry: bash scripts/uv-run-worktree-safe.sh python -m omnibase_core.cli.cli_commands spdx validate
+        entry: env ONEX_CLI_SHOW_ALL_COMMANDS=1 bash scripts/uv-run-worktree-safe.sh python -m omnibase_core.cli.cli_commands spdx validate
         language: system
+        require_serial: true
         pass_filenames: true
         files: ^(src|tests|scripts|examples)/.*\.(py|sh|bash|yml|yaml|toml)$
         exclude: ^(archived/|archive/)

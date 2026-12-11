@@ -103,7 +103,14 @@ def _installed(config_dir: Path, cwd: Path) -> list[dict]:
     assert done.returncode == 0, (
         f"claude plugin list failed: {done.stdout}{done.stderr}"
     )
-    return json.loads(done.stdout)
+    # Amended 2026-12-06 (OMN-26620): Claude Code 2.1.337 lists the plugins it
+    # ships itself (ids ending "@builtin") in every config, even a scratch one;
+    # they are not installed by anyone, so they are not counted here.
+    return [
+        p
+        for p in json.loads(done.stdout)
+        if not str(p.get("id", "")).endswith("@builtin")
+    ]
 
 
 _INVENTORY_ROW = re.compile(
@@ -181,6 +188,11 @@ def test_customer_install_adds_only_the_delegate_command(tmp_path: Path) -> None
 
     inventory = _inventory(CUSTOMER_PLUGIN, config, cwd)
     assert inventory.pop("Skills") == (1, "delegate")
+    # Amended 2026-12-06 (OMN-26620 AC98): the customer plugin carries exactly one
+    # hook, the delegation prompt hook, and nothing else.
+    hooks, hook_names = inventory.pop("Hooks")
+    assert hooks == 1, inventory
+    assert hook_names.startswith("UserPromptSubmit"), hook_names
     assert inventory and all(count == 0 for count, _ in inventory.values()), inventory
     plugin_name = CUSTOMER_PLUGIN.split("@", 1)[0]
     assert f"{plugin_name}:delegate" == DELEGATE_COMMAND
