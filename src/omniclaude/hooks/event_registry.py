@@ -343,6 +343,18 @@ class EventRegistration:
 # Event Registry
 # =============================================================================
 
+# Envelope fields every typed work-ledger row event carries (OMN-20001).
+_TYPED_LEDGER_FIELDS = [
+    "ledger_id",
+    "event_id",
+    "row_id",
+    "raw_row",
+    "source",
+    "provenance_kind",
+    "event",
+    "row_schema",
+]
+
 # GENERATED PROJECTION — DO NOT HAND-EDIT (OMN-15967 / OMN-13146).
 #
 # The event_type keys, fan_out topics/transforms, partition_key_field, and
@@ -365,6 +377,17 @@ class EventRegistration:
 # This is the central configuration for the emit daemon's routing logic
 EVENT_REGISTRY: dict[str, EventRegistration] = {
     # OMN-20001: generated typed row routing projection of omnimarket topics.yaml.
+    "work.ledger.row_accepted": EventRegistration(
+        event_type="work.ledger.row_accepted",
+        fan_out=[
+            FanOutRule(
+                topic_base=TopicBase.WORK_LEDGER_ROW_ACCEPTED_V1,
+                description="One row the judge accepted, with its ledger_seq",
+            ),
+        ],
+        partition_key_field="ledger_id",
+        required_fields=["ledger_id", "row_id", "raw_row", "source", "ledger_seq"],
+    ),
     "work.ledger.typed.ack": EventRegistration(
         event_type="work.ledger.typed.ack",
         fan_out=[
@@ -374,16 +397,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.claim": EventRegistration(
         event_type="work.ledger.typed.claim",
@@ -394,16 +408,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.correction": EventRegistration(
         event_type="work.ledger.typed.correction",
@@ -414,16 +419,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.friction": EventRegistration(
         event_type="work.ledger.typed.friction",
@@ -434,16 +430,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.hold": EventRegistration(
         event_type="work.ledger.typed.hold",
@@ -454,16 +441,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.msg": EventRegistration(
         event_type="work.ledger.typed.msg",
@@ -474,16 +452,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.operator_consent": EventRegistration(
         event_type="work.ledger.typed.operator_consent",
@@ -494,16 +463,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.release": EventRegistration(
         event_type="work.ledger.typed.release",
@@ -514,16 +474,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.ruling": EventRegistration(
         event_type="work.ledger.typed.ruling",
@@ -534,16 +485,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.status": EventRegistration(
         event_type="work.ledger.typed.status",
@@ -554,16 +496,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     "work.ledger.typed.terminal": EventRegistration(
         event_type="work.ledger.typed.terminal",
@@ -574,16 +507,7 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
             ),
         ],
         partition_key_field="ledger_id",
-        required_fields=[
-            "ledger_id",
-            "event_id",
-            "row_id",
-            "raw_row",
-            "source",
-            "provenance_kind",
-            "event",
-            "row_schema",
-        ],
+        required_fields=list(_TYPED_LEDGER_FIELDS),
     ),
     # =========================================================================
     # Session Events

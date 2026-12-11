@@ -38,3 +38,12 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_hook_topics_full_payload_omn18893.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27212-registry-matches-pinned-omnimarket
+    description: AC2. The committed event registry, with its work.ledger.row_accepted route and topic declared in a contract, passes its registry and topic-governance tests against the omnimarket rev uv.lock pins, which no longer names redact_capture on the four hook routes.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_event_registry.py tests/unit/test_topic_governance.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude

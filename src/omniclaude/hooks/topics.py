@@ -8,8 +8,6 @@ prefix is applied. The build_topic() helper validates and returns the canonical
 topic name (prefix parameter removed in OMN-5212).
 """
 
-from __future__ import annotations
-
 import re
 from enum import StrEnum
 
@@ -72,6 +70,8 @@ class TopicBase(StrEnum):
     WORK_LEDGER_RULING_V2 = _TOPICS.get("work_ledger_v2", "ruling")
     WORK_LEDGER_STATUS_V2 = _TOPICS.get("work_ledger_v2", "status")
     WORK_LEDGER_TERMINAL_V2 = _TOPICS.get("work_ledger_v2", "terminal")
+    # The accepted-row event is a v1 topic; the manifest section keeps it with the family.
+    WORK_LEDGER_ROW_ACCEPTED_V1 = _TOPICS.get("work_ledger_v2", "row_accepted")
 
     # ==========================================================================
     # omninode routing topics (agent routing commands/events)
