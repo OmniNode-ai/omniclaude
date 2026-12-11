@@ -180,7 +180,8 @@ SUPPORTED_EVENT_TYPES = frozenset(
         "work.obligation.superseded",  # OMN-13902 - Work obligation lifecycle registry sync
         "work.obligation.transferred",  # OMN-13902 - Work obligation lifecycle registry sync
         "content.captured",  # OMN-19551 - Full prompt/tool/reply content capture
-        "hook.event",  # OMN-19513 - Lineage-carrying hook event, all hook types
+        # OMN-19513 - Lineage-carrying hook event; OMN-27212 - accepted work-ledger row
+        *("hook.event", "work.ledger.row_accepted"),
     ]
 )
 

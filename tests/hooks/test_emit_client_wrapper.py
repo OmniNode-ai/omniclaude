@@ -130,6 +130,7 @@ class TestModuleImport:
             "work.obligation.transferred",  # OMN-13902 - Work obligation lifecycle registry sync
             "content.captured",  # OMN-19551 - Full prompt/tool/reply content capture
             "hook.event",  # OMN-19513 - Lineage-carrying hook event, all hook types
+            "work.ledger.row_accepted",  # OMN-27212 - Accepted work-ledger row
         }
         assert expected_types == SUPPORTED_EVENT_TYPES
 
