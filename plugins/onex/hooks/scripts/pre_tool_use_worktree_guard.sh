@@ -154,6 +154,11 @@ echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Checking Bash command for worktree-add 
 #                         Fail-fast: missing OMNI_HOME with no override blocks
 #                         with an actionable error rather than silently picking
 #                         a wrong default (omni_home CLAUDE.md rule #8).
+#   ONEX_WORKTREES_EXTRA_ROOTS colon-separated absolute paths (OMN-27328) ->
+#                         further sanctioned worktree roots beside the canonical
+#                         root, e.g. a second volume. Read by worktree_add_guard.py
+#                         itself; relative and empty entries are ignored. Unset:
+#                         today's roots, unchanged.
 #   OMNIBASE_INTERNAL_HOME absolute directory -> declared second registry root;
 #                         invalid overrides refuse rather than use a sibling.
 # ---------------------------------------------------------------------------
