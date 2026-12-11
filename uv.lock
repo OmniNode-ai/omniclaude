@@ -1752,7 +1752,7 @@ dependencies = [
 
 [[package]]
 name = "omnibase-infra"
-version = "0.38.77"
+version = "0.38.100"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "a2a-sdk" },
@@ -1806,9 +1806,9 @@ dependencies = [
     { name = "uvicorn" },
     { name = "watchdog" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/89/f2/1a6c8b118129d77e917c482a43069a989cd4ac622f91e3619f4d67c45feb/omnibase_infra-0.38.77.tar.gz", hash = "sha256:70f4c988414d2f02165b825fc8cf317fa39feef075bf170c6de66a486bbebc9c", size = 25499081, upload-time = "2026-11-19T08:16:25.694Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/20/69/3bda70d98d7ddc378eb10efb8028747f68619f5ae721e992f015b382f21a/omnibase_infra-0.38.100.tar.gz", hash = "sha256:f7ad715287c0443ff77faa560eb380287f1425369d4fd3cd63963b649fb853fa", size = 27218712, upload-time = "2026-12-10T10:39:32.223Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b8/15/739ab65e208c940f7db1bf3aa44a41b0bb11564a7106527564811b5b75b8/omnibase_infra-0.38.77-py3-none-any.whl", hash = "sha256:d0a822dc6b4149b08a4bef0b88438bb7751c7c3d96946c5674c596bcd298ad11", size = 8367441, upload-time = "2026-11-19T08:16:22.541Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/cf/e1af7a599955784a457043639ebf2867bc2d9952d0028668b66b48580907/omnibase_infra-0.38.100-py3-none-any.whl", hash = "sha256:067db0f57fb4a609076bd04eabd7dbab8a4d8cef42044a951da0b35b349500d7", size = 8968678, upload-time = "2026-12-10T10:39:29.295Z" },
 ]
 
 [[package]]
@@ -1929,6 +1929,7 @@ dev = [
     { name = "coverage" },
     { name = "kafka-python" },
     { name = "mypy" },
+    { name = "omninode-onex" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -1991,6 +1992,7 @@ dev = [
     { name = "coverage", extras = ["toml"], specifier = ">=7.4.0" },
     { name = "kafka-python", specifier = ">=2.3.0" },
     { name = "mypy", specifier = ">=1.17.0" },
+    { name = "omninode-onex", specifier = ">=0.0.3" },
     { name = "opentelemetry-api", specifier = ">=1.23.0,<2.0.0" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.23.0,<2.0.0" },
     { name = "opentelemetry-sdk", specifier = ">=1.23.0,<2.0.0" },
@@ -2056,6 +2058,23 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "structlog" },
     { name = "uvicorn", extra = ["standard"] },
+]
+
+[[package]]
+name = "omninode-onex"
+version = "0.0.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "omnibase-core" },
+    { name = "omnibase-infra" },
+    { name = "omnibase-spi" },
+    { name = "omnimarket" },
+    { name = "omninode-claude" },
+    { name = "omninode-memory" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/eb/2f/17e2662d6ab8886f95ed7bf3ef0291b8f29cd21cf150297c9a6855d5dc07/omninode_onex-0.0.4.tar.gz", hash = "sha256:737b0bce620f6d58ee3a12bc98ebbff9422064fd32a2f7a89f7ca0455c7dcfce", size = 2186, upload-time = "2026-12-10T05:05:56.94Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e8/ec/6e00c3308dddda433ee931ccc707fe2cb3d78a18f328a53a920316d14821/omninode_onex-0.0.4-py3-none-any.whl", hash = "sha256:58a7e6c11f4fb673f8ab39f86e8f7c0b03f8a090295abc9ed33b60387db506ef", size = 1556, upload-time = "2026-12-10T05:05:56.119Z" },
 ]
 
 [[package]]
@@ -3410,7 +3429,7 @@ wheels = [
 
 [[package]]
 name = "textual"
-version = "8.2.1"
+version = "8.2.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "markdown-it-py", extra = ["linkify"] },
@@ -3420,9 +3439,9 @@ dependencies = [
     { name = "rich" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4f/07/766ad19cf2b15cae2d79e0db46a1b783b62316e9ff3e058e7424b2a4398b/textual-8.2.1.tar.gz", hash = "sha256:4176890e9cd5c95dcdd206541b2956b0808e74c8c36381c88db53dcb45237451", size = 1848386, upload-time = "2026-03-29T03:57:32.242Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/00/21/39a76b01bd5eea82a04baaca7580e105d8c59450df03998345bb2cfb307b/textual-8.2.8.tar.gz", hash = "sha256:3f106a9fbc73e39dd266c9712432087de78a6d644084c7c241d6a25c3169115b", size = 1860502, upload-time = "2026-06-30T06:51:24.495Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/25/09/c6f000c2e3702036e593803319af02feee58a662528d0d5728a37e1cf81b/textual-8.2.1-py3-none-any.whl", hash = "sha256:746cbf947a8ca875afc09779ef38cadbc7b9f15ac886a5090f7099fef5ade990", size = 723871, upload-time = "2026-03-29T03:57:34.334Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/be/35261223d9416a0751cdff1c7b4a6f881387218a12d439fe22fefebc8c04/textual-8.2.8-py3-none-any.whl", hash = "sha256:267375fd402dc8d981457212efa71f0e3365fd17bba144ba9bb3ed7563cb374a", size = 731418, upload-time = "2026-06-30T06:51:26.364Z" },
 ]
 
 [[package]]

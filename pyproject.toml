@@ -106,6 +106,8 @@ dev = [
     "types-psycopg2>=2.9.21.20251012",
     "types-docker>=7.1.0.20260109",
     "bandit>=1.9.3",
+    # OMN-25070: omnibase-core no longer declares the `onex` console script; omninode-onex owns it.
+    "omninode-onex>=0.0.3",
     # OMN-17427: the contributing guide's `uv run pre-commit install` needs pre-commit in this
     # environment; without it a fresh clone fails with "Failed to spawn: pre-commit".
     "pre-commit>=4.3.0,<5.0.0",

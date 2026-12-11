@@ -180,8 +180,8 @@ SUPPORTED_EVENT_TYPES = frozenset(
         "work.obligation.superseded",  # OMN-13902 - Work obligation lifecycle registry sync
         "work.obligation.transferred",  # OMN-13902 - Work obligation lifecycle registry sync
         "content.captured",  # OMN-19551 - Full prompt/tool/reply content capture
-        # OMN-19513 - Lineage-carrying hook event; OMN-27212 - accepted work-ledger row
-        *("hook.event", "work.ledger.row_accepted"),
+        "hook.event",  # OMN-19513 - Lineage-carrying hook event, all hook types
+        "work.ledger.row_accepted",  # OMN-27212 - Accepted work-ledger row
     ]
 )
 
@@ -418,18 +418,16 @@ def _ledger_write_guard() -> Any:
     try:
         from omniclaude.handlers import handler_ledger_write_guard as guard
     except ImportError:
-        import importlib.util
+        from importlib import util as ilu
 
         path = (
             Path(__file__).resolve().parents[4]
             / "src/omniclaude/handlers/handler_ledger_write_guard.py"
         )
-        spec = importlib.util.spec_from_file_location(
-            "handler_ledger_write_guard", path
-        )
+        spec = ilu.spec_from_file_location("handler_ledger_write_guard", path)
         if spec is None or spec.loader is None or not path.is_file():
             return None
-        guard = importlib.util.module_from_spec(spec)
+        guard = ilu.module_from_spec(spec)
         sys.modules[spec.name] = guard
         spec.loader.exec_module(guard)
     return guard
