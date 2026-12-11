@@ -753,6 +753,7 @@ class TestEventRegistryIntegration:
 
         expected_types = {
             # OMN-20001: generated typed semantic ledger row family.
+            "work.ledger.row_accepted",
             "work.ledger.typed.ack",
             "work.ledger.typed.claim",
             "work.ledger.typed.correction",

@@ -28,7 +28,7 @@ node_type: "EFFECT_GENERIC"
 description: >
   Typed semantic work-ledger rows (ack, claim, correction, friction, hold,
   msg, operator-consent, release, ruling, status, terminal) routed through the
-  emit daemon to omnimarket's v2 topics.
+  emit daemon to omnimarket's v2 topics, and the accepted-row event on its v1 topic.
 
 event_bus:
   publish_topics:
@@ -43,3 +43,4 @@ event_bus:
     - "onex.evt.omnimarket.work-ledger-ruling.v2"  # onex-topic-sot
     - "onex.evt.omnimarket.work-ledger-status.v2"  # onex-topic-sot
     - "onex.evt.omnimarket.work-ledger-terminal.v2"  # onex-topic-sot
+    - "onex.evt.omnimarket.work-ledger-row-accepted.v1"  # onex-topic-sot
