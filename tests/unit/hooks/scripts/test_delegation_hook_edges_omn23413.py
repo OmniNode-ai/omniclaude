@@ -220,8 +220,8 @@ def test_a_secret_earlier_in_the_session_is_never_sent(tmp_path: Path) -> None:
     assert "How do TCP and UDP differ?" in sent
 
 
-def test_a_clean_session_is_delegated_with_its_conversation(tmp_path: Path) -> None:
-    """H4 control: ordinary conversation still goes with the prompt."""
+def test_a_clean_session_is_delegated_without_its_conversation(tmp_path: Path) -> None:
+    """H4 control: the pinned omnimarket sends the prompt alone, no conversation."""
     bin_dir = _fake_onex(tmp_path, [_doc(_ANSWER, "r-clean")])
     transcript = _transcript(tmp_path, "we were talking about networking")
     out = json.loads(
@@ -233,7 +233,8 @@ def test_a_clean_session_is_delegated_with_its_conversation(tmp_path: Path) -> N
     )
     assert _answer_context(out).startswith("ONEX delegation already answered")
     (argv,) = _calls(tmp_path)
-    assert "we were talking about networking" in " ".join(argv)
+    assert "we were talking about networking" not in " ".join(argv)
+    assert "How do TCP and UDP differ?" in " ".join(argv)
 
 
 def test_a_secret_in_the_prompt_itself_keeps_it_with_claude(tmp_path: Path) -> None:
