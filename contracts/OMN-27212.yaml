@@ -1,0 +1,67 @@
+schema_version: "1.0.0"
+ticket_id: OMN-27212
+title: Every Claude Code hook topic publishes the full payload, with no redaction or digest-only fields
+summary: >-
+  RULING 2026-12-04T18:43:06Z, amended 2026-12-06T22:19:23Z: every Claude Code hook event is captured with its full payload, with no redaction. The registry rules for session.started, session.ended, prompt.submitted and tool.executed, in the Python registry and in the deployed registry the emit daemon loads, no longer name redact_capture, so a prompt, a command and an assistant text cross each topic unchanged and no field is a digest of an input field.
+is_seam_ticket: true
+interface_change: true
+interfaces_touched:
+  - topics
+  - events
+delivers:
+  - AC1
+  - AC2
+requirements:
+  - id: req-omn27212-full-payload
+    statement: The four hook topics publish the full payload with no redaction or digest.
+    acceptance:
+      - id: AC1
+        statement: 'AC1: the four hook topics (session started, session ended, prompt submitted, tool executed) publish the prompt, command and assistant text in full, not a digest -- falsifier: a test emits each of the four events with known text and asserts the published payload carries that text unchanged'
+      - id: AC2
+        statement: 'AC2: no redaction or hashing default remains on the hook emit path -- falsifier: a test with the default settings asserts no field of the published payload is a digest of an input field'
+evidence_requirements:
+  - kind: tests
+    description: The full-payload tests pass at the head and fail at the merge base.
+    command: uv run pytest tests/hooks/test_hook_topics_full_payload_omn18893.py tests/hooks/test_event_registry.py tests/hooks/test_all_class_capture_registration.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27212-four-topics-full-payload
+    description: AC1 and AC2. A planted credential, a command and an assistant text cross each of the four topics unchanged, and no published field is a digest of an input field.
+    source: manual
+    binds_ac:
+      - AC1
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_hook_topics_full_payload_omn18893.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27212-registry-matches-pinned-omnimarket
+    description: AC2. The committed event registry, with its work.ledger.row_accepted route and topic declared in a contract, passes its registry and topic-governance tests against the omnimarket rev uv.lock pins, which no longer names redact_capture on the four hook routes.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_event_registry.py tests/unit/test_topic_governance.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27212-pinned-omnimarket-sign-in-and-ledger-guard
+    description: AC2. With the locked omnimarket rev, which signs the onex console script out of every command but a short list, and the pre-commit core revs at the locked core tag, the ledger test-write guard judges work.ledger.row_accepted, and the two tests that ran the console script run core's CLI.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/handlers/test_ledger_write_guard_omn19513.py tests/ci/test_core_dev_tag_pin_omn18595.py plugins/onex-delegate/tests/test_choose_first_model_omn21346.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27212-ledger-guard-prefix-on-github
+    description: AC2. The ledger test-write guard, read from GitHub at the commit that widened it, judges every work.ledger. event (the prefix is no longer work.ledger.typed.)
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: command
+        check_value: gh api repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/handler_ledger_write_guard.py?ref=512e949320e10066a6b3a36a7f6be8e631c93596 --jq .content | base64 -d | grep -F 'LEDGER_EVENT_PREFIX = "work.ledger."' > /dev/null && grep -F 'LEDGER_EVENT_PREFIX = "work.ledger."' src/omniclaude/handlers/handler_ledger_write_guard.py > /dev/null
+        cwd: ${OMNI_HOME}/omniclaude

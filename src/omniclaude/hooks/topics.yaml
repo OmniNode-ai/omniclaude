@@ -18,3 +18,4 @@ work_ledger_v2:
   ruling: onex.evt.omnimarket.work-ledger-ruling.v2
   status: onex.evt.omnimarket.work-ledger-status.v2
   terminal: onex.evt.omnimarket.work-ledger-terminal.v2
+  row_accepted: onex.evt.omnimarket.work-ledger-row-accepted.v1

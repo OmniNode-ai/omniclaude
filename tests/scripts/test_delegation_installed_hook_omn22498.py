@@ -288,6 +288,9 @@ def _onex_hooks(tmp_path: Path, home: Path, verb: str) -> None:
     customer would, saving the switch under the scratch HOME."""
     onex = Path(sys.executable).parent / "onex"
     assert onex.is_file(), f"onex CLI not installed beside {sys.executable}"
+    # The console script refuses every command but a short list until somebody is signed in
+    # (OMN-25070), and the scratch HOME holds no session. The verb under test is core's, so
+    # run the core CLI the script hands over to after its sign-in check.
     env = {
         "HOME": str(home),
         "PATH": _customer_path(tmp_path),
@@ -296,7 +299,14 @@ def _onex_hooks(tmp_path: Path, home: Path, verb: str) -> None:
         "ONEX_CLI_SHOW_ALL_COMMANDS": "1",
     }
     proc = subprocess.run(
-        [str(onex), "hooks", verb, "post_skill_delegation_enforcer"],
+        [
+            sys.executable,
+            "-m",
+            "omnibase_core.cli.cli_commands",
+            "hooks",
+            verb,
+            "post_skill_delegation_enforcer",
+        ],
         capture_output=True,
         text=True,
         env=env,

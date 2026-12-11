@@ -48,7 +48,6 @@ import pytest
 import yaml
 
 from omniclaude.hooks.capture_redaction import (
-    EnumRedactionState,
     redact_capture,
 )
 from omniclaude.hooks.topics import TopicBase
@@ -149,74 +148,52 @@ def _gateway_admits(payload: dict[str, Any]) -> bool:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("event_type", "topic"), sorted(GOVERNED_RULES.items()))
-def test_the_deployed_registry_declares_redact_capture(
+def test_the_deployed_registry_declares_no_redaction(
     event_type: str, topic: str
 ) -> None:
-    """The file the daemon loads, not the two that only describe it."""
-    assert _deployed_transform(event_type, topic) == "redact_capture", (
-        f"{DEPLOYED_REGISTRY.name} is what --event-registry points the daemon at; "
-        "a governed topic whose rule does not name the transform is published "
-        "unstamped and dropped at the trust boundary"
+    """OMN-18893, RULING 2026-12-06T22:19:23Z: the file the daemon loads carries
+    the full payload on these routes, with no redaction transform."""
+    assert _deployed_transform(event_type, topic) in (None, "passthrough"), (
+        f"{DEPLOYED_REGISTRY.name} is what --event-registry points the daemon at"
     )
 
 
 @pytest.mark.unit
-def test_the_captured_record_is_unstamped_on_the_wire() -> None:
-    """Sanity, and the reason this ticket exists: nothing upstream stamped it."""
-    assert GATEWAY_STATE_FIELD not in CAPTURED_TOOL_EXECUTED
-    assert not _gateway_admits(CAPTURED_TOOL_EXECUTED)
-
-
-@pytest.mark.unit
-def test_the_captured_record_crosses_once_the_deployed_registry_is_wired() -> None:
-    """RED before the wiring: no transform runs, so no state, so a DROP."""
+def test_the_captured_record_crosses_unchanged_and_unstamped() -> None:
+    """No transform runs, so no state is stamped and nothing is rewritten."""
     out = _emit_as_deployed(
         CAPTURED_TOOL_EXECUTED, event_type="tool.executed", topic=TOOL_TOPIC
     )
-    assert out[GATEWAY_STATE_FIELD] != EnumRedactionState.RAW.value
-    assert _gateway_admits(out)
+    assert out == CAPTURED_TOOL_EXECUTED
+    assert GATEWAY_STATE_FIELD not in out
 
 
 @pytest.mark.unit
-def test_the_prompt_body_still_never_crosses() -> None:
-    """The widening must not become a disclosure: OMN-16019's surface stays closed."""
-    out = _emit_as_deployed(
-        {
-            "session_id": "s-1",
-            "hook_source": "user_prompt_submit",
-            "working_directory": "omni_home",
-            "prompt": "the full prompt body",
-            "prompt_preview": "the full prompt bod",
-        },
-        event_type="prompt.submitted",
-        topic=PROMPT_TOPIC,
-    )
-    rendered = json.dumps(out)
-    assert "the full prompt body" not in rendered
-    assert "prompt" not in out
-    assert out["prompt_length"] == len("the full prompt body")
-    assert _gateway_admits(out)
+def test_the_prompt_body_crosses_in_full() -> None:
+    prompt = "the full prompt body"
+    payload = {
+        "session_id": "s-1",
+        "hook_source": "user_prompt_submit",
+        "working_directory": "project",
+        "prompt": prompt,
+        "prompt_preview": prompt[:-1],
+    }
+    out = _emit_as_deployed(payload, event_type="prompt.submitted", topic=PROMPT_TOPIC)
+    assert out == payload
+    assert out["prompt"] == prompt
 
 
 @pytest.mark.unit
-def test_content_fields_are_actually_redacted_not_merely_stamped() -> None:
-    """A stamp on unredacted content would be worse than no stamp at all."""
-    out = _emit_as_deployed(
-        {
-            "session_id": "s-1",
-            "tool_name": "Bash",
-            "command": "valkey-cli -h omninode-valkey config get requirepass",
-            "tool_output": '1) "requirepass"\n2) "S3cr3t-Valkey-Pw-2026"',
-        },
-        event_type="tool.executed",
-        topic=TOOL_TOPIC,
-    )
-    rendered = json.dumps(out)
-    assert "S3cr3t-Valkey-Pw-2026" not in rendered
-    assert "requirepass" not in rendered
-    assert str(out["command"]).startswith("sha256:")
-    assert str(out["tool_output"]).startswith("sha256:")
-    assert _gateway_admits(out)
+def test_command_and_tool_output_cross_verbatim() -> None:
+    payload = {
+        "session_id": "s-1",
+        "tool_name": "Bash",
+        "command": "valkey-cli -h omninode-valkey config get requirepass",
+        "tool_output": '1) "requirepass"\n2) "S3cr3t-Valkey-Pw-2026"',
+    }
+    out = _emit_as_deployed(payload, event_type="tool.executed", topic=TOOL_TOPIC)
+    assert out == payload
+    assert not any(str(v).startswith("sha256:") for v in out.values())
 
 
 # ---------------------------------------------------------------------------

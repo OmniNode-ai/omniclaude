@@ -426,7 +426,7 @@ repos:
   # markers too, with the same spelling. CI runs these same hook ids with
   # `pre-commit run <id> --all-files` (ci.yml, the arch-* jobs).
   - repo: https://github.com/OmniNode-ai/omnibase_core
-    rev: dev-20261208172827-e5ce777be567
+    rev: dev-20261210102546-ae63cb2a4ecc
     hooks:
       - id: check-no-utcnow
         files: ^src/.*\.py$
