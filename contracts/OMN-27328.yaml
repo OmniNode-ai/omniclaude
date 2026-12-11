@@ -1,0 +1,46 @@
+schema_version: "1.0.0"
+ticket_id: OMN-27328
+title: "The plugin worktree guard reads a declared list of extra allowed roots, so OmniData can be a worktree root without moving existing worktrees"
+summary: >
+  The onex worktree guard reads ONEX_WORKTREES_EXTRA_ROOTS, a colon-separated list of absolute
+  roots that are sanctioned beside the canonical root. Each entry becomes one --also-root argument
+  of the decision core. Unset, the single root and the hard-coded also-roots behave as before.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+# This change delivers AC1 and AC2, both proven by the tests named below. The pinned ModelTicketContract forbids a top-level delivers key (see the OMN-26996 contract).
+requirements:
+  - id: "req-omn27328-extra-roots"
+    statement: "The worktree guard reads a declared list of extra allowed roots; unset keeps today's behaviour."
+    acceptance:
+      - id: "AC1"
+        statement: "AC1: a test shows a worktree path under a declared extra root is allowed and a path under no declared root is refused -- falsifier: uv run pytest plugins/onex/hooks/tests -k worktree_guard_extra_roots -q fails before the setting exists"
+      - id: "AC2"
+        statement: "AC2: a test shows the existing single root and the hard-coded also-root behaviour are unchanged when the setting is unset -- falsifier: uv run pytest plugins/onex/hooks/tests -k worktree_guard -q"
+evidence_requirements:
+  - kind: tests
+    description: "The extra-roots tests pass and the existing worktree guard tests still pass."
+    command: "uv run pytest plugins/onex/hooks/tests/test_worktree_guard_extra_roots.py tests/hooks/test_worktree_add_guard.py tests/hooks/test_doubled_root_path_guard.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27328-extra-roots-allow-and-refuse
+    description: "A path under a declared extra root is allowed, a path under no declared root is refused, a second list entry is accepted and a relative entry is ignored."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest plugins/onex/hooks/tests -k worktree_guard_extra_roots -q --no-cov"
+        cwd: "."
+    binds_ac:
+      - "AC1"
+  - id: dod-omn27328-unset-unchanged
+    description: "With the setting unset, the canonical root is allowed, an undeclared root is refused and ONEX_WORKTREES_ROOT still replaces the root; the existing guard tests pass."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest plugins/onex/hooks/tests/test_worktree_guard_extra_roots.py tests/hooks/test_worktree_add_guard.py tests/hooks/test_doubled_root_path_guard.py -q --no-cov"
+        cwd: "."
+    binds_ac:
+      - "AC2"
