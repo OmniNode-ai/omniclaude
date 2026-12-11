@@ -56,12 +56,12 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/handlers/test_ledger_write_guard_omn19513.py tests/ci/test_core_dev_tag_pin_omn18595.py plugins/onex-delegate/tests/test_choose_first_model_omn21346.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
-  - id: dod-omn27212-deploy-ledger-guard-prefix-on-dev
-    description: AC2. The ledger test-write guard at the PR head judges every work.ledger. event (the prefix is no longer work.ledger.typed.), read from the source file at the head
+  - id: dod-omn27212-deploy-ledger-guard-prefix-at-head
+    description: AC2. The ledger test-write guard on the PR branch on GitHub judges every work.ledger. event (the prefix is no longer work.ledger.typed.), read live from the branch the hosted runner can read
     source: manual
     binds_ac:
       - AC2
     checks:
       - check_type: command
-        check_value: grep -qF 'LEDGER_EVENT_PREFIX = "work.ledger."' src/omniclaude/handlers/handler_ledger_write_guard.py
+        check_value: gh api "repos/OmniNode-ai/omniclaude/contents/src/omniclaude/handlers/handler_ledger_write_guard.py?ref=omn-18893-hook-topics-full-payload" --jq .content | base64 -d | grep -qF 'LEDGER_EVENT_PREFIX = "work.ledger."'
         cwd: ${OMNI_HOME}/omniclaude
