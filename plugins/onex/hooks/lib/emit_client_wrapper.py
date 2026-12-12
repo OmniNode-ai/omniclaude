@@ -114,6 +114,7 @@ SUPPORTED_EVENT_TYPES = frozenset(
         "work.ledger.typed.ruling",
         "work.ledger.typed.status",
         "work.ledger.typed.terminal",
+        "work.ledger.row_accepted",
         "session.started",
         "session.ended",
         "session.outcome",
@@ -536,8 +537,7 @@ def emit_event(
     # OMN-19513: a test process never emits a v2 work-ledger event through a daemon that
     # reaches the real topics. The one deliberate raise in this "never raises" function.
     if event_type.startswith("work.ledger.typed."):
-        guard = _ledger_write_guard()
-        if guard is not None:
+        if (guard := _ledger_write_guard()) is not None:
             guard.check_emit_event(event_type, client._socket_path)
 
     try:

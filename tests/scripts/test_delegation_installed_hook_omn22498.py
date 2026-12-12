@@ -286,8 +286,9 @@ def test_delegation_switch_saved_enable_still_routes(tmp_path: Path) -> None:
 def _onex_hooks(tmp_path: Path, home: Path, verb: str) -> None:
     """Run the real `onex hooks <verb> post_skill_delegation_enforcer` as the
     customer would, saving the switch under the scratch HOME."""
-    onex = Path(sys.executable).parent / "onex"
-    assert onex.is_file(), f"onex CLI not installed beside {sys.executable}"
+    # omnibase-core no longer declares the `onex` launcher (OMN-25070); the same
+    # CLI runs as a module from this venv.
+    onex = [sys.executable, "-m", "omnibase_core.cli.cli_commands"]
     env = {
         "HOME": str(home),
         "PATH": _customer_path(tmp_path),
@@ -296,7 +297,7 @@ def _onex_hooks(tmp_path: Path, home: Path, verb: str) -> None:
         "ONEX_CLI_SHOW_ALL_COMMANDS": "1",
     }
     proc = subprocess.run(
-        [str(onex), "hooks", verb, "post_skill_delegation_enforcer"],
+        [*onex, "hooks", verb, "post_skill_delegation_enforcer"],
         capture_output=True,
         text=True,
         env=env,

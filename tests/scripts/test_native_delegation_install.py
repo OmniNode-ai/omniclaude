@@ -1138,7 +1138,8 @@ from omnimarket.nodes.node_hook_delegate_effect.handlers.handler_prompt_delegate
 action, session = sys.argv[1:3]
 if action == "record":
     H._record(session, "what is 2+2", "4", "local-model", "run-" + session)
-print(H._pending(session, 100000))
+with H._locked(session) as (_path, entries):
+    print(" ".join(str(e.get("run_id", "")) for e in entries))
 """
 
 

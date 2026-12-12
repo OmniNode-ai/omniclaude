@@ -62,6 +62,7 @@ class TestModuleImport:
             "work.ledger.typed.ruling",
             "work.ledger.typed.status",
             "work.ledger.typed.terminal",
+            "work.ledger.row_accepted",
             "session.started",
             "session.ended",
             "session.outcome",

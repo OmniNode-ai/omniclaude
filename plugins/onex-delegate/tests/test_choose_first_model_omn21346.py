@@ -79,10 +79,10 @@ def home(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _onex() -> str:
-    found = Path(sys.executable).parent / "onex"
-    assert found.exists(), f"no onex console script beside {sys.executable}"
-    return str(found)
+def _onex() -> list[str]:
+    # omnibase-core no longer declares the `onex` launcher (OMN-25070); the same
+    # CLI runs as a module from this venv.
+    return [sys.executable, "-m", "omnibase_core.cli.cli_commands"]
 
 
 def _run(argv: list[str], home: Path) -> subprocess.CompletedProcess[str]:
@@ -91,7 +91,7 @@ def _run(argv: list[str], home: Path) -> subprocess.CompletedProcess[str]:
     # switch makes it resolvable, as the delegation hook tests set it too.
     env = {**os.environ, "HOME": str(home), "ONEX_CLI_SHOW_ALL_COMMANDS": "1"}
     return subprocess.run(
-        [_onex(), *argv[1:]],
+        [*_onex(), *argv[1:]],
         capture_output=True,
         text=True,
         env=env,
