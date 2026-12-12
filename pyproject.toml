@@ -271,7 +271,7 @@ override-dependencies = [
     # pin was one release behind on the day it landed. Not a mistake in that
     # bump: sibling-lock-refresh.yml cannot move an immutable rev, so this pin
     # decays on every omnimarket release until OMN-13902 / OMN-18594 land.
-    "omnimarket @ git+https://github.com/OmniNode-ai/omnimarket.git@dev-20261207030641-e9a018be3a95",
+    "omnimarket @ git+https://github.com/OmniNode-ai/omnimarket.git@dev-20261210234454-67642d5f21d0",
 ]
 
 [tool.uv.sources]
@@ -301,7 +301,7 @@ override-dependencies = [
 # nightly sibling-pin train moves it from here. The version range in [project]
 # stays for external installs. OMN-13873's PyPI rule still holds for every
 # other form: check_dep_provenance.py accepts only this tag-only dev-tag shape.
-omnibase-core = { git = "https://github.com/OmniNode-ai/omnibase_core.git", tag = "dev-20261129034636-6b3bad5d9476" }
+omnibase-core = { git = "https://github.com/OmniNode-ai/omnibase_core.git", tag = "dev-20261208133439-0dce75d5d45a" }
 # OMN-20910: pin the Claude API voter merge; it retains the lab roster reader,
 # the larger retry budget and the torch-free default install.
 # OMN-21900: a first-party source names a dev-merge tag, never a sha (first_party_ref validator).
@@ -329,7 +329,7 @@ omninode-intelligence = { git = "https://github.com/OmniNode-ai/omniintelligence
 # So do not hand-bump this line. If it is stale, run `sibling-lock-refresh.yml`
 # on workflow_dispatch and review the bot PR.
 # OMN-21900: a first-party source names a dev-merge tag, never a sha (first_party_ref validator).
-omnimarket = { git = "https://github.com/OmniNode-ai/omnimarket.git", tag = "dev-20261207030641-e9a018be3a95" }
+omnimarket = { git = "https://github.com/OmniNode-ai/omnimarket.git", tag = "dev-20261210234454-67642d5f21d0" }
 
 # OMN-18752: which surface decides the commit a git-sourced sibling must carry.
 # `clone` is claimed only where something enforces it. omnimarket's in-process

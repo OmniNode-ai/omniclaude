@@ -365,6 +365,23 @@ class EventRegistration:
 # This is the central configuration for the emit daemon's routing logic
 EVENT_REGISTRY: dict[str, EventRegistration] = {
     # OMN-20001: generated typed row routing projection of omnimarket topics.yaml.
+    "work.ledger.row_accepted": EventRegistration(
+        event_type="work.ledger.row_accepted",
+        fan_out=[
+            FanOutRule(
+                topic_base=TopicBase.WORK_LEDGER_ROW_ACCEPTED,
+                description="One row the judge accepted, with its ledger_seq",
+            ),
+        ],
+        partition_key_field="ledger_id",
+        required_fields=[
+            "ledger_id",
+            "row_id",
+            "raw_row",
+            "source",
+            "ledger_seq",
+        ],
+    ),
     "work.ledger.typed.ack": EventRegistration(
         event_type="work.ledger.typed.ack",
         fan_out=[

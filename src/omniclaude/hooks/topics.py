@@ -61,6 +61,7 @@ class TopicBase(StrEnum):
 
     # OMN-20001: typed semantic ledger rows; the existing v1 family stays owned
     # by the daemon registry. These members project its canonical v2 wire topics.
+    WORK_LEDGER_ROW_ACCEPTED = _TOPICS.get("work_ledger_accepted", "row_accepted")
     WORK_LEDGER_ACK_V2 = _TOPICS.get("work_ledger_v2", "ack")
     WORK_LEDGER_CLAIM_V2 = _TOPICS.get("work_ledger_v2", "claim")
     WORK_LEDGER_CORRECTION_V2 = _TOPICS.get("work_ledger_v2", "correction")
