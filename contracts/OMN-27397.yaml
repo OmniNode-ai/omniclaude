@@ -9,10 +9,14 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+delivers:
+  - AC1
 requirements:
   - id: "req-omn27397-skill-example"
     statement: "The documented /onex:redeploy start payload validates against ModelRedeployStartCommand."
-    acceptance: []
+    acceptance:
+      - id: AC1
+        statement: 'AC1: the redeploy skill example start payload validates against ModelRedeployStartCommand -- falsifier: a test validates the documented example against the model and asserts the pre-fix fields (null correlation_id, skip_sync, verify_only) are refused'
 evidence_requirements:
   - kind: tests
     description: "The example-validates tests and the redeploy shim tests pass."
@@ -25,6 +29,8 @@ dod_evidence:
   - id: dod-omn27397-redeploy-skill-example-validates
     description: "The redeploy skill's documented start payload validates against the orchestrator's start command, and the pre-fix fields are refused by it."
     source: manual
+    binds_ac:
+      - AC1
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/audit/test_redeploy_skill_example_matches_start_model.py tests/audit/test_redeploy_shim.py -q --no-cov"
