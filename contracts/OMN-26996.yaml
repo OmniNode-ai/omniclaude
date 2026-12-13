@@ -69,3 +69,12 @@ dod_evidence:
         cwd: "."
     binds_ac:
       - "AC1"
+  - id: dod-omn26996-ci-step-runs-exemption-tests
+    description: "A named ci.yml step runs the web-fetch exemption tests and the model guard web_fetch cases, so the ruling audit reads the mechanism as run by a workflow; the wiring test fails at the merge base, where no step names the file."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/ci/test_web_fetch_exemption_ci_wiring_omn26996.py -q --no-cov"
+        cwd: "."
+    binds_ac:
+      - "AC2"
