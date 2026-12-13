@@ -10,6 +10,10 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+delivers:
+  - AC1
+  - AC2
+  - AC4
 # This change delivers AC1, AC2 and AC4 (the model guard half). AC3 (main-session guard) and AC5 (installed-hook readback) are not proven here and are not listed. The pinned ModelTicketContract forbids a top-level delivers key.
 requirements:
   - id: "req-omn26996-web-fetch"
@@ -69,3 +73,12 @@ dod_evidence:
         cwd: "."
     binds_ac:
       - "AC1"
+  - id: dod-omn26996-ci-step-runs-exemption-tests
+    description: "A named ci.yml step runs the web-fetch exemption tests and the model guard web_fetch cases, so the ruling audit reads the mechanism as run by a workflow; the wiring test fails at the merge base, where no step names the file."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/ci/test_web_fetch_exemption_ci_wiring_omn26996.py -q --no-cov"
+        cwd: "."
+    binds_ac:
+      - "AC2"
