@@ -10,6 +10,10 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+delivers:
+  - AC1
+  - AC2
+  - AC4
 # This change delivers AC1, AC2 and AC4 (the model guard half). AC3 (main-session guard) and AC5 (installed-hook readback) are not proven here and are not listed. The pinned ModelTicketContract forbids a top-level delivers key.
 requirements:
   - id: "req-omn26996-web-fetch"
