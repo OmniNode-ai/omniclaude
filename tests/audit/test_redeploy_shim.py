@@ -129,7 +129,7 @@ def test_prose_fallback_within_deterministic_budget() -> None:
 
 @pytest.mark.parametrize(
     "arg",
-    ["--scope", "--git-ref", "--versions", "--skip-sync", "--verify-only", "--dry-run"],
+    ["--scope", "--git-ref", "--dry-run"],
 )
 def test_documents_expected_args(arg: str) -> None:
     """Contract-documented inputs must be listed in SKILL.md args."""

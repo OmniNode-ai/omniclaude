@@ -15,15 +15,6 @@ args:
   - name: --git-ref
     description: "Git ref for deploy agent to pull (default: origin/main)"
     required: false
-  - name: --versions
-    description: "Plugin version pins JSON object: {\"pkg\": \"version\"}. Auto-detected if omitted."
-    required: false
-  - name: --skip-sync
-    description: Skip SYNC_CLONES phase
-    required: false
-  - name: --verify-only
-    description: Skip to VERIFY_HEALTH phase only
-    required: false
   - name: --dry-run
     description: Print step commands without execution
     required: false
@@ -38,7 +29,6 @@ args:
 ```
 /redeploy
 /redeploy --scope runtime
-/redeploy --verify-only
 /redeploy --dry-run
 ```
 
@@ -48,9 +38,11 @@ Dispatch to `node_redeploy_orchestrator` — the canonical ORCHESTRATOR that own
 
 ```bash
 onex run-node node_redeploy_orchestrator \
-  --input '{"correlation_id": null, "scope": "full", "git_ref": "origin/main", "skip_sync": false, "verify_only": false, "dry_run": false}' \
+  --input '{"correlation_id": "00000000-0000-4000-8000-000000000000", "scope": "full", "git_ref": "origin/main", "dry_run": false}' \
   --timeout 660
 ```
+
+`correlation_id` is a required UUID: replace the placeholder with a fresh one per run (`null` is refused). The start command accepts only the fields of `ModelRedeployStartCommand`; an unknown field is refused, so the example carries no others.
 
 On non-zero exit, a `SkillRoutingError` JSON envelope is returned — surface it directly; do not produce prose. All phase orchestration, retry logic, and circuit-breaker behavior live in the canonical node handlers, not in this shim.
 

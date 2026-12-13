@@ -1,0 +1,31 @@
+schema_version: "1.0.0"
+ticket_id: OMN-27397
+title: "The redeploy skill's example start payload validates against the orchestrator's start command"
+summary: >
+  The /onex:redeploy skill showed a start payload with correlation_id null and the fields skip_sync and
+  verify_only, which node_redeploy_orchestrator's start command refuses. The example now carries a UUID
+  correlation_id and only model fields, and a test validates it against the model. This change does not
+  deliver the ticket's member-redeploy criteria; they stay unbound.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: "req-omn27397-skill-example"
+    statement: "The documented /onex:redeploy start payload validates against ModelRedeployStartCommand."
+    acceptance: []
+evidence_requirements:
+  - kind: tests
+    description: "The example-validates tests and the redeploy shim tests pass."
+    command: "uv run pytest tests/audit/test_redeploy_skill_example_matches_start_model.py tests/audit/test_redeploy_shim.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27397-redeploy-skill-example-validates
+    description: "The redeploy skill's documented start payload validates against the orchestrator's start command, and the pre-fix fields are refused by it."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/audit/test_redeploy_skill_example_matches_start_model.py tests/audit/test_redeploy_shim.py -q --no-cov"
+        cwd: "."
