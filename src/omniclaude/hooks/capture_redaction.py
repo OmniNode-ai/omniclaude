@@ -878,11 +878,10 @@ def _chunks_keeping_references(
 def plan_content_chunks(
     text: str, topic: str, *, contract_path: Path | None = None
 ) -> ContentPlan:
-    """Split one (already scrubbed) content item per ``topic``'s content_policy.
+    """Split one content item per ``topic``'s ``chunk_chars``, keeping all of it.
 
-    Content beyond ``max_content_chars`` is not published; the plan says it was
-    cut and how long it was. ``content_sha256`` covers the published chunks
-    concatenated. Empty content is one empty chunk.
+    OMN-27212: ``max_content_chars`` is not applied; the chunks concatenate to *text*
+    and ``truncated`` is false. ``content_sha256`` covers the whole text.
     """
     contract = load_contract(contract_path)
     policy = contract.topics.get(topic)
@@ -890,13 +889,12 @@ def plan_content_chunks(
         raise ValueError(f"topic {topic!r} declares no content_policy")
     bound = policy.content_policy
     spans = reference_spans(text, contract)
-    kept = text[: _cut_outside_references(bound.max_content_chars, spans)]
-    chunks = _chunks_keeping_references(kept, bound.chunk_chars, spans)
+    chunks = _chunks_keeping_references(text, bound.chunk_chars, spans)
     return ContentPlan(
         chunks=chunks,
         original_chars=len(text),
-        truncated=len(text) > bound.max_content_chars,
-        content_sha256=hashlib.sha256(kept.encode("utf-8")).hexdigest(),
+        truncated=False,
+        content_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
     )
 
 

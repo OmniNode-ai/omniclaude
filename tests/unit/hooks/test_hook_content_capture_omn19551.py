@@ -9,6 +9,7 @@ credential-shaped literal sits in this file.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import subprocess
@@ -215,19 +216,24 @@ def test_chunks_join_back_to_the_raw_item(jdir: Path) -> None:
     assert len({r["content_sha256"] for r in records}) == 1
 
 
-def test_content_capture_fail_open_oversize_content_is_capped_and_marked(
+def test_content_capture_oversize_content_is_kept_whole_in_chunks(
     jdir: Path,
 ) -> None:
+    """OMN-27212: a body over the contract's old cap is chunked, never cut."""
     policy = load_contract().topics[TopicBase.CONTENT_CAPTURED.value].content_policy
+    body = "y" * (policy.max_content_chars + 10)
     capture_mod.capture(
-        {"session_id": SESSION, "prompt": "y" * (policy.max_content_chars + 10)},
+        {"session_id": SESSION, "prompt": body},
         kind="prompt",
         journal_dir=jdir,
     )
     records = _records(jdir)
-    assert len(records) == policy.max_content_chars // policy.chunk_chars
-    assert all(r["truncated"] is True for r in records)
-    assert all(r["original_chars"] == policy.max_content_chars + 10 for r in records)
+    assert "".join(r["content"] for r in records) == body
+    assert all(r["truncated"] is False for r in records)
+    assert all(r["original_chars"] == len(body) for r in records)
+    assert {r["content_sha256"] for r in records} == {
+        hashlib.sha256(body.encode("utf-8")).hexdigest()
+    }
 
 
 # ---------------------------------------------------------------------------
