@@ -134,3 +134,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run --frozen pytest -q --no-cov tests/ci/test_ci_summary_job_page_size_omn25070.py -k check_runs
         cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn25070-runner-placement-org-variables-repo-scope
+    description: "AC3 (the release path, a collaborator's push): the runner-placement hook reads the organisation Actions variables through GET repos/<owner>/<name>/actions/organization-variables, never the organisation endpoint, so a token with repository Variables read only resolves the org seam with no snapshot and a hosted value read that way is still refused. The test replays that permission level's recorded responses (the org endpoint answers 403); the live check under a real read-only token is the orchestrator's. Fails at the merge base, where the hook runs gh variable list --org."
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest -q --no-cov tests/scripts/test_private_repo_runner_placement_lane_omn20141.py -k repository_scope
+        cwd: "${OMNI_HOME}/omniclaude"

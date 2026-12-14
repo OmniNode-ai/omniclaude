@@ -9,6 +9,7 @@ PyYAML alone. It selects a source; the placement gate validates and judges it.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -69,3 +70,39 @@ def published_snapshot_path() -> Path | None:
         return None
     candidate = Path.home() / PUBLISHED_SNAPSHOT_RELPATH
     return candidate if candidate.is_file() else None
+
+
+def variables_read_command(flag: str, target: str) -> list[str]:
+    """The `gh` arguments that read one Actions-variables scope (OMN-25070).
+
+    `target` is `<owner>/<name>` for both scopes. `--org` reads the organisation
+    variables through the REPOSITORY-scoped endpoint
+    `repos/<owner>/<name>/actions/organization-variables`, which lists the org
+    variables shared with that repository to a token holding repository
+    Variables read. GitHub has no read-only permission for the organisation
+    endpoint (its fine-grained permission is write-only, and the ci_cd_admin
+    role also writes secrets), so `gh variable list --org` would need a role
+    that can change them.
+    """
+    if flag == "--org":
+        return [
+            "api",
+            "--paginate",
+            f"repos/{target}/actions/organization-variables",
+            "--jq",
+            ".variables[] | {name, value}",
+        ]
+    return ["variable", "list", flag, target, "--json", "name,value"]
+
+
+def parse_variables(flag: str, stdout: str) -> dict[str, str]:
+    """Name to value from `variables_read_command`'s output.
+
+    The org read prints one JSON object per variable (`--paginate --jq`); the
+    repo read prints one JSON list.
+    """
+    if flag == "--org":
+        items = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+    else:
+        items = json.loads(stdout or "[]")
+    return {item["name"]: item["value"] for item in items}
