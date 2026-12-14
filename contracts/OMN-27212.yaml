@@ -12,6 +12,7 @@ delivers:
   - AC1
   - AC2
   - AC3
+  - AC4
 requirements:
   - id: req-omn27212-full-payload
     statement: The four hook topics publish the full payload with no redaction or digest.
@@ -25,6 +26,11 @@ requirements:
     acceptance:
       - id: AC3
         statement: 'AC3: a content item longer than the contract''s max_content_chars (2 MiB) is chunked whole, its chunks concatenate to the text and truncated is false -- falsifier: uv run pytest tests/unit/hooks/test_content_never_cut_omn27212.py -q --no-cov fails at the merge base and passes on the change'
+  - id: req-omn27212-refusal-text-whole
+    statement: A hook refusal's text reaches its ledger row whole.
+    acceptance:
+      - id: AC4
+        statement: 'AC4: the refusal recorder takes the guard verdict''s whole text as the row detail, with no credential scrub, no first-line cut, no length cut and no summary rewrite, and the fallback row does the same -- falsifier: uv run pytest tests/hooks/test_hook_refusal_effect_parity.py -q --no-cov fails at the merge base with the updated golden and passes on the change'
 evidence_requirements:
   - kind: tests
     description: The full-payload tests pass at the head and fail at the merge base.
@@ -79,4 +85,13 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/unit/hooks/test_content_never_cut_omn27212.py tests/unit/hooks/test_hook_content_capture_omn19551.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27212-refusal-text-whole
+    description: AC4. The extracted refusal detail is the verdict's whole text; the golden's three changed extract_detail values are the new ones and every other recorder value is unchanged.
+    source: manual
+    binds_ac:
+      - AC4
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_hook_refusal_effect_parity.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
