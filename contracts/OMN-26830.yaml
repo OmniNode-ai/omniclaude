@@ -1,0 +1,36 @@
+schema_version: "1.0.0"
+ticket_id: OMN-26830
+title: "A description edit stops restarting main CI in core and the plugin repository"
+summary: >
+  This PR covers the plugin repository half and AC1 only. ci.yml no longer lists edited among its pull_request
+  types, three workflows that never read the title or body lose it too, and the one job that reads the body
+  (PR Failure Citations) runs from its own file on edited with its own concurrency group. AC2 and AC3 stay open.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC1
+requirements:
+  - id: "req-omn26830-edited"
+    statement: "A description edit does not restart main CI."
+    acceptance:
+      - id: "AC1"
+        statement: "AC1: neither main CI file lists edited among its pull_request types -- falsifier: a workflow test that fails when edited appears in the types of the main CI trigger (uv run pytest on the workflow-shape test)"
+evidence_requirements:
+  - kind: tests
+    description: "The workflow-shape test passes at the head and fails against the merge base's workflows."
+    command: "uv run pytest tests/workflows/test_edited_not_in_main_ci_triggers_omn26830.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn26830-main-ci-no-edited
+    description: "ci.yml's pull_request types omit edited, only body-reading workflows list it, and the body job has its own file and concurrency group."
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/workflows/test_edited_not_in_main_ci_triggers_omn26830.py -q --no-cov"
+        cwd: "."
+    binds_ac:
+      - "AC1"
