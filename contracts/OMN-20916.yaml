@@ -73,3 +73,12 @@ dod_evidence:
         cwd: ${OMNI_HOME}/omniclaude
     binds_ac:
       - AC3
+  - id: dod-omn-20916-deploy-probe
+    description: Deploy probe. The guard handler at the checked-out commit, read from GitHub, defines the nested-shell payload judge (_shell_payloads). Fails on dev, where the handler does not define it.
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "bash -o pipefail -c 'gh api \"repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_lane_github_read_guard.py?ref=$(git rev-parse HEAD)\" --jq .content | base64 -d | grep -c \"def _shell_payloads\"'"
+        cwd: ${OMNI_HOME}/omniclaude
+    binds_ac:
+      - AC3
