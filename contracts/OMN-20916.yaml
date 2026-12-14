@@ -11,6 +11,7 @@ summary: >
   GitHub MCP tools. Writes and the operator's interactive session are never refused.
   This PR covers AC1 to AC3; AC4 and AC5 (the shim install target on lab hosts and
   the lab-host call log) are later work.
+delivers: [AC1, AC2, AC3]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
