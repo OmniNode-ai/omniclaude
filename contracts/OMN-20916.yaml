@@ -63,3 +63,12 @@ dod_evidence:
         cwd: ${OMNI_HOME}/omniclaude
     binds_ac:
       - AC3
+  - id: dod-omn-20916-nested-shell
+    description: A gh read nested in sh/bash/zsh/dash -c, eval, an xargs value-option call or a gh-assigned variable in command position is refused from a lane with the same refusal text as the plain gh pr view; plain non-gh commands and quoted prose naming gh still allow.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/nodes/node_lane_github_read_guard_effect/test_nested_shell_gh_read.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+    binds_ac:
+      - AC3
