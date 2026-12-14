@@ -158,6 +158,14 @@ repos:
         files: '^(src/omniclaude/hooks/(model_claude_hook_event\.py|contracts/contract_hook_claude_capture\.yaml)|plugins/onex/hooks/lib/(hook_claude_capture|hook_content_capture)\.py|tests/ci/test_raw_capture_guard_omn19513\.py|\.pre-commit-config\.yaml)$'
         stages: [pre-commit]
 
+      - id: capture-routes-full-payload
+        name: Hook capture routes publish the full payload (OMN-24302)
+        entry: bash scripts/uv-run-worktree-safe.sh python src/omniclaude/validation/checker_capture_routes_full_payload.py
+        language: system
+        pass_filenames: false
+        files: '^(src/omniclaude/hooks/event_registry\.py|plugins/onex/lib/event_registry/omniclaude\.yaml|src/omniclaude/validation/checker_capture_routes_full_payload\.py|tests/ci/test_capture_routes_full_payload_omn24302\.py|\.pre-commit-config\.yaml)$'
+        stages: [pre-commit]
+
       - id: anthropic-key-prefix-workflows
         name: No Anthropic key value in a workflow (OMN-20967)
         entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_anthropic_key_prefix_workflows_omn20967.py -q --no-cov

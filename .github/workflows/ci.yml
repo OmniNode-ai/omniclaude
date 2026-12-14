@@ -191,6 +191,12 @@ jobs:
         run: uv run pytest tests/unit/hooks/test_hook_capture_failures_omn20110.py -q --no-cov
       - name: Verify hook and content capture stays raw (OMN-19513)
         run: uv run pytest tests/ci/test_raw_capture_guard_omn19513.py -q --no-cov
+      # OMN-24302 (RULING 2026-12-06T22:19:23Z): no capture route names a transform.
+      # SYNC with pre-commit hook 'capture-routes-full-payload'.
+      - name: Verify hook capture routes publish the full payload (OMN-24302)
+        run: |
+          uv run python src/omniclaude/validation/checker_capture_routes_full_payload.py
+          uv run pytest tests/ci/test_capture_routes_full_payload_omn24302.py -q --no-cov
       - name: Verify a bad plugin version is refused and one bot bump PR is kept (OMN-20710)
         run: uv run pytest tests/ci/test_plugin_version_bump_gate.py -q --no-cov
       - name: Verify core readers use the locked commit (OMN-22177)
