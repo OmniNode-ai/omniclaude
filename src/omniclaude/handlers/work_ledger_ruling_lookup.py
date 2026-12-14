@@ -16,6 +16,7 @@ import os
 import re
 from collections.abc import Mapping
 from subprocess import SubprocessError, TimeoutExpired, run
+from typing import NamedTuple
 
 from omniclaude.handlers.work_ledger_rows import (
     READER_MODULE,
@@ -84,6 +85,19 @@ def lookup_failure(returncode: int, stderr: str) -> LedgerLookupUnavailable:
     return LedgerLookupUnavailable("crash", detail)
 
 
+#: The reader's own account of its answer: ``watermark_age_s=<n>`` and ``max_age_s=<n>`` on its READER line.
+_WATERMARK_AGE = re.compile(r"^READER .*?\bwatermark_age_s=(?P<age>\d+)", re.M)
+_MAX_AGE = re.compile(r"^READER .*?\bmax_age_s=(?P<age>\d+)", re.M)
+
+
+class ModelLookupAnswer(NamedTuple):
+    """The rows of an answered lookup and how far behind the ledger the reader's projection was (OMN-18645)."""
+
+    rows: list[str]
+    watermark_age_s: int | None
+    max_age_s: int | None
+
+
 def read_rulings_since(
     reader: str,
     lane: str,
@@ -93,6 +107,26 @@ def read_rulings_since(
     environ: Mapping[str, str] | None = None,
     timeout_s: float = 150.0,
 ) -> list[str]:
+    """The rows of :func:`read_rulings_answer`, without the reader's watermark."""
+    return read_rulings_answer(
+        reader,
+        lane,
+        since,
+        interpreter=interpreter,
+        environ=environ,
+        timeout_s=timeout_s,
+    ).rows
+
+
+def read_rulings_answer(
+    reader: str,
+    lane: str,
+    since: str = "",
+    *,
+    interpreter: str = "",
+    environ: Mapping[str, str] | None = None,
+    timeout_s: float = 150.0,
+) -> ModelLookupAnswer:
     """The lane's newest CLAIM row, then the RULING rows and the lane's ACK rows since it (OMN-18645).
 
     One direct lookup on the query node (``--query ruling-since``): the CLAIM by key and the rows
@@ -132,4 +166,9 @@ def read_rulings_since(
     if done.returncode != 0:
         raise lookup_failure(done.returncode, done.stderr)
     lines = [line for line in done.stdout.splitlines() if line.strip()]
-    return [line for line in lines if not line.startswith("RULINGS-SINCE ")]
+    rows = [line for line in lines if not line.startswith("RULINGS-SINCE ")]
+    age = _WATERMARK_AGE.search(done.stderr)
+    cap = _MAX_AGE.search(done.stderr)
+    return ModelLookupAnswer(
+        rows, int(age["age"]) if age else None, int(cap["age"]) if cap else None
+    )

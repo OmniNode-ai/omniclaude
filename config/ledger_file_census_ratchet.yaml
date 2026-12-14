@@ -11,12 +11,12 @@ files:
     config/public_repo_hygiene_scrub_map.yaml: 1
     plugins/onex/hooks/config/credential_rotation_policy.json: 1
     plugins/onex/hooks/tests/test_ticket_route_gate.py: 1
+    src/omniclaude/handlers/ruling_reread_rows.py: 1
     src/omniclaude/nodes/node_git_effect/git_admission_policy.json: 2
     tests/conftest.py: 1
     tests/handlers/test_ledger_write_guard_omn19513.py: 1
     tests/hooks/fixtures/git_admission_parity_golden.json: 1
     tests/hooks/fixtures/workflow_model_guard/passing_pr-backlog-drain-wf_aeb1c3c7-41a.js: 1
-    tests/hooks/test_canonical_clone_sync.py: 1
     tests/hooks/test_credential_rotation_guard.py: 10
     tests/hooks/test_dev_runtime_mutation_guard_hook.py: 2
     tests/hooks/test_dev_runtime_mutation_interpreter_omn22405.py: 2
