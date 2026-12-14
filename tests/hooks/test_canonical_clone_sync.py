@@ -34,6 +34,8 @@ from types import ModuleType
 
 import pytest
 
+from omniclaude.handlers.ruling_reread_rows import LEDGER_COPY_ENV
+
 pytestmark = pytest.mark.unit
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -1396,7 +1398,7 @@ def hook_env(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     monkeypatch.setenv("OMNI_HOME", str(reg.home))
     monkeypatch.setenv("ONEX_STATE_DIR", str(reg.state))
-    monkeypatch.delenv("ONEX_LEDGER_PATH", raising=False)
+    monkeypatch.delenv(LEDGER_COPY_ENV, raising=False)
     return alarms
 
 

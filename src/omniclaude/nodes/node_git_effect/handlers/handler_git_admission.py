@@ -2713,24 +2713,20 @@ def ruling_reread_refusal(
     try:
         # The rows come from the work-ledger reader node, never from a file: the lane's own CLAIM
         # and ACK rows, then the RULING rows since its newest CLAIM (two reads inside the bound).
-        rows: list[tuple[str, str, dict[str, str], str, str]] = []
-        for raw in _rr.ruling_reread_rows(_RULING_REREAD_READER, lane, environ=environ):
-            cells = [cell.strip() for cell in raw.split(" | ")]
-            if len(cells) < 2:
-                continue
-            stamp = cells[0].removeprefix("- ").strip()
-            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", stamp):
-                continue
-            fields = dict(cell.split("=", 1) for cell in cells[2:] if "=" in cell)
-            # A reader row has no line number: the citation of a row is its timestamp.
-            rows.append((stamp, cells[1], fields, stamp, raw))
+        reread = _rr.ruling_reread_answer(_RULING_REREAD_READER, lane, environ=environ)
+        rows = _rr.parsed_rows(reread.rows)
         claims = [
             stamp
             for stamp, kind, fields, _, _ in rows
             if kind == "CLAIM" and fields.get("lane") == lane
         ]
         if not claims:
-            return f"BLOCKED (OMN-18645): no ledger CLAIM found for lane={lane}; publishing cannot prove a ruling re-read."
+            seen = (
+                f" ({reread.claim_missing_detail})"
+                if reread.claim_missing_detail
+                else ""
+            )
+            return f"BLOCKED (OMN-18645): no ledger CLAIM found for lane={lane}{seen}; publishing cannot prove a ruling re-read."
         # Earlier observations remain pending even when a lane re-claims.
         claim = max(claims)
         journal = Path(state_root) / "hooks" / "ruling-reread.jsonl"

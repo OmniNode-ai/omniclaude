@@ -19,6 +19,7 @@ import pytest
 from omniclaude.handlers.work_ledger_ruling_lookup import (
     LedgerLookupUnavailable,
     lookup_failure,
+    read_rulings_answer,
     read_rulings_since,
 )
 from omniclaude.nodes.node_git_effect.handlers import handler_git_admission as guard
@@ -133,8 +134,8 @@ def test_the_guard_refuses_and_names_the_cause(
     monkeypatch.setenv("ONEX_LEDGER_READER_PYTHON", _reader(guard_env, body))
     if cause == "timeout":
         monkeypatch.setattr(
-            "omniclaude.handlers.ruling_reread_rows.read_rulings_since",
-            functools.partial(read_rulings_since, timeout_s=0.2),
+            "omniclaude.handlers.ruling_reread_rows.read_rulings_answer",
+            functools.partial(read_rulings_answer, timeout_s=0.2),
         )
     reason = guard.ruling_reread_refusal(os.environ)
     assert reason is not None
