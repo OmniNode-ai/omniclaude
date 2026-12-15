@@ -3,6 +3,7 @@
 """Tests for SubagentStart hook — ONEX conventions injection."""
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -106,3 +107,57 @@ def test_subagent_start_safety_conventions() -> None:
     assert "never disable safety" in ctx.lower() or "Never disable safety" in ctx
     assert "~/.claude/" in ctx  # prohibition on writing to ~/.claude/
     assert "two-strike" in ctx.lower() or "Two-strike" in ctx
+
+
+_HOOKS_JSON = Path(_REPO_ROOT) / "plugins" / "onex" / "hooks" / "hooks.json"
+_SUBAGENT_START_COMMAND = "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-start.sh"
+
+
+def _run_hook(state_dir: Path) -> str:
+    env = {**os.environ, "ONEX_STATE_DIR": str(state_dir)}
+    result = subprocess.run(
+        ["bash", "plugins/onex/hooks/scripts/subagent-start.sh"],
+        input=json.dumps({"sessionId": "lane-reads"}),
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+        cwd=_REPO_ROOT,
+        env=env,
+    )
+    assert result.returncode == 0, f"Hook failed: {result.stderr}"
+    return str(json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
+
+
+@pytest.mark.unit
+def test_hooks_json_registers_subagent_start_script() -> None:
+    """OMN-22880: hooks.json runs subagent-start.sh for every spawned subagent."""
+    hooks = json.loads(_HOOKS_JSON.read_text())["hooks"]["SubagentStart"]
+    commands = [h["command"] for group in hooks for h in group["hooks"]]
+    assert _SUBAGENT_START_COMMAND in commands
+
+
+@pytest.mark.unit
+def test_subagent_start_lane_reads_block(tmp_path: Path) -> None:
+    """OMN-22880: the injected block names the replacement for each refused read."""
+    ctx = _run_hook(tmp_path)
+    for needle in (
+        "onex scm pr-view",
+        "pr-checks",
+        "job-log",
+        "canonical_clone_sync.py refresh",
+        "pr_state_local.py --pr",
+        "git fetch",
+        "ls-remote",
+        "origin/<branch>",
+        "omni_worktrees/<ticket>/<repo>",
+    ):
+        assert needle in ctx, needle
+
+
+@pytest.mark.unit
+def test_subagent_start_drops_stale_conventions(tmp_path: Path) -> None:
+    """OMN-22880: the old conventions that contradicted the lane rules are gone."""
+    ctx = _run_hook(tmp_path)
+    assert "Always create Linear tickets before starting work" not in ctx
+    assert "Always push and create PRs" not in ctx
