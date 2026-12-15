@@ -54,7 +54,7 @@ dod_evidence:
       - AC2
     checks:
       - check_type: test_passes
-        check_value: uv run pytest tests/handlers/test_ledger_write_guard_omn19513.py tests/ci/test_core_dev_tag_pin_omn18595.py plugins/onex-delegate/tests/test_choose_first_model_omn21346.py -q --no-cov
+        check_value: uv run pytest tests/handlers/test_ledger_guard_row_accepted_omn27212.py tests/handlers/test_ledger_write_guard_omn19513.py tests/ci/test_core_dev_tag_pin_omn18595.py plugins/onex-delegate/tests/test_choose_first_model_omn21346.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn27212-ledger-guard-prefix-on-github
     description: AC2. The ledger test-write guard, read from GitHub at the commit that widened it, judges every work.ledger. event (the prefix is no longer work.ledger.typed.)
