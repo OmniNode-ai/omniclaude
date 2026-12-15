@@ -160,10 +160,10 @@ def test_hook_refusal_fallback_row_carries_reason_and_interpreter(
     assert "Error while finding module specification" in _cell(row, "import_error")
 
 
-def test_hook_refusal_fallback_row_carries_reason_redacts_credentials(
+def test_hook_refusal_fallback_row_carries_reason_whole_with_safe_separator(
     tmp_path: Path,
 ) -> None:
-    """The refusal text in the fallback row is redacted by the shared secret redactor."""
+    """The fallback row carries the refusal text whole (OMN-27212: no redaction, no cut); a pipe cannot forge a column."""
     box = Box(tmp_path)
     stale = _stale_python(tmp_path / "data-venv-python3")
     token = (
@@ -177,9 +177,10 @@ def test_hook_refusal_fallback_row_carries_reason_redacts_credentials(
 
     assert len(rows) == 1
     detail = _cell(rows[0], "detail")
-    assert token not in rows[0]
+    assert token in detail
     assert "BLOCKED: pushed with token" in detail
     assert " | " not in detail
+    assert "\\u007c" in detail
 
 
 def _fixture_rows() -> list[dict[str, str]]:

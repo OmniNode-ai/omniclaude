@@ -95,7 +95,6 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
@@ -110,7 +109,6 @@ from omniclaude.nodes.node_hook_refusal_record_effect.models import (
 
 try:
     from omnimarket.nodes.node_hook_refusal_row_compute.handlers.handler_hook_refusal_row import (
-        MAX_DETAIL_CHARS,
         MAX_GUARD_CHARS,
         normalise_reason,
         redact,
@@ -445,7 +443,7 @@ def append_row(
     if completed is None:
         return False
     if completed.returncode != 0:
-        why = redact(completed.stderr or "no stderr reason")[:MAX_DETAIL_CHARS]
+        why = redact(completed.stderr or "no stderr reason")[:240]
         _say(
             f"hook refusal recorder: ledger writer exited {completed.returncode}: "
             + why,
@@ -488,17 +486,14 @@ def _commit_emitted(path: Path, now: float, count_attempt: bool) -> None:
 
 
 def extract_detail(raw: str) -> str:
-    """Read a guard's verdict, retaining the diagnostic ahead of boilerplate.
+    """Read a guard's verdict whole (OMN-27212).
 
-    Only safe rule IDs and line numbers are constructed by the secret guard.
-    Other guards can cite user text, so apply both shared redactors BEFORE
-    truncation. No raw payload, command or final message is a fallback.
+    RULING 2026-12-06T22:19:23Z: any redaction in the capture, emit or projection
+    path is removed. The verdict's own text, every line of it, is the detail: no
+    credential scrub, no first-line cut, no length cut and no rewrite of a
+    bound-receipt refusal into a summary. The row decision node writes it as one
+    JSON string, so a pipe or a newline cannot forge a column or a row.
     """
-    # A plugin hook-library sibling, on sys.path through --hooks-lib.
-    redact_secrets: Callable[[str], str] = importlib.import_module(
-        "secret_redactor"
-    ).redact_secrets
-
     try:
         verdict = json.loads(raw)
         envelope = verdict.get("hookSpecificOutput")
@@ -512,18 +507,7 @@ def extract_detail(raw: str) -> str:
             detail = "verdict_has_no_diagnostic"
     except (ValueError, AttributeError, TypeError):
         detail = "verdict_json_invalid"
-    # Bound-receipt refusals explain the bar at length before stating which
-    # receipt failed. Keep that evidence before the ledger's 240-char limit.
-    if "What is missing: " in detail:
-        rule = re.search(r"\b(no_bound_dod_receipt|ac_tick_without_receipt)\b", detail)
-        ticket = re.search(r"\bOMN-\d+\b", detail)
-        missing = detail.split("What is missing: ", 1)[1].split("Ticked boxes", 1)[0]
-        detail = (
-            f"rule={rule.group() if rule else 'bound_receipt'} "
-            f"ticket={ticket.group() if ticket else 'unresolved'} "
-            f"citation=contracts/{ticket.group() if ticket else 'unresolved'}.yaml {missing}"
-        )
-    return redact(redact_secrets(detail))[:MAX_DETAIL_CHARS]
+    return detail
 
 
 def journal_refusal_event(request: ModelHookRefusalRecordRequest) -> tuple[str, ...]:

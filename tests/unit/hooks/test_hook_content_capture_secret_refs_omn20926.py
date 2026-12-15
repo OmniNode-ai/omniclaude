@@ -62,7 +62,9 @@ def test_chunking_never_cuts_a_reference(tmp_path: Path) -> None:
     raw = yaml.safe_load(default_contract_path().read_text(encoding="utf-8"))
     topic = next(t for t, p in raw["topics"].items() if p.get("content_policy"))
     raw["topics"][topic]["content_policy"]["chunk_chars"] = 100
-    raw["topics"][topic]["content_policy"]["max_content_chars"] = 250
+    raw["topics"][topic]["content_policy"]["max_content_chars"] = (
+        250  # OMN-27212: not applied
+    )
     path = tmp_path / "capture_redaction.yaml"
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
 
@@ -71,10 +73,10 @@ def test_chunking_never_cuts_a_reference(tmp_path: Path) -> None:
     plan = plan_content_chunks(text, topic, contract_path=path)
     joined = "".join(plan.chunks)
     assert all(len(chunk) <= 100 for chunk in plan.chunks)
-    assert joined == text[: len(joined)]
-    assert plan.truncated is True
-    assert sum(chunk.count(ref) for chunk in plan.chunks) == 1
-    assert joined.count("secret:") == 1
+    assert joined == text, "OMN-27212: the cap is not applied, nothing is cut"
+    assert plan.truncated is False
+    assert sum(chunk.count(ref) for chunk in plan.chunks) == 2
+    assert joined.count("secret:") == 2
 
 
 def test_a_match_starting_inside_a_reference_keeps_the_text_after_it() -> None:

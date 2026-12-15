@@ -9,9 +9,8 @@ interpreter that starts: it is standard-library only and imports nothing from
 this package, because the interpreters that failed are exactly the ones that
 cannot import the package's dependencies.
 
-The row carries the refusal's own text (credentials redacted by the plugin hook
-library's ``secret_redactor`` sibling, which is standard-library only too), the
-interpreters that failed and the first line the last one printed, so the cause
+The row carries the refusal's own text, whole (OMN-27212: no redaction, no cut),
+the interpreters that failed and the first line the last one printed, so the cause
 is readable from the ledger row alone. The recorder's hourly rate limit is not
 available here, so this path writes one row per refusal: a broken recorder is
 the loud case, and a loud row is the point.
@@ -19,21 +18,20 @@ the loud case, and a loud row is the point.
 
 from __future__ import annotations
 
-import importlib
+import json
 import os
 import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol
 
 #: The ledger's cell separator and quote never reach a cell value.
 _CELL_UNSAFE = re.compile(r"[|\"\\\x00-\x1f]")
 _PATH_UNSAFE = re.compile(r"[^A-Za-z0-9._:@/,+-]")
 _ID_UNSAFE = re.compile(r"[^A-Za-z0-9._:@/-]")
-_TEXT_WITHHELD = "refusal text unavailable: the redactor could not run, see hooks.log"
 _LANE_VARIABLES = ("ONEX_LANE", "ONEX_LANE_ID", "ONEX_AGENT_NAME", "CLAUDE_AGENT_NAME")
 
 
@@ -53,26 +51,15 @@ class ProtocolFallbackFacts(Protocol):
     interpreters: tuple[str, ...]
 
 
-def _redactor(hooks_lib: str) -> Callable[[str], str] | None:
-    """The plugin hook library's ``redact_secrets``, or None when it cannot load."""
-    sys.path.insert(0, hooks_lib)
-    try:
-        return cast(
-            "Callable[[str], str]",
-            importlib.import_module("secret_redactor").redact_secrets,
-        )
-    except ImportError:
-        return None
-    finally:
-        sys.path.remove(hooks_lib)
-
-
-def cell_text(text: str, redact: Callable[[str], str] | None, limit: int = 240) -> str:
-    """The first non-blank line, redacted BEFORE it is cut, safe for a ledger cell."""
-    if redact is None:
-        return _TEXT_WITHHELD
+def cell_text(text: str, limit: int = 240) -> str:
+    """The first non-blank line, cut to *limit*, safe for a ledger cell (a diagnostic)."""
     line = next((ln for ln in text.splitlines() if ln.strip()), "")
-    return " ".join(_CELL_UNSAFE.sub(" ", redact(line)).split())[:limit]
+    return " ".join(_CELL_UNSAFE.sub(" ", line).split())[:limit]
+
+
+def detail_cell(text: str) -> str:
+    """*text* whole, as one JSON string that cannot forge a column or a row (OMN-27212)."""
+    return json.dumps(text).replace("|", "\\u007c")
 
 
 def lane_from_env(env: Mapping[str, str]) -> str:
@@ -89,7 +76,6 @@ def build_row(
     request: ProtocolFallbackFacts,
     env: Mapping[str, str],
     stamp: str,
-    redact: Callable[[str], str] | None,
 ) -> str:
     """The FRICTION row, in the grammar the recorder's own rows use."""
     lane = lane_from_env(env)
@@ -110,8 +96,8 @@ def build_row(
             "suppressed_since_last_row=0",
             "interpreter="
             + (_PATH_UNSAFE.sub("-", ",".join(request.interpreters))[:400] or "none"),
-            f'import_error="{cell_text(request.import_error, lambda t: t, 200)}"',
-            f'detail="{cell_text(request.detail or request.reason, redact)}"',
+            f'import_error="{cell_text(request.import_error, 200)}"',
+            f"detail={detail_cell(request.detail or request.reason)}",
             "existing=OMN-20883",
             "cost=~1 lane-minute",
             "This row exists because the hook refusal recorder could not run "
@@ -140,7 +126,7 @@ def write_fallback_row(
     if not Path(project, "pyproject.toml").is_file():
         return 0
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    row = build_row(request, env, stamp, _redactor(request.hooks_lib))
+    row = build_row(request, env, stamp)
     # OMN-26508: ``append-rows`` names the ledger itself and publishes over the bus
     subprocess.run(
         ["uv", "run", "--quiet", "--project", project, "onex-ledger"]

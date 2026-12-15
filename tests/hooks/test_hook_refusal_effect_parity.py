@@ -9,6 +9,11 @@ they stood at omniclaude 8d694c72e, before either moved into
 same scenarios and must produce the same exit codes, ledger rows, refusal-log
 lines, rate-limit state files, extracted details and resolved lanes.
 
+OMN-27212, RULING 2026-12-06T22:19:23Z: the extracted detail is the verdict's whole text, no
+credential scrub, no first-line cut and no rewrite. Three golden ``extract_detail`` values are the
+new ones (the plain reason, the bound-receipt refusal and the credential-shaped span); every other
+value is still the 8d694c72e capture.
+
 Timestamps and the temporary directory are normalised out of every recorded
 value; nothing else is.
 
@@ -280,6 +285,5 @@ def test_the_golden_is_not_vacuous() -> None:
         "worktree",
         "unresolved",
     }
-    assert any(
-        "What is missing" not in d and "rule=" in d for d in golden["extract_detail"]
-    )
+    assert any("What is missing: " in d for d in golden["extract_detail"])
+    assert all("[redacted]" not in d for d in golden["extract_detail"])
