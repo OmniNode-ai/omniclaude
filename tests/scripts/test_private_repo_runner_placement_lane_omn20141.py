@@ -69,6 +69,8 @@ STUB_GH = """#!/bin/sh
 echo "$*" >> "$STUB_GH_LOG"
 case "$1 $2" in
   "api repos/"*) echo "$STUB_GH_LANE_REFUSAL" >&2; exit 1 ;;
+  "api --paginate")
+    echo "HTTP 403: Resource not accessible by integration" >&2; exit 1 ;;
   "variable list")
     echo "HTTP 403: Resource not accessible by integration" >&2; exit 1 ;;
 esac
@@ -195,7 +197,8 @@ def test_runner_placement_hook_without_org_variables_read(tmp_path: Path) -> Non
     assert "org:OmniNode-ai variables read from snapshot" in result.stderr
     calls = _gh_calls(tmp_path)
     assert f"api repos/{SLUG}" in calls, "the live read must be tried first"
-    assert "variable list --org OmniNode-ai" in calls
+    assert f"api --paginate repos/{SLUG}/actions/organization-variables" in calls
+    assert "variable list --org" not in calls
 
 
 # --- AC2 ---------------------------------------------------------------------
@@ -292,12 +295,13 @@ def test_the_writer_keeps_the_shape_the_snapshot_publisher_reads(
     module = _module()
 
     def live(args: list[str], env_name: str = "GH_TOKEN"):
-        if args[0] == "api":
+        if "--paginate" not in args and args[0] == "api":
             return subprocess.CompletedProcess(args, 0, "private\n", "")
-        body = [{"name": "OMNI_TRUSTED_CI_RUNS_ON_JSON", "value": FLEET}]
-        return subprocess.CompletedProcess(
-            args, 0, json.dumps(body if "--org" in args else []), ""
-        )
+        if "--paginate" in args:
+            assert args[2] == f"repos/{SLUG}/actions/organization-variables"
+            row = {"name": "OMNI_TRUSTED_CI_RUNS_ON_JSON", "value": FLEET}
+            return subprocess.CompletedProcess(args, 0, json.dumps(row) + "\n", "")
+        return subprocess.CompletedProcess(args, 0, "[]", "")
 
     monkeypatch.setattr(module, "_gh", live)
     monkeypatch.setattr(
@@ -471,3 +475,92 @@ def test_snapshot_source_policy_is_wired_to_existing_node() -> None:
         "onex.evt.omniclaude.runner-placement-snapshot-checked.v1"
         in contract["event_bus"]["publish_topics"]
     )
+
+
+# --- OMN-25070: the organisation variables come through the repository scope --
+# GitHub has no read-only permission for organisation Actions variables, so a
+# collaborator's token holds repository Variables read only. The recorded
+# responses below are that permission level's: the org endpoint and
+# `gh variable list --org` answer 403, the repository-scoped endpoint answers
+# the shared variables. The live check under a real read-only token is the
+# orchestrator's; this lane holds no such token and minted none.
+
+REPO_VARIABLES_READ_ONLY_GH = """#!/bin/sh
+echo "$*" >> "$STUB_GH_LOG"
+case "$*" in
+  "api repos/OmniNode-ai/fixture --jq .visibility") echo private; exit 0 ;;
+  "api --paginate repos/OmniNode-ai/fixture/actions/organization-variables --jq"*)
+    # Two pages, one JSON object per variable, as `gh api --paginate --jq` prints.
+    printf '%s\n' "$STUB_ORG_VARIABLE_PAGE_1" "$STUB_ORG_VARIABLE_PAGE_2"
+    exit 0 ;;
+  "variable list --repo"*) echo "[]"; exit 0 ;;
+  "variable list --org"*|"api orgs/"*|"api --paginate orgs/"*)
+    echo "HTTP 403: Resource not accessible by personal access token" >&2
+    exit 1 ;;
+esac
+echo "stub gh: unexpected call: $*" >&2
+exit 1
+"""
+
+
+def _read_only_run(tmp_path: Path, fleet: str) -> subprocess.CompletedProcess[str]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    gh = bin_dir / "gh"
+    gh.write_text(REPO_VARIABLES_READ_ONLY_GH, encoding="utf-8")
+    gh.chmod(gh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"GITHUB_ACTIONS", "PRRP_VARIABLES_SNAPSHOT", "GITHUB_REPOSITORY"}
+        and key not in LANE_MARKERS
+    }
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+    env["HOME"] = str(tmp_path / "home")
+    env["STUB_GH_LOG"] = str(tmp_path / "gh-calls.log")
+    env["GH_TOKEN"] = "stub-session-token"
+    env["GH_TOKEN_VARIABLES"] = "stub-repository-variables-read-only"
+    env["ONEX_LEDGER_PATH"] = ""
+    env["STUB_ORG_VARIABLE_PAGE_1"] = json.dumps(
+        {"name": "UNRELATED_VARIABLE", "value": "x"}
+    )
+    env["STUB_ORG_VARIABLE_PAGE_2"] = json.dumps(
+        {"name": "OMNI_TRUSTED_CI_RUNS_ON_JSON", "value": fleet}
+    )
+    return subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--repo-root",
+            str(_tree(tmp_path, SEAM_JOB)),
+            "--repo",
+            SLUG,
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+        cwd=tmp_path,
+    )
+
+
+def test_org_variables_read_through_the_repository_scoped_endpoint(
+    tmp_path: Path,
+) -> None:
+    """A repository-Variables-read-only token resolves the org seam, no snapshot."""
+    result = _read_only_run(tmp_path, FLEET)
+    calls = _gh_calls(tmp_path)
+    assert f"api --paginate repos/{SLUG}/actions/organization-variables" in calls, calls
+    assert "orgs/" not in calls and "variable list --org" not in calls, calls
+    assert "variables read from snapshot" not in result.stderr, result.stderr
+    assert "THE GATE DID NOT RUN" not in result.stderr, result.stderr
+    assert result.returncode == 0, result.stderr
+
+
+def test_org_variables_repository_scope_still_refuses_a_hosted_value(
+    tmp_path: Path,
+) -> None:
+    """Positive control: the value read through that endpoint is judged."""
+    result = _read_only_run(tmp_path, '{"runs_on": ["ubuntu-latest"]}')
+    assert result.returncode != 0, result.stdout
