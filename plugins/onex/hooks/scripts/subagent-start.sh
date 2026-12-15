@@ -28,6 +28,10 @@ set -euo pipefail
 
 TOOL_INFO=$(cat)
 
+# OMN-22880: scoped to OmniNode repos (no output, no marker elsewhere).
+. "${BASH_SOURCE[0]%/*}/../lib/repo_guard.sh" 2>/dev/null || true
+! declare -F is_omninode_repo >/dev/null || is_omninode_repo || exit 0
+
 # --- Sub-agent session marker [OMN-9140] ---
 # Task()-spawned sub-agents get a distinct session_id. Record it so the
 # delegation counter (post-tool-delegation-counter.sh) can short-circuit pass —
@@ -71,12 +75,10 @@ CONVENTIONS="## ONEX Conventions (injected by SubagentStart)
 - Pre-commit hooks must pass; never use --no-verify
 - mypy --strict target; ruff for linting/formatting
 
-### Workflow
-- All output written to disk (never chat-only)
-- Worktrees only in \$OMNI_HOME/omni_worktrees/<ticket>/<repo>/; never redefine OMNI_HOME, and never use the sibling omni_worktrees beside the registry root (a stray root)
-- Evidence written to .onex_state/evidence/ for verification
-- Always create Linear tickets before starting work
-- Always push and create PRs — never leave work uncommitted
+### Lane reads (OMN-22880: each refusal below teaches one shape; this is the whole rule)
+- No git fetch, git pull, git ls-remote or git remote update against GitHub. Read origin/<branch> as it is; for a merge from the last minutes or a PR head branch run: python3 \$OMNI_HOME/omniclaude/plugins/onex/hooks/lib/canonical_clone_sync.py refresh OmniNode-ai/<repo> --branch <branch> --wait, then git -C <worktree> show origin/<branch>:<path>
+- No gh or GitHub MCP reads (gh pr view|list|checks, gh api, curl api.github.com). PR state, CI, reviews: python3 \"\$OMNI_PLUGIN_ROOT\"/skills/merge-drain/scripts/pr_state_local.py --pr OmniNode-ai/<repo>#<n>; onex scm pr-view|pr-checks|pr-list <owner>/<repo>#<n>; onex scm job-log <owner>/<repo> --job-id <id>; gh is for writes (onex scm pr-create|pr-edit|pr-ready|pr-comment); files and diffs: git -C \"\$OMNI_HOME/<repo>\" show origin/<base>:<path>
+- Worktrees only under \$OMNI_HOME/omni_worktrees/<ticket>/<repo>, one literal absolute command: git -C \"\$OMNI_HOME/<repo>\" worktree add \"\$OMNI_HOME/omni_worktrees/<ticket>/<repo>\" -b <branch> <sha>; never redefine OMNI_HOME, never commit, checkout, stash, reset or merge inside a canonical clone
 
 ### Safety
 - Never disable safety guardrails (pre-commit, CI gates, review requirements)

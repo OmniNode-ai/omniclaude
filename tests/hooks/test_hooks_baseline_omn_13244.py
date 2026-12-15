@@ -402,6 +402,7 @@ def test_hooks_json_is_narrowed_option_a_baseline() -> None:
     assert set(hooks.keys()) == {
         "PreToolUse",
         "PostToolUse",
+        "SubagentStart",
         "SubagentStop",
         "Stop",
         "SessionStart",
@@ -569,6 +570,19 @@ def test_hooks_json_is_narrowed_option_a_baseline() -> None:
         _POST_TOOL_USE_SECRET_REDACT_GUARD_COMMAND
     ) < post_tool_use_commands.index(_POST_TOOL_USE_AUTO_CHECKPOINT_COMMAND), (
         "the secret-redaction guard must stay ahead of the OMN-17207 capture hooks"
+    )
+
+    # OMN-22880: SubagentStart carries exactly the lane-reads injector once the
+    # capture observer is dropped.
+    subagent_start_commands = [
+        hook.get("command", "")
+        for group in hooks["SubagentStart"]
+        for hook in group.get("hooks", [])
+    ]
+    assert subagent_start_commands == [
+        "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-start.sh"
+    ], (
+        f"hooks.json SubagentStart must register EXACTLY subagent-start.sh: {subagent_start_commands!r}"
     )
 
     # Exactly three SubagentStop commands are wired: the secret-leak guard,
