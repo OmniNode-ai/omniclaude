@@ -400,6 +400,14 @@ gates:
     job_path: ["hostile-review-gate"]
     rationale: "OMN-22478, operator RULING 2026-11-05T20:27:56Z: the automated review holds no merge. The workflow stays and starts no run on a pull request; to restore, set mode back to REQUIRED and put the context back in branch protection."
 
+  - name: "PR Failure Citations (OMN-18782)"
+    mode: REQUIRED
+    producer_kind: local
+    workflow: pr-failure-citations.yml
+    job_path: ["pr-failure-citations"]
+    skip_semantics: never
+    rationale: "OMN-26830: the one job that reads the pull request body, moved out of ci.yml so a description edit starts only this job. CI Summary already waits on this context by name. Branch protection on dev must list it; that edit is owed by the operator."
+
   - name: "Canonical Inference Gate"
     mode: REQUIRED
     producer_kind: local

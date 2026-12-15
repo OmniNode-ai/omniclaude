@@ -61,3 +61,4 @@ Skill Monorepo-Ref Gate
 Skip Count Ratchet (OMN-18776)
 Tests Gate
 URL Authority Gate
+PR Failure Citations (OMN-18782)

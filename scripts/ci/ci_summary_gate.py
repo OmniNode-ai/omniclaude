@@ -64,7 +64,6 @@ SELF_JOB_NAME = "CI Summary"
 GATE_JOBS: tuple[str, ...] = (
     "Quality Gate",
     "Refusal Surface (OMN-18983)",
-    "PR Failure Citations (OMN-18782)",
     "Comment Render Delegation (OMN-18512)",
     "Runtime Profiles",  # OMN-20184: required runtime contract validation
     "Tests Gate",
@@ -142,7 +141,6 @@ GATE_JOBS: tuple[str, ...] = (
 STRICT_SUCCESS_JOBS: frozenset[str] = frozenset(
     {
         "Refusal Surface (OMN-18983)",
-        "PR Failure Citations (OMN-18782)",
         "Comment Render Delegation (OMN-18512)",
         "Runtime Profiles",
         "no-noncanonical-lifecycle-classes",
@@ -329,6 +327,9 @@ EXPECTED_EXTERNAL_CONTEXTS: tuple[str, ...] = (
     # `if:`. Admission: present on 30 of 30 open omniclaude PR heads in the PR
     # watcher state of 2026-10-10T10:16:53Z (#2566..#2652), red on none.
     "pypi-pin-resolvability",  # pin-resolvability-gate.yml
+    # OMN-26830: the body-reading job moved out of ci.yml so a description edit
+    # starts only it. Presence and success stay required, now as an external context.
+    "PR Failure Citations (OMN-18782)",  # pr-failure-citations.yml
 )
 # NOTE: "Hostile Review Gate" (hostile-reviewer.yml) is absent from
 # EXPECTED_EXTERNAL_CONTEXTS: OMN-22478, operator RULING 2026-11-05T20:27:56Z,

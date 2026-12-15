@@ -195,12 +195,16 @@ def test_precommit_body_file_uses_same_gate(tmp_path: Path) -> None:
 def test_ci_and_precommit_enforcement_wiring() -> None:
     import yaml
 
-    from scripts.ci.ci_summary_gate import GATE_JOBS, STRICT_SUCCESS_JOBS
+    from scripts.ci.ci_summary_gate import EXPECTED_EXTERNAL_CONTEXTS
 
-    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    # OMN-26830: the job reads the PR body, so it lives in its own workflow that
+    # runs on `edited`; ci.yml no longer lists `edited`.
+    ci = yaml.safe_load(
+        (ROOT / ".github/workflows/pr-failure-citations.yml").read_text()
+    )
     job = ci["jobs"]["pr-failure-citations"]
-    assert job["name"] in GATE_JOBS
-    assert job["name"] in STRICT_SUCCESS_JOBS
+    # Its own workflow now, so CI Summary requires it as an external context.
+    assert job["name"] in EXPECTED_EXTERNAL_CONTEXTS
     assert "needs" not in job and "if" not in job
     triggers = ci.get("on", ci.get(True))
     assert "edited" in triggers["pull_request"]["types"]

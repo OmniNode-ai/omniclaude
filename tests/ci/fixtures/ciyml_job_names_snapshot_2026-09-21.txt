@@ -1,6 +1,5 @@
 Comment Render Delegation (OMN-18512)
 Refusal Surface (OMN-18983)
-PR Failure Citations (OMN-18782)
 Runner Route (OMN-18031)
 zone-filter
 Code Quality
