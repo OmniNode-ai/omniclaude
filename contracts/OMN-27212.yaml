@@ -83,3 +83,12 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_hook_refusal_effect_parity.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27212-refusal-detail-whole
+    description: AC2. The recorder's extract_detail returns a bound-receipt refusal's whole text and the row no longer carries a rule= rewrite of it.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_refusal_details_omn20343.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
