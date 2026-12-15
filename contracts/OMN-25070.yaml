@@ -1,6 +1,7 @@
 ---
 schema_version: "1.0.0"
 ticket_id: OMN-25070
+delivers: [AC3]
 title: onex-validate-links pre-commit hook runs the link check module
 summary: >-
   The repository's onex-validate-links hook now runs the module command instead of the console
