@@ -199,7 +199,28 @@ _PREFIX_COMMANDS = frozenset(
 )
 #: Prefix-command options that take a value as the next word.
 _PREFIX_VALUE_OPTIONS = frozenset(
-    {"-u", "-g", "-n", "-s", "-k", "-C", "-o", "-e", "-i", "-I", "-L", "-P"}
+    {
+        "-u",
+        "-g",
+        "-n",
+        "-s",
+        "-k",
+        "-C",
+        "-o",
+        "-e",
+        "-i",
+        "-I",
+        "-L",
+        "-P",
+        # xargs value options (OMN-20916): -a FILE, -d DELIM, -E EOF, -J/-R/-S, -l N
+        "-a",
+        "-d",
+        "-E",
+        "-J",
+        "-R",
+        "-S",
+        "-l",
+    }
 )
 
 #: gh groups that never call the GitHub API.
@@ -499,6 +520,77 @@ def _bare_gh_route(request: ModelLaneGithubReadRequest) -> tuple[str, str] | Non
     return None
 
 
+# --- OMN-20916: a gh read inside sh -c, eval or a variable ------------------------
+
+#: Shells whose ``-c`` argument is a command string.
+_SHELL_PROGRAMS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+_ASSIGN_VALUE = re.compile(r"""(?:^|[\s;&|(])([A-Za-z_]\w*)=(['"]?)([^\s'";&|()]*)\2""")
+#: A command position (start of a segment) that is a variable or substitution.
+_DYNAMIC_COMMAND = re.compile(
+    r"(^|[;&|\n(`]\s*|\s(?:do|then|else)\s+)"
+    r"(\$\{(\w+)\}|\$(\w+)|\$\([^()]*\)|`[^`]*`)(?=\s|$)"
+)
+_NESTING_DEPTH = 4
+
+
+def _resolve_gh_variables(command: str) -> str | None:
+    """``command`` with a variable or substitution in command position read as gh.
+
+    Only when the text itself assigns a variable the value ``gh`` or a path to it: a
+    command position that is a variable or substitution then names the gh it assigned
+    or may name it. Returns None when the text assigns no gh.
+    """
+    names = {
+        match.group(1): match.group(3)
+        for match in _ASSIGN_VALUE.finditer(command)
+        if os.path.basename(match.group(3)) == "gh"
+    }
+    if not names:
+        return None
+
+    def _swap(match: re.Match[str]) -> str:
+        name = match.group(3) or match.group(4) or ""
+        return match.group(1) + names.get(name, "gh")
+
+    return _DYNAMIC_COMMAND.sub(_swap, command)
+
+
+def _shell_payloads(command: str) -> list[str]:
+    """The command strings run by ``sh -c`` / ``bash -c`` / ``eval`` in ``command``."""
+    payloads: list[str] = []
+    for segment in _top_level_segments(command):
+        words = _strip_prefixes(_words(segment.strip()))
+        while words and words[0] in _COMPOUND_WORDS:
+            words = _strip_prefixes(words[1:])
+        if not words:
+            continue
+        program = os.path.basename(words[0])
+        if program == "eval" and len(words) > 1:
+            payloads.append(" ".join(words[1:]))
+        elif program in _SHELL_PROGRAMS:
+            for i, word in enumerate(words[1:], start=1):
+                if not word.startswith("-") or word == "--":
+                    break
+                if not word.startswith("--") and "c" in word[1:]:
+                    if i + 1 < len(words):
+                        payloads.append(words[i + 1])
+                    break
+    return payloads
+
+
+def _judged_commands(command: str, depth: int = 0) -> list[str]:
+    """``command`` and every command string nested in it, each read as gh when needed."""
+    found = [command]
+    resolved = _resolve_gh_variables(command)
+    if resolved is not None:
+        found.append(resolved)
+    if depth < _NESTING_DEPTH:
+        for text in list(found):
+            for payload in _shell_payloads(text):
+                found.extend(_judged_commands(payload, depth + 1))
+    return found
+
+
 def _raw_api_read(request: ModelLaneGithubReadRequest) -> str | None:
     """The HTTP client of a read that reaches the API directly, else None."""
     command = request.command
@@ -605,25 +697,29 @@ class HandlerLaneGithubReadGuard:
             is_read = not _mcp_tool_is_write(mcp_tool)
         elif request.tool_name == "Bash" and request.command:
             lane_now = _lane_reason(request)
-            if (
-                lane_now
-                and request.gh_on_path
-                and not self._probe.is_gh_shim(request.gh_on_path)
-            ):
-                route = _bare_gh_route(request)
-                if route is not None:
-                    return ModelLaneGithubReadDecision(
-                        verdict=EnumLaneGithubReadVerdict.REFUSE,
-                        shape=EnumLaneGithubReadShape.BARE_GH,
-                        is_read=False,
-                        lane_reason=lane_now,
-                        target=route[0],
-                        reason=_bare_gh_refusal(
-                            route[0], route[1], lane_now, request.gh_on_path
-                        ),
-                    )
-            real_gh = _real_gh_read(request, self._probe)
-            raw = _raw_api_read(request)
+            real_gh = None
+            raw = None
+            for text in _judged_commands(request.command):
+                inner = request.model_copy(update={"command": text})
+                if (
+                    lane_now
+                    and request.gh_on_path
+                    and not self._probe.is_gh_shim(request.gh_on_path)
+                ):
+                    route = _bare_gh_route(inner)
+                    if route is not None:
+                        return ModelLaneGithubReadDecision(
+                            verdict=EnumLaneGithubReadVerdict.REFUSE,
+                            shape=EnumLaneGithubReadShape.BARE_GH,
+                            is_read=False,
+                            lane_reason=lane_now,
+                            target=route[0],
+                            reason=_bare_gh_refusal(
+                                route[0], route[1], lane_now, request.gh_on_path
+                            ),
+                        )
+                real_gh = real_gh or _real_gh_read(inner, self._probe)
+                raw = raw or _raw_api_read(inner)
             if real_gh is not None:
                 shape = EnumLaneGithubReadShape.REAL_GH
                 target, detail = real_gh
