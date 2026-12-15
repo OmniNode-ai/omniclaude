@@ -33,7 +33,7 @@ name: Canonical Inference Gate
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, synchronize, reopened]
     branches: [main, dev]
 
 # OMN-19644: cancel only superseded pull request runs.

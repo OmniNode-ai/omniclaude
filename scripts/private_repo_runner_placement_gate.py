@@ -183,7 +183,9 @@ from omniclaude.nodes.node_lane_github_read_guard_effect.handlers.handler_runner
     LANE_ENV_MARKERS,
     LANE_SKIPPED_LIVE,
     lane_reads_snapshot_only,
+    parse_variables,
     published_snapshot_path,
+    variables_read_command,
 )
 
 __all__ = ["LANE_ENV_MARKERS"]
@@ -1033,20 +1035,16 @@ class Variables:
     @staticmethod
     def _read(flag: str, target: str) -> dict[str, str]:
         result = _gh(
-            ["variable", "list", flag, target, "--json", "name,value"],
-            env_name="GH_TOKEN_VARIABLES",
+            variables_read_command(flag, target), env_name="GH_TOKEN_VARIABLES"
         )
         if result.returncode != 0:
             raise GateError(result.stderr.strip()[:200])
-        return {
-            item["name"]: item["value"] for item in json.loads(result.stdout or "[]")
-        }
+        return parse_variables(flag, result.stdout)
 
     def _scope(self, which: str) -> dict[str, str] | None:
         if which not in self._scopes and which not in self._errors:
-            flag, target = (
-                ("--repo", self._slug) if which == "repo" else ("--org", self._org_name)
-            )
+            flag = "--repo" if which == "repo" else "--org"
+            target = self._slug
             if lane_reads_snapshot_only(self._snapshot):
                 self._from_snapshot(which, LANE_SKIPPED_LIVE)
                 return self._scopes.get(which)
@@ -2673,7 +2671,7 @@ def write_snapshot(slug: str, path: Path) -> None:
         "captured_at": _utcnow().strftime(SNAPSHOT_TIME_FORMAT),
         "visibility": {slug: visibility},
         "scopes": {
-            f"org:{org}": Variables._read("--org", org),
+            f"org:{org}": Variables._read("--org", slug),
             f"repo:{slug}": Variables._read("--repo", slug),
         },
     }

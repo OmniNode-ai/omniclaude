@@ -417,14 +417,11 @@ def _live_gh(module, monkeypatch: pytest.MonkeyPatch) -> None:
     def fake(args: list[str], env_name: str = "GH_TOKEN"):
         if args[:2] == ["api", f"repos/{SLUG}"]:
             return subprocess.CompletedProcess(args, 0, "private\n", "")
+        if args[:2] == ["api", "--paginate"]:
+            row = {"name": "OMNI_TRUSTED_CI_RUNS_ON_JSON", "value": FLEET}
+            return subprocess.CompletedProcess(args, 0, json.dumps(row) + "\n", "")
         if args[:2] == ["variable", "list"]:
-            org = "--org" in args
-            body = (
-                [{"name": "OMNI_TRUSTED_CI_RUNS_ON_JSON", "value": FLEET}]
-                if org
-                else []
-            )
-            return subprocess.CompletedProcess(args, 0, json.dumps(body), "")
+            return subprocess.CompletedProcess(args, 0, "[]", "")
         raise AssertionError(args)
 
     monkeypatch.setattr(module, "_gh", fake)
