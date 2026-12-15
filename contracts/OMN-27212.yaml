@@ -47,7 +47,7 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_event_registry.py tests/unit/test_topic_governance.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
-  - id: dod-omn27212-pinned-omnimarket-sign-in-and-ledger-guard
+  - id: dod-omn27212-pinned-omnimarket-and-ledger-guard
     description: AC2. With the locked omnimarket rev, which signs the onex console script out of every command but a short list, and the pre-commit core revs at the locked core tag, the ledger test-write guard judges work.ledger.row_accepted, and the two tests that ran the console script run core's CLI.
     source: manual
     binds_ac:
