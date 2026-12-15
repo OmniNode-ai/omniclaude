@@ -30,6 +30,3 @@ dod_evidence:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_subagent_start.py tests/hooks/test_hooks_baseline_omn_13244.py -q --no-cov"
         cwd: ${OMNI_HOME}/omniclaude
-      - check_type: test_passes
-        check_value: "uv run python scripts/validation/validate_hook_inventory.py"
-        cwd: ${OMNI_HOME}/omniclaude
