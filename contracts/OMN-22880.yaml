@@ -1,0 +1,33 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-22880
+title: "SubagentStart injects the lane-reads rule into every spawned subagent"
+summary: "hooks.json registers subagent-start.sh for SubagentStart behind the OmniNode repo guard, and its stale conventions give way to one lane-reads block naming the replacement for each refused git read, GitHub read and worktree path"
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn22880-subagent-start-lane-reads
+    statement: "Every spawned subagent reads the lane rule before its first refusal, so a refusal no longer teaches one shape at a time."
+    acceptance:
+      - id: AC1
+        statement: "AC1: the refusing call sites are named from the FRICTION rows, each is moved to a worktree path or the guard's declared route, and the count falls to zero over 6 hours, with a failing control for the most frequent site -- falsifier: uv run pytest of the fixed call site's test plus the floor row's count"
+evidence_requirements:
+  - kind: tests
+    description: "hooks.json registers subagent-start.sh and its output names onex scm and canonical_clone_sync.py"
+    command: "uv run pytest tests/hooks/test_subagent_start.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn22880-subagent-start-registered
+    description: "hooks.json registers subagent-start.sh for SubagentStart, its output carries the lane-reads block, and the hook inventory declares it"
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_subagent_start.py tests/hooks/test_hooks_baseline_omn_13244.py -q --no-cov"
+        cwd: ${OMNI_HOME}/omniclaude
+      - check_type: test_passes
+        check_value: "uv run python scripts/validation/validate_hook_inventory.py"
+        cwd: ${OMNI_HOME}/omniclaude

@@ -1187,7 +1187,30 @@ expected_hooks:
   - <<: *claude_hook_capture
     event: "SubagentStart"
     matcher: null
+    order: 1
+
+  - script: "subagent-start.sh"
+    event: "SubagentStart"
+    matcher: null
     order: 0
+    ticket: "OMN-22880"
+    owner: "omniclaude hooks lane"
+    purpose: >
+      Injects one lane-reads block into every spawned subagent: no git fetch,
+      pull or ls-remote against GitHub, no gh or GitHub MCP reads, worktrees only
+      under the sanctioned root, each with the replacement route (onex scm,
+      pr_state_local.py, canonical_clone_sync.py). Also writes the sub-agent
+      session marker the delegation counter reads. Scoped to OmniNode repos.
+    enforcement: false
+    on_failure: "open"
+    lite_mode_exit: false
+    mask:
+      gate_call: null
+      bit_defined: false
+    canary: null
+    no_canary_reason: >
+      An injector, not an enforcement mechanism: it refuses nothing. Covered by
+      tests/hooks/test_subagent_start.py.
 
   - <<: *claude_hook_capture
     event: "SubagentStop"
@@ -2176,14 +2199,6 @@ unregistered_scripts:
       Nothing registers it on any surface and no script, library or workflow runs it.
     removal_blocker: >
       tests that name it: tests/hooks/test_error_guard.sh, tests/hooks/test_hook_error_visibility.py; also named (comments, docs or prose) in: plugins/onex/hooks/lib/agent_summary_banner.py, plugins/onex/hooks/lib/friction_observer_adapter.py, plugins/onex/hooks/lib/response_intelligence.py, plugins/onex/hooks/scripts/common.sh
-  - script: "subagent-start.sh"
-    kind: "dormant"
-    role: "recorder"
-    owner: "omniclaude hooks lane"
-    note: >
-      Nothing registers it on any surface and no script, library or workflow runs it.
-    removal_blocker: >
-      tests that name it: tests/hooks/test_hook_event_names.py, tests/hooks/test_subagent_start.py, tests/unit/hook_runtime/test_subagent_exemption_shell.py; also named (comments, docs or prose) in: CLAUDE.md, plugins/onex/hooks/scripts/post-tool-delegation-counter.sh
   - script: "test-hooks.sh"
     kind: "harness"
     role: "support"
