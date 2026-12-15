@@ -94,10 +94,17 @@ def test_done_flip_refusal_detail_names_rule(guard_box):
     )
     proc, row = run_guard(guard_box, "pre_tool_use_done_flip_guard.sh", box.payload())
     assert proc.returncode == 2
-    assert "rule=no_bound_dod_receipt" in row
-    assert "citation=contracts/OMN-20343.yaml" in row
-    assert "AC1" in row
-    assert "contracts/OMN-20343.yaml has no binds_ac entry" in row
+    # OMN-27212: the recorder no longer rewrites the verdict into a rule= summary.
+    # The row's own cell is cut by the row-decision node the lock lists, which
+    # omnimarket owns, so the row proves only the verdict's leading text here;
+    # extract_detail itself is proven whole below.
+    assert "no_bound_dod_receipt for OMN-20343: " in row
+    assert "rule=no_bound_dod_receipt" not in row
+    from omniclaude.nodes.node_hook_refusal_record_effect.handlers.handler_hook_refusal_record import (
+        extract_detail,
+    )
+
+    assert extract_detail(json.dumps({"decision": "block", "reason": reason})) == reason
 
 
 def _has_variable_component(argument):
