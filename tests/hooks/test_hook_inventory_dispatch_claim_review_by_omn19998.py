@@ -19,8 +19,8 @@ SCRIPTS = (
 )
 
 
-def test_dispatch_claim_rows_review_by_2026_12_15() -> None:
+def test_dispatch_claim_rows_review_by_2026_12_31() -> None:
     rows = yaml.safe_load(INVENTORY.read_text(encoding="utf-8"))["disabled_hooks"]
     by_script = {row["script"]: row for row in rows}
     for script in SCRIPTS:
-        assert str(by_script[script]["review_by"]) == "2026-12-15", script
+        assert str(by_script[script]["review_by"]) == "2026-12-31", script

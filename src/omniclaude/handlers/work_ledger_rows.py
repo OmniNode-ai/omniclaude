@@ -16,18 +16,25 @@ a missing overlay, no ``READER`` line and a ``stale`` status all raise.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shlex
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from subprocess import SubprocessError, TimeoutExpired, run
 
 READER_MODULE = "omnimarket.nodes.node_work_ledger_reader_effect"
 #: The ``status`` cells of a ``READER`` line that make exit 1 an answer (anything else is not one).
+#: The node answers no window past 30 days.
+CLAIM_ROWS_CEILING_HOURS = 24 * 30
 EXIT_ONE_ANSWER_STATUSES = frozenset({"ok", "no-match"})
 #: Characters of the reader's stderr kept on a refusal, so the cause rides the message and no more.
 STDERR_TAIL_CHARS = 400
+_OPEN_CLAIMS_HEADING = re.compile(
+    r"^open-claims since=\S+ claims=\d+ open=(?P<open>\d+)\b"
+)
 _READER_STATUS = re.compile(r"^READER reader=\S+ .*?\bstatus=(?P<status>[\w-]+)", re.M)
 
 
@@ -62,31 +69,22 @@ def reader_interpreter(environ: Mapping[str, str], declared: str = "") -> str:
     return str(venv) if venv is not None and os.access(venv, os.X_OK) else ""
 
 
-def read_rows(
+def _run_reader(
     reader: str,
-    window_hours: int,
-    kinds: Sequence[str] = (),
+    query: str,
+    query_args: Sequence[str],
     *,
-    interpreter: str = "",
-    environ: Mapping[str, str] | None = None,
-    timeout_s: float = 150.0,
-    row_lanes: Sequence[str] = (),
+    interpreter: str,
+    environ: Mapping[str, str] | None,
+    timeout_s: float,
 ) -> list[str]:
-    """The ledger rows of the last ``window_hours`` hours (one ``--kind`` per entry of ``kinds``).
-
-    ``row_lanes`` keeps only the rows of those lanes (one ``--row-lane`` each): the node scans every
-    row of the window either way, but it prints and parses only the rows of the named lanes.
-    """
+    """The stdout lines of one reader node call; an unanswered call raises :class:`LedgerRowsUnavailable`."""
     env = dict(os.environ if environ is None else environ)
     python = reader_interpreter(env, interpreter)
     if not python:
         raise LedgerRowsUnavailable("no interpreter for the work-ledger reader node")
-    argv = [python, "-m", READER_MODULE, "--reader", reader, "--query", "rows"]
-    argv += ["--window-hours", str(window_hours)]
-    for kind in kinds:
-        argv += ["--kind", kind]
-    for lane in row_lanes:
-        argv += ["--row-lane", lane]
+    argv = [python, "-m", READER_MODULE, "--reader", reader, "--query", query]
+    argv += list(query_args)
     try:
         done = run(
             argv,
@@ -109,3 +107,149 @@ def read_rows(
             f"the reader node exited {done.returncode} without an answering READER line{detail}"
         )
     return [line for line in done.stdout.splitlines() if line.strip()]
+
+
+def read_rows(
+    reader: str,
+    window_hours: int,
+    kinds: Sequence[str] = (),
+    *,
+    interpreter: str = "",
+    environ: Mapping[str, str] | None = None,
+    timeout_s: float = 150.0,
+    row_lanes: Sequence[str] = (),
+) -> list[str]:
+    """The ledger rows of the last ``window_hours`` hours (one ``--kind`` per entry of ``kinds``).
+
+    ``row_lanes`` keeps only the rows of those lanes (one ``--row-lane`` each): the node scans every
+    row of the window either way, but it prints and parses only the rows of the named lanes.
+    """
+    query_args = ["--window-hours", str(window_hours)]
+    for kind in kinds:
+        query_args += ["--kind", kind]
+    for lane in row_lanes:
+        query_args += ["--row-lane", lane]
+    return _run_reader(
+        reader,
+        "rows",
+        query_args,
+        interpreter=interpreter,
+        environ=environ,
+        timeout_s=timeout_s,
+    )
+
+
+def read_open_claim_lines(
+    reader: str,
+    window_hours: int,
+    *,
+    interpreter: str = "",
+    environ: Mapping[str, str] | None = None,
+    timeout_s: float = 150.0,
+) -> list[str]:
+    """The ``OPEN-CLAIM`` lines of the work ledger's open-claims projection, claims opened in the last ``window_hours`` hours.
+
+    The projection is a point query on the bus (a CLAIM no later TERMINAL closed), so it answers in
+    seconds where a ``rows`` read of the same window scans every CLAIM and TERMINAL row of it and
+    times out on a lab host (OMN-20544). The answer is checked against its own headings: each page
+    of the projection opens with ``open-claims ... open=<n>``, and the lines that follow must be
+    exactly that many ``OPEN-CLAIM`` lines. No heading, or a count that does not match, is a
+    refusal and never a shorter open set, because a cut-short set reads as a clean bill of health.
+    """
+    lines = _run_reader(
+        reader,
+        "open-claims",
+        ["--window-hours", str(window_hours)],
+        interpreter=interpreter,
+        environ=environ,
+        timeout_s=timeout_s,
+    )
+    headings = [m for line in lines if (m := _OPEN_CLAIMS_HEADING.match(line))]
+    claims = [line for line in lines if line.startswith("OPEN-CLAIM ")]
+    if not headings:
+        raise LedgerRowsUnavailable(
+            "the open-claims answer carries no heading line, so it is not an answer"
+        )
+    declared = sum(int(m["open"]) for m in headings)
+    if declared != len(claims):
+        raise LedgerRowsUnavailable(
+            f"the open-claims answer declares {declared} open claim(s) and carries {len(claims)}"
+        )
+    return claims
+
+
+_OPEN_CLAIM_LINE = re.compile(
+    r"^OPEN-CLAIM lane=(?P<lane>\S+) claim=(?P<stamp>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) db:\S+ "
+    r"ticket=(?P<ticket>\S+) pr=(?P<pr>\S+) plan=(?P<plan>\S+)(?P<rest>.*)$"
+)
+
+
+def open_claim_rows(lines: Sequence[str]) -> list[str]:
+    """One ledger-shaped ``CLAIM`` row per ``OPEN-CLAIM`` line, for a caller that parses CLAIM rows.
+
+    The row keeps the claim's own timestamp, lane, ticket, pr and plan cells and the rest of the
+    line (host, run, leases), so the ticket a caller finds in it is every ticket the projection
+    names. A closed claim is not in the projection, so no ``TERMINAL`` row follows. A line that is
+    not in the projection's shape raises :class:`LedgerRowsUnavailable`: a shape this reader does not
+    know is not a claim to skip.
+    """
+    rows: list[str] = []
+    for line in lines:
+        found = _OPEN_CLAIM_LINE.match(line)
+        if found is None:
+            raise LedgerRowsUnavailable(
+                f"an OPEN-CLAIM line is not in the projection's shape: {line[:120]}"
+            )
+        rows.append(
+            f"{found['stamp']} | CLAIM | lane={found['lane']} | ticket={found['ticket']} "
+            f"| pr={found['pr']} | plan={found['plan']} |{found['rest']}"
+        )
+    return rows
+
+
+def read_open_claim_rows(
+    reader: str,
+    window_hours: int,
+    *,
+    interpreter: str = "",
+    environ: Mapping[str, str] | None = None,
+    timeout_s: float = 150.0,
+) -> list[str]:
+    """The open claims of the last ``window_hours`` hours as ledger-shaped ``CLAIM`` rows."""
+    return open_claim_rows(
+        read_open_claim_lines(
+            reader,
+            window_hours,
+            interpreter=interpreter,
+            environ=environ,
+            timeout_s=timeout_s,
+        )
+    )
+
+
+def read_claim_fence_rows(
+    fence_days: float,
+    interpreter: str = "",
+    *,
+    reader: str = "worktree-auto-prune",
+    environ: Mapping[str, str] | None = None,
+    timeout_s: float = 150.0,
+) -> list[str] | None:
+    """The ``CLAIM`` rows of the last ``fence_days`` days, closed claims included, up to the node's 30 day ceiling.
+
+    ``None`` when the node did not answer (said on stderr): the caller holds what the fence guards,
+    and never reads an unanswered fence as no claim.
+    """
+    hours = min(CLAIM_ROWS_CEILING_HOURS, math.ceil(fence_days * 24))
+    try:
+        return read_rows(
+            reader,
+            hours,
+            ("CLAIM",),
+            interpreter=interpreter,
+            environ=environ,
+            timeout_s=timeout_s,
+        )
+    except LedgerRowsUnavailable as exc:
+        sys.stderr.write(f"  claim fence rows unreadable ({exc})\n")
+        return None

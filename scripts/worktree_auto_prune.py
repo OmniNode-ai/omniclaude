@@ -95,7 +95,11 @@ from typing import Any, NamedTuple
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from omniclaude.handlers.work_ledger_rows import LedgerRowsUnavailable, read_rows
+from omniclaude.handlers.work_ledger_rows import (
+    LedgerRowsUnavailable,
+    read_claim_fence_rows,
+    read_open_claim_rows,
+)
 from omniclaude.hooks.lib.worktree_health import extract_ticket_id
 from omniclaude.hooks.lib.worktree_prune_policy import (
     EnumBranchPrState,
@@ -177,12 +181,6 @@ request"."""
 
 _TICKET_RE = re.compile(r"OMN-\d+")
 _CLAIM_MARKERS: tuple[str, ...] = ("| CLAIM |", "(CLAIM)", "**Status:** IN PROGRESS")
-_TERMINAL_MARKERS: tuple[str, ...] = (
-    "| TERMINAL |",
-    "(TERMINAL)",
-    "CLAIM+TERMINAL",
-    "**Status:** TERMINAL",
-)
 
 
 # ---------------------------------------------------------------------------
@@ -586,21 +584,12 @@ def count_attributed_stashes(subjects: Sequence[str], branch: str | None) -> int
 
 _LANE_RE = re.compile(r"\blane=([^\s|]+)")
 _LEADING_TIMESTAMP_RE = re.compile(r"^(?:-\s+)?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)")
-# A TERMINAL closes the CLAIM it cites by that CLAIM's own timestamp:
-# `closes-CLAIM=<claim timestamp>` (the form the bus writes). The older spellings cite a
-# file line (`closes-CLAIM=<path>:<line>`, `closes=CLAIM <path>:<line>`, the ledger_lock
-# token `closes-CLAIM=LCT1-<offset>-<line>-<digest>-<appended_at>`): a row the reader node
-# returns has no line number, so those citations name nothing this parser can resolve, and
-# a TERMINAL carrying one closes NOTHING. A claim left open is the safe direction (OMN-15551).
-_CLOSES_CLAIM_STAMP_RE = re.compile(
-    r"closes[-=]CLAIM[=\s]+(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)(?![\d:])"
-)
-_CLOSES_CLAIM_ANY_RE = re.compile(r"closes[-=]CLAIM[=\s]")
-
-#: The pruner's ledger read (OMN-26330): through the work-ledger reader node, never from the file.
-#: The reader name is the one the host's overlay lists in moved_readers; the window is the node's
-#: 30 day ceiling. No answer refuses: no answer reads exactly like a clean bill of health.
-LEDGER_READ = ("worktree-auto-prune", 24 * 30, ("CLAIM", "TERMINAL"))
+#: The pruner's claim read (OMN-26330, OMN-20544): the work-ledger reader node's open-claims
+#: projection, never a scan of the window's CLAIM and TERMINAL rows, which passed the reader's bound on
+#: a lab host and refused every run. The reader name is the one the host's overlay lists in
+#: moved_readers; the window is the node's 30 day ceiling. No answer refuses: no answer reads
+#: exactly like a clean bill of health.
+LEDGER_READ = ("worktree-auto-prune", 24 * 30)
 
 
 class LedgerClaimRow(NamedTuple):
@@ -619,92 +608,34 @@ class LedgerClaimRow(NamedTuple):
 def parse_ledger_claims(
     rows: Iterable[str],
 ) -> dict[str, tuple[bool, tuple[LedgerClaimRow, ...]]]:
-    """Map each ticket to ``(has_terminal_ever, open_claims)`` over the reader node's rows.
+    """Map each ticket to ``(False, open_claims)`` over the ``CLAIM`` rows of the open-claims projection.
 
-    A ``CLAIM`` is keyed by ``(lane, timestamp)`` [OMN-18380 AC1], not by ticket. It
-    is closed ONLY by a ``TERMINAL`` whose ``closes-CLAIM`` field cites that
-    exact timestamp, or, when the ``TERMINAL`` carries no ``closes-CLAIM`` field, by
-    a ``TERMINAL`` whose ``lane=`` matches (and whose ticket set, if either
-    row has one, intersects the claim's). A ``TERMINAL`` naming the ticket
-    alone — no ``closes-CLAIM``, no matching lane — closes NOTHING, and neither does
-    one citing a file line, which a row of the reader node cannot resolve.
-
-    The previous revision compared the newest CLAIM line against the newest
-    TERMINAL line **for the ticket**, so any lane's TERMINAL on a shared
-    ticket read as closing every other lane's open CLAIM on it. On
-    2026-09-14 a peer lane's TERMINAL on OMN-16901 (no ``closes-CLAIM``, a
-    different ``lane=``) cleared lane ``worktree-cleanup-phase2``'s own
-    still-open CLAIM this way, and the pruner removed its worktree out from
-    under it.
-
-    ``has_terminal_ever`` is reported context only (evidence text), never a
-    condition of eligibility — unchanged from the previous contract of
-    :func:`omniclaude.hooks.lib.worktree_prune_policy.is_prune_eligible`.
+    The rows are the bus projection's open claims, so each one is open: the projection closes a
+    ``CLAIM`` by a later ``TERMINAL`` of its own lane (OMN-18380: a peer lane's ``TERMINAL`` on a
+    shared ticket never closes it), and no ``TERMINAL`` row reaches this parser. A ticket's
+    claims are every row that names it, in timestamp order; a row that names no ticket guards
+    nothing and a line that is no ``CLAIM`` row (prose, a FRICTION row) is no claim. The first
+    cell is ``has_terminal_ever``, reported context the projection no longer carries (OMN-20544).
     """
-    open_claims: dict[tuple[str | None, str], LedgerClaimRow] = {}
-    has_terminal_ever: dict[str, bool] = {}
-
+    by_ticket: dict[str, list[LedgerClaimRow]] = {}
     for raw in rows:
         line = raw.strip()
         stamp_match = _LEADING_TIMESTAMP_RE.match(line)
-        if not stamp_match:
+        if not stamp_match or not any(m in line for m in _CLAIM_MARKERS):
             continue
-        stamp = stamp_match.group(1)
-        is_claim = any(m in line for m in _CLAIM_MARKERS)
-        is_terminal = any(m in line for m in _TERMINAL_MARKERS)
-        if not (is_claim or is_terminal):
-            continue
-
-        tickets = frozenset(_TICKET_RE.findall(line.upper()))
-        if not tickets:
-            continue
-
         lane_match = _LANE_RE.search(line)
-        lane = lane_match.group(1).lower() if lane_match else None
-
-        for ticket in tickets:
-            if is_terminal:
-                has_terminal_ever[ticket] = True
-
-        if is_terminal:
-            cited = _CLOSES_CLAIM_STAMP_RE.search(line)
-            if cited:
-                for key in [k for k in open_claims if k[1] == cited.group(1)]:
-                    if lane is None or key[0] in (None, lane):
-                        open_claims.pop(key, None)
-            elif lane is not None and not _CLOSES_CLAIM_ANY_RE.search(line):
-                # (A citation of a file line is unresolvable here and closes nothing.)
-                # No explicit citation: close the most recent OPEN claim from
-                # the SAME lane whose tickets intersect this TERMINAL's (or
-                # either side carries no tickets at all — a bare lane close).
-                candidates = [
-                    row
-                    for row in open_claims.values()
-                    if row.lane == lane
-                    and (not row.tickets or not tickets or row.tickets & tickets)
-                ]
-                if candidates:
-                    newest = max(candidates, key=lambda row: row.stamp)
-                    open_claims.pop((newest.lane, newest.stamp), None)
-            # Neither field present: this TERMINAL closes nothing (rule 8).
-            continue
-
-        open_claims[(lane, stamp)] = LedgerClaimRow(
-            stamp=stamp, lane=lane, tickets=tickets, text=line
+        claim = LedgerClaimRow(
+            stamp=stamp_match.group(1),
+            lane=lane_match.group(1).lower() if lane_match else None,
+            tickets=frozenset(_TICKET_RE.findall(line.upper())),
+            text=line,
         )
-
-    result: dict[str, tuple[bool, tuple[LedgerClaimRow, ...]]] = {}
-    for ticket in set(has_terminal_ever) | {
-        t for row in open_claims.values() for t in row.tickets
-    }:
-        ticket_claims = tuple(
-            sorted(
-                (row for row in open_claims.values() if ticket in row.tickets),
-                key=lambda row: row.stamp,
-            )
-        )
-        result[ticket] = (has_terminal_ever.get(ticket, False), ticket_claims)
-    return result
+        for ticket in claim.tickets:
+            by_ticket.setdefault(ticket, []).append(claim)
+    return {
+        ticket: (False, tuple(sorted(claims, key=lambda row: row.stamp)))
+        for ticket, claims in by_ticket.items()
+    }
 
 
 def select_blocking_claim(
@@ -1443,7 +1374,7 @@ def collect_rescue_only_facts(
     root: Path,
     *,
     prune_facts: ModelWorktreePruneFacts,
-    newest_claim: dict[str, float],
+    newest_claim: dict[str, float] | None,
     hand_held: tuple[ModelHandHeldEntry, ...] | None,
     now: float,
     deadline: float | None = None,
@@ -1488,7 +1419,7 @@ def collect_rescue_only_facts(
         commit_age_days=commit_age,
         mtime_age_days=mtime_age,
         pr_state=prune_facts.pr_state,
-        last_claim_age_days=claim_age_days(prune_facts.ticket, newest_claim, now),
+        last_claim_age_days=claim_age_days(prune_facts.ticket, newest_claim or {}, now),
         # The classifier runs detached, outside any agent session, so it cannot
         # observe which lanes are live. It reports False and never removes a
         # rescue-only row on that basis; the Prune phase re-derives the set
@@ -1500,7 +1431,9 @@ def collect_rescue_only_facts(
             entry.matches(branch=prune_facts.branch, path=prune_facts.path)
             for entry in (hand_held or ())
         ),
-        unreadable_probes=prune_facts.unreadable_probes + prune_facts.timed_out_probes,
+        unreadable_probes=prune_facts.unreadable_probes
+        + prune_facts.timed_out_probes
+        + (() if newest_claim is not None else ("claim fence rows",)),
     )
 
 
@@ -3068,7 +3001,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"ERROR: worktrees root is not a directory: {root}", file=sys.stderr)
         return 2
 
-    read_ledger = partial(read_rows, *LEDGER_READ, interpreter=args.ledger_reader)
+    read_ledger = partial(
+        read_open_claim_rows, *LEDGER_READ, interpreter=args.ledger_reader
+    )
     try:
         ledger_rows = read_ledger()
     except LedgerRowsUnavailable as exc:
@@ -3136,7 +3071,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"Scanning {len(worktrees)} worktree(s) under {root}", flush=True)
 
     ledger = parse_ledger_claims(ledger_rows)
-    print(f"Ledger: {len(ledger)} ticket(s) carry CLAIM/TERMINAL rows", flush=True)
+    print(f"Ledger: {len(ledger)} ticket(s) carry an open CLAIM", flush=True)
 
     base_ref_cache: dict[Path, str | None] = {}
     stash_cache: dict[Path, list[str]] = {}
@@ -3204,8 +3139,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{'unavailable' if rescue_hand_held is None else len(rescue_hand_held)}",
             flush=True,
         )
+    # The fence asks how recently ANY lane claimed a ticket, a closed claim included, so only a
+    # rows read over the fence window answers it; a read that fails holds every row (OMN-20544).
+    fence_rows = (
+        read_claim_fence_rows(args.rescue_only_claim_fence_days, args.ledger_reader)
+        if args.rescue_only
+        else None
+    )
     newest_claim_by_ticket = (
-        newest_claim_timestamp_by_ticket(ledger_rows) if args.rescue_only else {}
+        None if fence_rows is None else newest_claim_timestamp_by_ticket(fence_rows)
     )
     rescue_now = time.time()
 
