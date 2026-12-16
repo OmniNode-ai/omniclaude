@@ -34,3 +34,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_session_start_compact_live_state.py tests/hooks/test_session_start_goal_surface.py -q --no-cov"
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27699-script-shape
+    binds_ac: [AC4]
+    description: "the canonical file-shape ratchet accepts session_start_goal_surface.sh at no more code lines than its base revision"
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pre-commit run canonical-file-shape --all-files"
+        cwd: ${OMNI_HOME}/omniclaude
