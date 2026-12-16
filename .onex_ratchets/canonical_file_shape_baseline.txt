@@ -594,7 +594,6 @@ scripts/test_pattern_quality_upsert.py
 scripts/tick-bundle-install.sh
 scripts/tick-bundle-uninstall.sh
 scripts/toggle-claude-provider.sh
-scripts/transcript-s3-archive-sync.sh
 scripts/user-bin/gh
 scripts/user-bin/gh_route.py
 scripts/user-bin/gh_usage_report.py
