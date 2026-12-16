@@ -1338,7 +1338,10 @@ disabled_hooks:
       is still Backlog. Re-read again on 2026-11-15: D1 to D4 still hold at the
       same lines (error-guard source line 38, exit 2 line 146, permissionDenied
       line 145, AGENT_ID fallback line 79, _DEFAULT_TTL line 50, unlink line 261).
-    review_by: "2026-12-15"
+      Re-read on 2026-12-16 (OMN-20544), the day after the review date lapsed: D1 to D4
+      still hold at the same lines, and neither script nor dispatch_claim_gate.py has
+      changed since 2026-10-11, so the review moves to 2026-12-31 with the other held entries.
+    review_by: "2026-12-31"
     restoration:
       kind: "re_register"
       reenable_ticket: "OMN-17005"
@@ -1359,8 +1362,9 @@ disabled_hooks:
       pre-tool sibling — a release path registered without its acquire path
       would report `not_owner` on every call. Reviewed 2026-11-01 (OMN-21860):
       the acquire half's defects D1 to D4 still hold, so this half stays
-      disabled with it. Re-checked 2026-11-15 (OMN-19998): still held.
-    review_by: "2026-12-15"
+      disabled with it. Re-checked 2026-11-15 (OMN-19998): still held. Re-read on
+      2026-12-16 (OMN-20544) with its acquire half: still held.
+    review_by: "2026-12-31"
     restoration:
       kind: "re_register"
       reenable_ticket: "OMN-17005"

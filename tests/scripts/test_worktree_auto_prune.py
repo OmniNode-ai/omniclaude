@@ -76,130 +76,45 @@ def _claims(ledger: Path) -> dict[str, tuple[bool, tuple[mod.LedgerClaimRow, ...
 
 
 class TestParseLedgerClaims:
-    """[OMN-18380] A CLAIM is keyed by (lane, line), never by ticket alone."""
+    """[OMN-18380, OMN-20544] The rows are the open claims of the projection, each one open.
 
-    def test_terminal_with_matching_lane_closes_its_own_claim(
+    A CLAIM is keyed by its lane and timestamp, never by ticket alone. What closes a CLAIM is
+    the projection's own rule (a later TERMINAL of the same lane, tested with the query node),
+    so no TERMINAL row reaches this parser and a peer lane's TERMINAL on a shared ticket cannot
+    clear a live claim here.
+    """
+
+    def test_two_lanes_claiming_one_ticket_each_keep_their_own_open_claim(
         self, tmp_path: Path
     ) -> None:
         ledger = tmp_path / "ledger.md"
         ledger.write_text(
             "2026-08-01T10:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1234 | started\n"
-            "2026-08-02T10:00:00Z | TERMINAL | lane=lane-a | ticket=OMN-1234 | landed\n",
+            "2026-08-02T10:00:00Z | CLAIM | lane=lane-b | ticket=OMN-1234 | started too\n",
             encoding="utf-8",
         )
         has_terminal, open_claims = _claims(ledger)["OMN-1234"]
-        assert has_terminal is True
-        assert open_claims == ()
+        assert has_terminal is False
+        assert [claim.lane for claim in open_claims] == ["lane-a", "lane-b"]
+        assert "started too" in open_claims[1].text
 
-    def test_terminal_with_closes_claim_citation_closes_that_exact_claim(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_claim_naming_two_tickets_guards_both(self, tmp_path: Path) -> None:
         ledger = tmp_path / "ledger.md"
         ledger.write_text(
-            "2026-08-01T10:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1234 | started\n"
-            "2026-08-02T10:00:00Z | TERMINAL | lane=lane-a"
-            " | closes-CLAIM=2026-08-01T10:00:00Z | ticket=OMN-1234 | landed\n",
-            encoding="utf-8",
-        )
-        has_terminal, open_claims = _claims(ledger)["OMN-1234"]
-        assert has_terminal is True
-        assert open_claims == ()
-
-    def test_terminal_citing_a_file_line_closes_nothing(self, tmp_path: Path) -> None:
-        """[OMN-26330] A row of the reader node has no line number, so the older
-        `closes-CLAIM=<path>:<line>` and ledger_lock token citations name no claim
-        this parser can resolve. Such a TERMINAL closes nothing: a claim left open is
-        the safe direction, and the lane-match fallback is not applied to it either."""
-        ledger = tmp_path / "ledger.md"
-        ledger.write_text(
-            "2026-08-01T09:00:00Z | CLAIM | lane=lane-z | ticket=OMN-9999 | unrelated\n"
-            "2026-08-01T10:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1234 | started\n"
-            "2026-08-02T10:00:00Z | TERMINAL | lane=lane-a"
-            " | closes-CLAIM=LCT1-4250486-2-50796cfe849e-2026-08-01T10:33:04Z"
-            " | ticket=OMN-1234 | landed\n"
-            "2026-08-02T11:00:00Z | TERMINAL | lane=lane-z"
-            " | closes-CLAIM=ledger.md:1 | ticket=OMN-9999 | landed\n",
+            "2026-08-01T10:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1,OMN-2 | both\n",
             encoding="utf-8",
         )
         claims = _claims(ledger)
-        assert len(claims["OMN-1234"][1]) == 1
-        assert len(claims["OMN-9999"][1]) == 1
+        assert len(claims["OMN-1"][1]) == 1
+        assert claims["OMN-1"][1] == claims["OMN-2"][1]
 
-    def test_the_cited_timestamp_closes_only_the_claim_it_names(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_terminal_row_is_no_claim(self, tmp_path: Path) -> None:
         ledger = tmp_path / "ledger.md"
         ledger.write_text(
-            "2026-08-01T10:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1234 | first\n"
-            "2026-08-01T11:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1234 | second\n"
-            "2026-08-02T10:00:00Z | TERMINAL | lane=lane-a"
-            " | closes-CLAIM=2026-08-01T10:00:00Z | ticket=OMN-1234 | first landed\n",
+            "2026-08-02T10:00:00Z | TERMINAL | lane=lane-a | ticket=OMN-1234 | landed\n",
             encoding="utf-8",
         )
-        _, open_claims = _claims(ledger)["OMN-1234"]
-        assert [claim.stamp for claim in open_claims] == ["2026-08-01T11:00:00Z"]
-
-    def test_peer_lanes_terminal_does_not_clear_a_different_lanes_claim(
-        self, tmp_path: Path
-    ) -> None:
-        """The exact OMN-18380 hazard: a peer TERMINAL on the same ticket, no
-        closes-CLAIM, a DIFFERENT lane — must never close lane A's claim."""
-        ledger = tmp_path / "ledger.md"
-        ledger.write_text(
-            "2026-08-01T10:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1234 | started\n"
-            "2026-08-02T10:00:00Z | CLAIM | lane=lane-b | ticket=OMN-1234 | started too\n"
-            "2026-08-03T10:00:00Z | TERMINAL | lane=lane-a"
-            " | closes-CLAIM=2026-08-01T10:00:00Z | ticket=OMN-1234 | lane a landed\n",
-            encoding="utf-8",
-        )
-        has_terminal, open_claims = _claims(ledger)["OMN-1234"]
-        assert has_terminal is True
-        assert len(open_claims) == 1
-        assert open_claims[0].lane == "lane-b"
-        assert "started too" in open_claims[0].text
-
-    def test_terminal_naming_only_the_ticket_closes_nothing(
-        self, tmp_path: Path
-    ) -> None:
-        """Rule 8: no closes-CLAIM, no matching lane -> closes NOTHING. This is
-        the exact defect fixed by AC1 — the old code let ANY TERMINAL on the
-        ticket close every open CLAIM on it."""
-        ledger = tmp_path / "ledger.md"
-        ledger.write_text(
-            "2026-08-01T10:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1234 | started\n"
-            "2026-08-02T10:00:00Z | TERMINAL | lane=unrelated-lane | ticket=OMN-1234"
-            " | unrelated work finished\n",
-            encoding="utf-8",
-        )
-        has_terminal, open_claims = _claims(ledger)["OMN-1234"]
-        assert has_terminal is True
-        assert len(open_claims) == 1
-        assert open_claims[0].lane == "lane-a"
-
-    def test_claim_after_terminal_reopens_the_ticket(self, tmp_path: Path) -> None:
-        """The OMN-15551 hazard: a live lane resumed work on a closed ticket."""
-        ledger = tmp_path / "ledger.md"
-        ledger.write_text(
-            "2026-08-02T10:00:00Z | TERMINAL | lane=lane-a | ticket=OMN-1234 | landed\n"
-            "2026-08-03T10:00:00Z | CLAIM | lane=lane-b | ticket=OMN-1234 | repair lane\n",
-            encoding="utf-8",
-        )
-        has_terminal, open_claims = _claims(ledger)["OMN-1234"]
-        assert has_terminal is True
-        assert len(open_claims) == 1
-        assert "repair lane" in open_claims[0].text
-
-    def test_claim_plus_terminal_on_one_line_resolves_to_terminal(
-        self, tmp_path: Path
-    ) -> None:
-        ledger = tmp_path / "ledger.md"
-        ledger.write_text(
-            "2026-08-01T10:00:00Z | CLAIM+TERMINAL | lane=lane-a | ticket=OMN-1234 | done\n",
-            encoding="utf-8",
-        )
-        has_terminal, open_claims = _claims(ledger)["OMN-1234"]
-        assert has_terminal is True
-        assert open_claims == ()
+        assert _claims(ledger) == {}
 
     def test_prose_mentioning_a_ticket_is_not_a_claim(self, tmp_path: Path) -> None:
         ledger = tmp_path / "ledger.md"
@@ -212,24 +127,12 @@ class TestParseLedgerClaims:
     def test_no_rows_returns_empty_map(self) -> None:
         assert mod.parse_ledger_claims([]) == {}
 
-    def test_tickets_are_tracked_independently(self, tmp_path: Path) -> None:
-        ledger = tmp_path / "ledger.md"
-        ledger.write_text(
-            "2026-08-01T10:00:00Z | TERMINAL | lane=lane-x | ticket=OMN-1 | done\n"
-            "2026-08-01T10:00:01Z | CLAIM | lane=lane-y | ticket=OMN-2 | live\n",
-            encoding="utf-8",
-        )
-        parsed = _claims(ledger)
-        assert parsed["OMN-1"] == (True, ())
-        assert parsed["OMN-2"][0] is False
-        assert len(parsed["OMN-2"][1]) == 1
-
 
 class TestReadLedgerRows:
     """[OMN-26330] The pruner reads the ledger only through the work-ledger reader node."""
 
-    def test_the_read_names_its_reader_window_and_kinds(self) -> None:
-        assert mod.LEDGER_READ == ("worktree-auto-prune", 720, ("CLAIM", "TERMINAL"))
+    def test_the_read_names_its_reader_and_window(self) -> None:
+        assert mod.LEDGER_READ == ("worktree-auto-prune", 720)
 
     @pytest.mark.parametrize("code", [3, 69, 2])
     def test_main_refuses_with_exit_2_when_the_reader_does_not_answer(
@@ -264,16 +167,12 @@ class TestReadLedgerRows:
 
 
 class TestParseLedgerClaimsRealFixtureOMN18380:
-    """[OMN-18380 AC4] RED/GREEN using the verbatim 2026-09-14 rows that
-    exposed the defect: CLAIM :7871 (lane=worktree-cleanup-phase2, tickets
-    OMN-16901+OMN-18370), the peer TERMINAL :7902 (lane=unshipped-judgment-
-    rescore, ticket=OMN-16901, no closes-CLAIM) that wrongly cleared it under
-    the parent commit's ticket-keyed rule, and the FRICTION row :7963 that
-    recorded the incident (not a CLAIM/TERMINAL row; included for context and
-    to prove a FRICTION row naming both markers in prose is never mistaken
-    for one). Falsifier: this test passes against the parent commit, because
-    the parent's ticket-keyed comparison sees TERMINAL line 7902 > CLAIM line
-    7871 and reports OMN-16901 closed.
+    """[OMN-18380 AC4] The verbatim 2026-09-14 rows that exposed the defect: CLAIM :7871
+    (lane=worktree-cleanup-phase2, tickets OMN-16901+OMN-18370) stays an open claim when the
+    peer TERMINAL :7902 (lane=unshipped-judgment-rescore, ticket=OMN-16901) and the FRICTION row
+    :7963 that recorded the incident sit beside it. The projection closes nothing for the peer
+    lane's TERMINAL; this parser is never handed a TERMINAL and reads a FRICTION row, which
+    names both markers in prose, as no claim at all.
     """
 
     _CLAIM_7871 = (
@@ -297,7 +196,7 @@ class TestParseLedgerClaimsRealFixtureOMN18380:
         "number against the newest TERMINAL line number"
     )
 
-    def test_peer_terminal_on_shared_ticket_leaves_the_real_claim_open(
+    def test_the_real_claim_stays_open_beside_the_peer_terminal(
         self, tmp_path: Path
     ) -> None:
         ledger = tmp_path / "ledger.md"
@@ -310,17 +209,14 @@ class TestParseLedgerClaimsRealFixtureOMN18380:
             + "\n",
             encoding="utf-8",
         )
-        has_terminal, open_claims = _claims(ledger)["OMN-16901"]
-        assert has_terminal is True  # the peer TERMINAL did cite OMN-16901
-        assert len(open_claims) == 1  # but it did NOT close this lane's CLAIM
+        _, open_claims = _claims(ledger)["OMN-16901"]
+        assert len(open_claims) == 1
         assert open_claims[0].lane == "worktree-cleanup-phase2"
         assert "worktree_auto_prune eligibility predicate" in open_claims[0].text
 
-    def test_friction_row_is_never_mistaken_for_a_claim_or_terminal(
-        self, tmp_path: Path
-    ) -> None:
+    def test_friction_row_is_never_mistaken_for_a_claim(self, tmp_path: Path) -> None:
         """The FRICTION row's own body says 'CLAIM' and 'TERMINAL' in prose
-        (describing the bug) — it must not itself open or close anything."""
+        (describing the bug) — it must not itself open anything."""
         ledger = tmp_path / "ledger.md"
         ledger.write_text(self._FRICTION_7963 + "\n", encoding="utf-8")
         assert _claims(ledger) == {}
@@ -1315,6 +1211,56 @@ class TestCheckpointResumeEndToEnd:
         assert mod._load_checkpoint_resume_point(checkpoint, root) == str(wt_a), (
             "a --limit run must not overwrite or clear the full-scan checkpoint"
         )
+
+
+class TestOpenClaimsProjectionBlocksTheTree:
+    """[OMN-20544] The classifier's claim set is the bus open-claims projection."""
+
+    def test_a_tree_of_an_open_claims_ticket_is_held_and_the_other_would_go(
+        self, guarded_canonical_repo: Path, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "omni_worktrees"
+        claimed = root / "OMN-1" / "omnibase_infra"
+        free = root / "OMN-2" / "omnibase_infra"
+        for path, branch in ((claimed, "wt-claimed"), (free, "wt-free")):
+            path.parent.mkdir(parents=True)
+            _git_ok(
+                guarded_canonical_repo, "worktree", "add", "-q", str(path), "-b", branch
+            )
+        ledger = tmp_path / "ledger.md"
+        ledger.write_text(
+            "2999-01-01T00:00:00Z | CLAIM | lane=lane-a | ticket=OMN-1 | scope: live\n",
+            encoding="utf-8",
+        )
+        report_json = tmp_path / "report.json"
+
+        exit_code = mod.main(
+            [
+                "--worktrees-root",
+                str(root),
+                "--ledger-reader",
+                fake_ledger_reader(ledger),
+                "--no-debris",
+                "--no-fetch",
+                "--no-tracker",
+                "--no-pr-state",
+                "--report-json",
+                str(report_json),
+            ]
+        )
+
+        assert exit_code == 0
+        by_path = {
+            d["path"]: d
+            for d in mod.json.loads(report_json.read_text(encoding="utf-8"))[
+                "decisions"
+            ]
+        }
+        held = by_path[str(claimed)]
+        assert held["disposition"] != EnumPruneDisposition.PRUNE.value
+        assert EnumPruneBlockReason.OPEN_CLAIM.value in held["block_reasons"]
+        assert by_path[str(free)]["disposition"] == EnumPruneDisposition.PRUNE.value
+        assert claimed.is_dir() and free.is_dir()
 
 
 class TestNoDebrisFlag:

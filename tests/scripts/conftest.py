@@ -20,6 +20,7 @@ workspace rather than an exemption from the check.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -84,15 +85,56 @@ def _sh_quote(value: str) -> str:
     return "'" + value.replace("'", "'\"'\"'") + "'"
 
 
+_FAKE_READER = r"""import re, sys
+from datetime import datetime, timedelta, timezone
+
+ledger = __LEDGER__
+args = sys.argv[1:]
+query = args[args.index("--query") + 1]
+text = open(ledger, encoding="utf-8").read()
+if query == "rows":
+    sys.stdout.write(text)
+    sys.exit(0)
+assert query == "open-claims", query
+now = datetime.now(timezone.utc)
+since = now - timedelta(hours=int(args[args.index("--window-hours") + 1]))
+claims = []
+for line in text.splitlines():
+    stamp = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) \| (CLAIM|TERMINAL) \|", line)
+    lane = re.search(r"\blane=([^\s|]+)", line)
+    if not stamp or not lane:
+        continue
+    if stamp.group(2) == "CLAIM":
+        ticket = re.search(r"\bticket=([^\s|]+)", line)
+        claims.append([lane.group(1), stamp.group(1), ticket.group(1) if ticket else "none"])
+        continue
+    cited = re.search(r"closes-CLAIM=(\S+)", line)
+    claims = [
+        c for c in claims
+        if c[0] != lane.group(1) or (cited and c[1] != cited.group(1).rstrip("|"))
+    ]
+shown = [
+    c for c in claims
+    if datetime.strptime(c[1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) >= since
+]
+print(f"open-claims since={since:%Y-%m-%dT%H:%M:%SZ} claims={len(claims)} open={len(shown)} ledger-newest=none now={now:%Y-%m-%dT%H:%M:%SZ}")
+for lane, stamp, ticket in shown:
+    print(f"OPEN-CLAIM lane={lane} claim={stamp} db:1 ticket={ticket} pr=none plan=none newest-row={stamp} kind=CLAIM age=1h rows=1 host=none run=none leases=none liveness=unknown")
+"""
+
+
 def fake_ledger_reader(ledger: Path) -> str:
     """An executable standing in for the work-ledger reader node's interpreter (OMN-26330).
 
-    The worktree pruner runs ``<interpreter> -m <reader module> --reader <name> --query rows ...``;
-    this fake ignores the arguments and prints the rows of ``ledger`` as they stand when it is
-    called, so a test that edits the file between two reads sees the change. It is a stand-in for
-    the node, never a ledger path handed to the code under test.
+    The worktree pruner runs ``<interpreter> -m <reader module> --reader <name> --query <rows or
+    open-claims> ...``. This fake reads the ledger file as it stands when it is called, so a test
+    that edits the file between two reads sees the change: a ``rows`` query prints its rows, and an
+    ``open-claims`` query prints the claims no later TERMINAL of the lane closed, inside the
+    ``--window-hours`` window, in the query node's ``OPEN-CLAIM`` shape (OMN-20544). It is a stand-in
+    for the node, never a ledger path handed to the code under test.
     """
     script = ledger.with_name(f"{ledger.name}.reader")
-    script.write_text(f'#!/bin/sh\ncat "{ledger}"\n', encoding="utf-8")
+    body = _FAKE_READER.replace("__LEDGER__", repr(str(ledger)))
+    script.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
     script.chmod(0o755)
     return str(script)
