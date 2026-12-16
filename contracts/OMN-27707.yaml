@@ -1,0 +1,46 @@
+schema_version: "1.0.0"
+ticket_id: OMN-27707
+title: The hook-emit drainer tells a publish timeout from a broker refusal, so a slow broker never marks hook.event a refused class
+summary: >-
+  _Emitter.publish re-raises a timeout instead of returning False, and drain_once treats it as a transient failure that leaves the record journalled and never counts toward quarantine or marks an event class refused. A typed broker refusal still quarantines as before.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC1
+  - AC2
+requirements:
+  - id: req-omn27707-timeout-not-refusal
+    statement: A publish timeout is a transient fault, never a broker refusal.
+    acceptance:
+      - id: AC1
+        statement: 'AC1: a test where publish raises TimeoutError for the head record and a later record of another class publishes leaves the head in the journal, quarantines nothing and adds no class to refused_event_types; it fails on the current code -- falsifier: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q -k timeout'
+      - id: AC2
+        statement: 'AC2: a test where the broker returns a typed refusal for the head record still quarantines it and marks its class refused, as today -- falsifier: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q -k refused'
+evidence_requirements:
+  - kind: tests
+    description: The timeout and refusal tests pass at the head; the timeout test fails at the merge base.
+    command: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27707-timeout-transient
+    description: AC1. A publish timeout at the head leaves it journalled, quarantines nothing and marks no class refused.
+    source: manual
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q --no-cov -k timeout
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27707-refusal-still-quarantines
+    description: AC2. A typed broker refusal at the head still quarantines it and marks its class refused.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q --no-cov -k refused
+        cwd: ${OMNI_HOME}/omniclaude
