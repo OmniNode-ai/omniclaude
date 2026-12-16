@@ -20,6 +20,7 @@ import math
 import os
 import re
 import shlex
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from subprocess import SubprocessError, TimeoutExpired, run
@@ -227,20 +228,28 @@ def read_open_claim_rows(
 
 
 def read_claim_fence_rows(
-    reader: str,
     fence_days: float,
-    *,
     interpreter: str = "",
+    *,
+    reader: str = "worktree-auto-prune",
     environ: Mapping[str, str] | None = None,
     timeout_s: float = 150.0,
-) -> list[str]:
-    """The ``CLAIM`` rows of the last ``fence_days`` days, closed claims included, up to the node's 30 day ceiling."""
+) -> list[str] | None:
+    """The ``CLAIM`` rows of the last ``fence_days`` days, closed claims included, up to the node's 30 day ceiling.
+
+    ``None`` when the node did not answer (said on stderr): the caller holds what the fence guards,
+    and never reads an unanswered fence as no claim.
+    """
     hours = min(CLAIM_ROWS_CEILING_HOURS, math.ceil(fence_days * 24))
-    return read_rows(
-        reader,
-        hours,
-        ("CLAIM",),
-        interpreter=interpreter,
-        environ=environ,
-        timeout_s=timeout_s,
-    )
+    try:
+        return read_rows(
+            reader,
+            hours,
+            ("CLAIM",),
+            interpreter=interpreter,
+            environ=environ,
+            timeout_s=timeout_s,
+        )
+    except LedgerRowsUnavailable as exc:
+        sys.stderr.write(f"  claim fence rows unreadable ({exc})\n")
+        return None

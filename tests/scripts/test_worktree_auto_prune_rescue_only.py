@@ -183,13 +183,14 @@ def _run(
     tmp_path: Path,
     *extra: str,
     hand_held: bool = True,
+    reader: str | None = None,
 ) -> dict[str, object]:
     report = tmp_path / "report.json"
     argv = [
         "--worktrees-root",
         str(fixture.root),
         "--ledger-reader",
-        fake_ledger_reader(fixture.ledger),
+        reader or fake_ledger_reader(fixture.ledger),
         "--no-fetch",
         "--no-tracker",
         "--no-debris",
@@ -436,6 +437,28 @@ class TestClaimFence:
         row = _row_for(_run(rescue_fixture, tmp_path), RESCUE_BRANCH)
         assert row["disposition"] == EnumRescueOnlyDisposition.HOLD.value
         assert EnumRescueOnlyHoldReason.CLAIM_WITHIN_WINDOW.value in row["hold_reasons"]
+
+    def test_an_unreadable_fence_holds_every_row_and_the_pass_still_runs(
+        self,
+        rescue_fixture: ModelRescueFixture,
+        stub_pr_lookup: None,
+        tmp_path: Path,
+    ) -> None:
+        """[OMN-20544] The fence needs CLAIM rows, which a busy host's reader cannot always
+        give inside its bound. Its failure must hold the rescue-only rows (unreadable
+        facts) and never stop the classifier, whose own claims come from the projection."""
+        fake = fake_ledger_reader(rescue_fixture.ledger)
+        wrapper = tmp_path / "rows-unreadable-reader"
+        wrapper.write_text(
+            f'#!/bin/sh\ncase "$*" in *--query\\ rows*) exit 69 ;; esac\nexec "{fake}" "$@"\n',
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o755)
+        row = _row_for(
+            _run(rescue_fixture, tmp_path, reader=str(wrapper)), RESCUE_BRANCH
+        )
+        assert row["disposition"] == EnumRescueOnlyDisposition.HOLD.value
+        assert row["hold_reasons"] == [EnumRescueOnlyHoldReason.FACTS_UNREADABLE.value]
 
     def test_the_same_claim_dated_outside_the_window_does_not(
         self,

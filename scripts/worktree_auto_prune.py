@@ -1374,7 +1374,7 @@ def collect_rescue_only_facts(
     root: Path,
     *,
     prune_facts: ModelWorktreePruneFacts,
-    newest_claim: dict[str, float],
+    newest_claim: dict[str, float] | None,
     hand_held: tuple[ModelHandHeldEntry, ...] | None,
     now: float,
     deadline: float | None = None,
@@ -1419,7 +1419,7 @@ def collect_rescue_only_facts(
         commit_age_days=commit_age,
         mtime_age_days=mtime_age,
         pr_state=prune_facts.pr_state,
-        last_claim_age_days=claim_age_days(prune_facts.ticket, newest_claim, now),
+        last_claim_age_days=claim_age_days(prune_facts.ticket, newest_claim or {}, now),
         # The classifier runs detached, outside any agent session, so it cannot
         # observe which lanes are live. It reports False and never removes a
         # rescue-only row on that basis; the Prune phase re-derives the set
@@ -1431,7 +1431,9 @@ def collect_rescue_only_facts(
             entry.matches(branch=prune_facts.branch, path=prune_facts.path)
             for entry in (hand_held or ())
         ),
-        unreadable_probes=prune_facts.unreadable_probes + prune_facts.timed_out_probes,
+        unreadable_probes=prune_facts.unreadable_probes
+        + prune_facts.timed_out_probes
+        + (() if newest_claim is not None else ("claim fence rows",)),
     )
 
 
@@ -3004,17 +3006,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     try:
         ledger_rows = read_ledger()
-        # The rescue-only claim fence asks how recently ANY lane claimed a ticket, a closed claim
-        # included, so it reads CLAIM rows over the fence window only.
-        fence_rows = (
-            read_claim_fence_rows(
-                LEDGER_READ[0],
-                args.rescue_only_claim_fence_days,
-                interpreter=args.ledger_reader,
-            )
-            if args.rescue_only
-            else []
-        )
     except LedgerRowsUnavailable as exc:
         # Fail closed: with no ledger there is no claim-awareness, and a prune
         # without claim-awareness is exactly the OMN-15551 hazard.
@@ -3080,7 +3071,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"Scanning {len(worktrees)} worktree(s) under {root}", flush=True)
 
     ledger = parse_ledger_claims(ledger_rows)
-    print(f"Ledger: {len(ledger)} ticket(s) carry CLAIM/TERMINAL rows", flush=True)
+    print(f"Ledger: {len(ledger)} ticket(s) carry an open CLAIM", flush=True)
 
     base_ref_cache: dict[Path, str | None] = {}
     stash_cache: dict[Path, list[str]] = {}
@@ -3148,8 +3139,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{'unavailable' if rescue_hand_held is None else len(rescue_hand_held)}",
             flush=True,
         )
+    # The fence asks how recently ANY lane claimed a ticket, a closed claim included, so only a
+    # rows read over the fence window answers it; a read that fails holds every row (OMN-20544).
+    fence_rows = (
+        read_claim_fence_rows(args.rescue_only_claim_fence_days, args.ledger_reader)
+        if args.rescue_only
+        else None
+    )
     newest_claim_by_ticket = (
-        newest_claim_timestamp_by_ticket(fence_rows) if args.rescue_only else {}
+        None if fence_rows is None else newest_claim_timestamp_by_ticket(fence_rows)
     )
     rescue_now = time.time()
 
