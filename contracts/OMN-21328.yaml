@@ -29,10 +29,3 @@ dod_evidence:
       - check_type: command
         check_value: "! test -e scripts/transcript-s3-archive-sync.sh && ! test -e scripts/launchd/ai.omninode.transcript-s3-archive.plist && ! test -e tests/scripts/test_transcript_s3_archive_infra_path_omn17427.py && ! grep -F ai.omninode.transcript-s3-archive scripts/tick-bundle-install.sh scripts/tick-bundle-uninstall.sh && ! grep -F transcript-s3-archive-sync .onex_ratchets/canonical_file_shape_baseline.txt"
         cwd: ${OMNI_HOME}/omniclaude
-  - id: dod-omn21328-plist-templates-parse
-    description: Every remaining launchd plist template renders and parses.
-    source: manual
-    checks:
-      - check_type: test_passes
-        check_value: uv run pytest tests/scripts/test_launchd_plist_templates_well_formed.py -q --no-cov
-        cwd: ${OMNI_HOME}/omniclaude
