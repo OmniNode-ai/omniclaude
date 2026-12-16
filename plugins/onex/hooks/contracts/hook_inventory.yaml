@@ -1008,11 +1008,14 @@ expected_hooks:
 
   - script: "pre_tool_use_actor_line_guard.sh"
     event: "PreToolUse"
-    matcher: "^mcp__linear-server__(save_comment|save_diff_comment)$"
+    matcher: "^(mcp__linear-server__.*|Bash)$"
     order: 8
     ticket: "OMN-13856"
     owner: "omniclaude hooks lane"
     purpose: >
+      OMN-27663 part 2: also refuses a background worker's (ONEX_LANE set or
+      agent_id in the payload) direct Linear tool call or api.linear.app Bash
+      call, naming node_linear_ticket_write_effect; interactive sessions pass.
       Refuses an agent-posted Linear comment or diff-review comment whose
       body does not open with a well-formed actor line, "actor: <lane or
       agent> (<model>)". Ruling: docs/tracking/ROLLING_WORK_LEDGER.md:4344

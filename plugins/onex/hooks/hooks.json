@@ -76,7 +76,7 @@
         ]
       },
       {
-        "matcher": "^mcp__linear-server__(save_comment|save_diff_comment)$",
+        "matcher": "^(mcp__linear-server__.*|Bash)$",
         "hooks": [
           {
             "type": "command",

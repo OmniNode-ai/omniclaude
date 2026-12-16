@@ -16,6 +16,12 @@
 # ONEX_HOOKS_MASK -- a stale saved mask literal must never silently disable
 # an attribution control. Only lite mode / non-OmniNode repo short-circuit it.
 #
+# OMN-27663 part 2: the same seam refuses a background worker's direct Linear
+# access. A worker session (ONEX_LANE set, or an agent_id in the payload)
+# calling any mcp__linear-server__ tool, or a Bash command naming
+# api.linear.app, is refused and pointed at the ticketing node
+# node_linear_ticket_write_effect. An interactive session is untouched.
+#
 # Exit codes:
 #   0 — allow the tool call
 #   2 — block the tool call (JSON decision on stderr)
@@ -74,6 +80,13 @@ PYTHON_BIN="${PYTHON_CMD:-python3}"
 # OMN-19381: the payload is read here, once, so the refusal recorder can
 # read the lane from it; the decision core gets the same bytes on its stdin.
 _OMNICLAUDE_HOOK_PAYLOAD="$(cat)"
+# OMN-27663: the matcher also covers every Bash call (a worker's direct Linear
+# API call), so a payload that names neither Linear surface leaves here
+# without starting Python.
+case "$_OMNICLAUDE_HOOK_PAYLOAD" in
+    *mcp__linear-server__*|*api.linear.app*) ;;
+    *) exit 0 ;;
+esac
 set +e
 REFUSAL_OUTPUT=$("$PYTHON_BIN" "$LIB_PY" < <(printf '%s\n' "$_OMNICLAUDE_HOOK_PAYLOAD") 2>&1)
 rc=$?
@@ -81,7 +94,7 @@ set -e
 [[ -z "$REFUSAL_OUTPUT" ]] || printf '%s\n' "$REFUSAL_OUTPUT" >&2
 if [[ "$rc" -eq 2 ]]; then
     REFUSAL_DETAIL=$(printf '%s' "$REFUSAL_OUTPUT" | hook_refusal_detail)
-    hook_record_refusal "Linear comment refused without an actor line" "$REFUSAL_DETAIL" 2>/dev/null || true
+    hook_record_refusal "Linear call refused by the actor-line / worker-Linear guard" "$REFUSAL_DETAIL" 2>/dev/null || true
     exit 2
 fi
 exit 0

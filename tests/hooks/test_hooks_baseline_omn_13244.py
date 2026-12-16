@@ -500,7 +500,7 @@ def test_hooks_json_is_narrowed_option_a_baseline() -> None:
         "^SendMessage$",
         "^(Bash|Edit|Write|NotebookEdit|MultiEdit)$",
         "Skill",
-        "^mcp__linear-server__(save_comment|save_diff_comment)$",
+        "^(mcp__linear-server__.*|Bash)$",
     ], (
         f"Done-flip guard must match Linear save_issue/update_issue, the worktree "
         f"guard must match Bash, the background-agent model guard must match "

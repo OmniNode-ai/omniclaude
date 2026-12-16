@@ -1,0 +1,38 @@
+schema_version: "1.0.0"
+ticket_id: OMN-27663
+title: "A pre-tool guard refuses a background worker's direct Linear tool and API calls and points it at the ticketing node"
+summary: >
+  Part 2 of the ticketing-node ruling. The onex plugin's actor-line guard seam now also refuses a worker
+  session's (ONEX_LANE set, or an agent_id in the payload) mcp__linear-server__ tool calls and Bash calls
+  naming api.linear.app, with a reason naming node_linear_ticket_write_effect. A call to the ticketing node
+  and every interactive session pass. This change does not deliver the node-side criteria (AC1-AC4, AC6),
+  which part 1 and the dev-lane run own; they stay unbound.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC5
+requirements:
+  - id: "req-omn27663-worker-linear-guard"
+    statement: "A worker session cannot reach Linear except through node_linear_ticket_write_effect."
+    acceptance:
+      - id: AC5
+        statement: 'AC5: the TERMINAL of the landing lane names the hook file and the one-line rule that would refuse direct Linear tool writes from background workers (the pre-tool guards in the onex plugin) -- falsifier: a read of the lane''s TERMINAL row for the hook path and the rule line, checked with onex-ledger --query on the lane'
+evidence_requirements:
+  - kind: tests
+    description: "The worker Linear guard tests and the actor-line guard tests pass."
+    command: "uv run pytest tests/hooks/test_worker_linear_guard.py tests/hooks/test_actor_line_guard.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27663-worker-linear-guard-refuses
+    description: "A worker session's Linear tool call and api.linear.app Bash call are refused naming the ticketing node, the node call and interactive sessions pass, and the hook registration covers both surfaces."
+    source: manual
+    binds_ac:
+      - AC5
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_worker_linear_guard.py tests/hooks/test_actor_line_guard.py -q --no-cov"
+        cwd: "."

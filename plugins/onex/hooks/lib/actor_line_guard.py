@@ -17,6 +17,13 @@ naming which agent, model or lane actually wrote it. A prose convention
 convention and 35 comments crossed it unattributed. The tool seam is the only
 place the omission is observable before the comment is posted.
 
+Worker Linear refusal [OMN-27663 part 2]: ahead of the comment checks, a worker
+session (``ONEX_LANE`` set in the hook's environment, or an ``agent_id`` in the
+payload) calling any ``mcp__linear-server__`` tool, or a Bash command naming
+``api.linear.app``, is refused with a reason naming the ticketing node
+``node_linear_ticket_write_effect``. An interactive session never reaches that
+check and keeps the comment rules below.
+
 Decision (fail-closed for the tools this guard covers):
 
 1. Not one of the covered Linear comment-posting tools -> ALLOW (nothing to
@@ -68,8 +75,10 @@ silently left open):
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -109,12 +118,55 @@ def has_actor_line(body: str) -> bool:
     return bool(_ACTOR_LINE_RE.match(first_line(body)))
 
 
-def decide(call: dict[str, Any]) -> Decision:
+def _is_worker(env: Mapping[str, str], call: dict[str, Any]) -> bool:
+    """Return True iff the session is a worker lane or the payload carries an agent_id."""
+    if (env.get("ONEX_LANE") or "").strip():
+        return True
+    return bool(call.get("agent_id"))
+
+
+def _worker_linear_refusal(
+    call: dict[str, Any], env: Mapping[str, str]
+) -> Decision | None:
+    """Refuse worker-session Linear ticket effects; return None when the call is not one."""
+    if not _is_worker(env, call):
+        return None
+
+    tool_name = call.get("tool_name", "")
+    if tool_name.startswith("mcp__linear-server__"):
+        return Decision(
+            False,
+            f"worker_linear_tool_refused: a worker session may not call Linear "
+            f"directly; ticket effects belong to node_linear_ticket_write_effect. "
+            f"Tool: {tool_name}",
+        )
+
+    if tool_name == "Bash":
+        params = call.get("tool_input") or {}
+        if isinstance(params, dict):
+            command = str(params.get("command") or "")
+            if "api.linear.app" in command:
+                return Decision(
+                    False,
+                    "worker_linear_api_refused: a worker session may not reach "
+                    "api.linear.app from Bash; ticket effects belong to "
+                    "node_linear_ticket_write_effect.",
+                )
+
+    return None
+
+
+def decide(call: dict[str, Any], env: Mapping[str, str] | None = None) -> Decision:
     """Return the guard decision for a PreToolUse tool call.
 
     Pure function, no I/O -- the whole check is over the tool-call payload
-    already on stdin.
+    already on stdin plus the environment mapping the caller hands in (empty by
+    default, so a caller that passes nothing is an interactive session).
     """
+    refusal = _worker_linear_refusal(call, env if env is not None else {})
+    if refusal is not None:
+        return refusal
+
     tool_name = call.get("tool_name", "")
     if tool_name not in _COMMENT_TOOLS:
         return Decision(True, "not_comment_tool")
@@ -160,7 +212,7 @@ def _load_stdin_call() -> dict[str, Any]:
 def main() -> int:
     """Read a PreToolUse tool call on stdin; exit 0 (allow) or 2 (block)."""
     call = _load_stdin_call()
-    decision = decide(call)
+    decision = decide(call, os.environ)
     if decision.allowed:
         return 0
     payload = {

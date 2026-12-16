@@ -20,7 +20,7 @@ entries:
     content_sha1: 1e0041e12656d3c8946c84be778adfd0f4bd89e2
   - path: plugins/onex/hooks/lib/actor_line_guard.py
     family: M
-    content_sha1: 9e171b55fa0ee38eecdbf43fc183a8ba9849544b
+    content_sha1: 1f63a7dfb7d440bf2caff0023b9abdee2d22afeb
   - path: plugins/onex/hooks/lib/capability_probe.py
     family: E
     content_sha1: 4132b525ea353f73adb513c3e2f13c0cda83a84c
