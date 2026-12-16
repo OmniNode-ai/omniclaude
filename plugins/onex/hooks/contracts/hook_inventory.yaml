@@ -1303,7 +1303,7 @@ expected_hooks:
     order: 0
 
 disabled_hooks:
-  # Review date moved 2026-10-31 -> 2026-12-15 for the two dispatch-claim rows
+  # Review date moved 2026-10-31 -> 2026-12-31 for the two dispatch-claim rows
   # below. OMN-21845 first moved it to 2026-12-31 to clear the gate; OMN-21860
   # then did the review itself and re-read all four defects against origin/dev
   # on 2026-11-01 and set 2026-11-14. That date lapsed on the clock and turned
@@ -1311,7 +1311,9 @@ disabled_hooks:
   # red on omniclaude dev at bda4c6a5f regardless of any diff (the same lapse
   # that went red at 76c05c284 under the earlier date). OMN-19998 re-read all
   # four defects against origin/dev on 2026-11-15 and each still holds, so the
-  # date moved to 2026-12-15 and the first row records the re-read.
+  # date moved to 2026-12-15 and the first row records the re-read. OMN-20544
+  # re-read them again on 2026-12-16, the day after that date lapsed: D1 to D4
+  # still hold, so the date moved to 2026-12-31 and both rows record it.
   # OMN-17005 is still in Backlog with none of its ACs held, so
   # re-registration is not available, and it has not closed won't-fix, so
   # conversion to kind delete is not available either. The OMN-17005 decision
