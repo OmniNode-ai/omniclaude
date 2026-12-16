@@ -27,3 +27,12 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "uv run pytest tests/hooks/test_git_fetch_guard.py tests/hooks/test_canonical_clone_sync_refresh.py -q"
+  - id: dod-subagent-agent-id-counts-as-lane
+    description: >
+      A Bash payload with a non-empty agent_id is a lane for the git-fetch arm, its
+      pre-filter and the shared-clone refusal advice; agent_id null is unchanged.
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/hooks/test_git_fetch_guard.py tests/hooks/test_shared_tree_git_guard.py -q --no-cov -k 'subagent or agent_id'"
