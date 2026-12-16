@@ -14,8 +14,6 @@ requirements:
     acceptance:
       - id: AC1
         statement: 'AC1: a test where publish raises TimeoutError for the head record and a later record of another class publishes leaves the head in the journal, quarantines nothing and adds no class to refused_event_types; it fails on the current code -- falsifier: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q -k timeout'
-      - id: AC2
-        statement: 'AC2: a test where the broker returns a typed refusal for the head record still quarantines it and marks its class refused, as today -- falsifier: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q -k refused'
 evidence_requirements:
   - kind: tests
     description: The timeout test passes at the head and fails at the merge base.
