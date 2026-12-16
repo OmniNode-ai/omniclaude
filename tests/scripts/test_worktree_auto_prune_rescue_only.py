@@ -31,6 +31,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 from types import ModuleType
@@ -58,6 +59,8 @@ def _load_module() -> ModuleType:
     spec = importlib.util.spec_from_file_location("worktree_auto_prune", _MODULE_PATH)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
+    # Registered before it runs: pydantic resolves the script's postponed annotations through sys.modules.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
