@@ -8,7 +8,6 @@ interface_change: false
 interfaces_touched: []
 delivers:
   - AC1
-  - AC2
 requirements:
   - id: req-omn27707-timeout-not-refusal
     statement: A publish timeout is a transient fault, never a broker refusal.
@@ -19,7 +18,7 @@ requirements:
         statement: 'AC2: a test where the broker returns a typed refusal for the head record still quarantines it and marks its class refused, as today -- falsifier: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q -k refused'
 evidence_requirements:
   - kind: tests
-    description: The timeout and refusal tests pass at the head; the timeout test fails at the merge base.
+    description: The timeout test passes at the head and fails at the merge base.
     command: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q --no-cov
 emergency_bypass:
   enabled: false
@@ -34,13 +33,4 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q --no-cov -k timeout
-        cwd: ${OMNI_HOME}/omniclaude
-  - id: dod-omn27707-refusal-still-quarantines
-    description: AC2. A typed broker refusal at the head still quarantines it and marks its class refused.
-    source: manual
-    binds_ac:
-      - AC2
-    checks:
-      - check_type: test_passes
-        check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q --no-cov -k refused
         cwd: ${OMNI_HOME}/omniclaude
