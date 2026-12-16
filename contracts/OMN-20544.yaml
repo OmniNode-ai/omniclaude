@@ -1,0 +1,42 @@
+schema_version: "1.0.0"
+ticket_id: OMN-20544
+title: "The worktree classifier reads the bus open-claims projection, never a 720 h scan"
+summary: >-
+  worktree_auto_prune.py read every CLAIM and TERMINAL row of a 720 h window through the
+  work-ledger reader and refused the run when that read passed the reader's bound, so on a busy
+  lab host no run reached a classification. It reads the open-claims projection instead; the
+  rescue-only claim fence still reads CLAIM rows and, unanswered, keeps the rescue-only rows.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn20544-open-claims-projection
+    statement: The classifier takes its claim set from the open-claims projection and never from a window scan of CLAIM and TERMINAL rows, and a claim read that does not answer refuses the run.
+    acceptance:
+      - id: AC1
+        statement: 'AC1: the classifier asks the reader for the open-claims query only, refuses a heading-less or cut-short answer, and keeps the tree of an open claim; falsifier: uv run pytest tests/scripts/test_worktree_auto_prune_open_claims_omn20544.py fails against the rows-window reader.'
+      - id: AC2
+        statement: 'AC2: a rescue-only claim fence whose rows read does not answer keeps every rescue-only row and the pass exits 0; falsifier: uv run pytest tests/scripts/test_worktree_auto_prune_rescue_only.py fails without the fail-closed fence.'
+evidence_requirements:
+  - kind: tests
+    description: The projection reader, the classifier and the rescue-only fence.
+    command: uv run pytest tests/scripts/test_worktree_auto_prune_open_claims_omn20544.py tests/scripts/test_worktree_auto_prune.py tests/scripts/test_worktree_auto_prune_rescue_only.py tests/scripts/test_worktree_auto_prune_open_pr_fence.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn20544-ac1
+    description: The projection reader and classifier tests pass.
+    source: manual
+    binds_ac: [AC1]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_worktree_auto_prune_open_claims_omn20544.py tests/scripts/test_worktree_auto_prune.py -q --no-cov
+  - id: dod-omn20544-ac2
+    description: The rescue-only fence tests pass.
+    source: manual
+    binds_ac: [AC2]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_worktree_auto_prune_rescue_only.py -q --no-cov
