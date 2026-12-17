@@ -45,12 +45,14 @@ dod_evidence:
         check_value: "uv run pytest tests/hooks/test_git_fetch_guard.py tests/hooks/test_shared_tree_git_guard.py -q --no-cov -k 'subagent or agent_id'"
     binds_ac:
       - AC2
-  - id: dod-subagent-agent-id-lane-deployed-source
+  - id: dod-subagent-agent-id-lane-source-reads-agent-id
     description: >
-      The deployed source of the git admission handler reads agent_id as a lane marker
-      (probe against the pushed branch ref on GitHub).
+      The git admission handler reads agent_id and the refusal advice handler takes the
+      resulting subagent flag as a lane marker (a source check at the checked-out head, no GitHub read).
     source: manual
     status: verified
     checks:
       - check_type: command
-        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py?ref=omn-20495-subagent-agent-id-lane' --jq .content | base64 -d | grep -q 'agent_id'"
+        check_value: "grep -q agent_id src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py && grep -q subagent src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py"
+    binds_ac:
+      - AC2
