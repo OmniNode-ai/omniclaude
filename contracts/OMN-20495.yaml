@@ -56,3 +56,14 @@ dod_evidence:
         check_value: "grep -q agent_id src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py && grep -q subagent src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py"
     binds_ac:
       - AC2
+  - id: dod-deploy-subagent-agent-id-lane-read-live
+    description: >
+      Deploy probe: the lane-fetch refusal handler carrying the agent_id change is readable
+      on the live origin branch and defines log_fetch_refusal (fails if the change is absent).
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py?ref=omn-20495-subagent-agent-id-lane' --jq .content | base64 -d | grep -q 'def log_fetch_refusal'"
+    binds_ac:
+      - AC2
