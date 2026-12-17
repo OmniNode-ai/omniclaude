@@ -73,6 +73,13 @@ dod_evidence:
         cwd: ${OMNI_HOME}/omniclaude
     binds_ac:
       - AC3
+  - id: dod-omn-20916-refusal-text-from-routes
+    description: The lane-facing refusal text and the subagent-start block name each bare-gh route's onex scm verb as refused from a lane, built from the routes table the guard loads; only shapes with no route are called unaffected. Adds text and a test; AC1 to AC3 stay as merged and no criterion is newly delivered.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/nodes/node_lane_github_read_guard_effect/test_bare_gh_route.py -q --no-cov -k "refusal_names or subagent_start"
+        cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn-20916-deploy-probe
     description: Deploy probe. The guard handler at the checked-out commit, read from GitHub, defines the nested-shell payload judge (_shell_payloads). Fails on dev, where the handler does not define it.
     source: manual
