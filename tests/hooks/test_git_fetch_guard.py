@@ -61,13 +61,22 @@ def _no_ambient_lane(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def evaluate_bash_command(
-    command: str, policy: Policy, cwd: Path, env: dict[str, str]
+    command: str,
+    policy: Policy,
+    cwd: Path,
+    env: dict[str, str],
+    agent_id: str | None = None,
 ) -> object:
     old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
     try:
         return guard.evaluate_bash_command(
-            command, replace(policy, clone_sync_engine=str(ENGINE)), cwd, None, ()
+            command,
+            replace(policy, clone_sync_engine=str(ENGINE)),
+            cwd,
+            None,
+            (),
+            **({"agent_id": agent_id} if agent_id is not None else {}),
         )
     finally:
         for key, value in old.items():
@@ -327,7 +336,12 @@ def test_allows_the_watcher_and_the_sync(
 # the shell wrapper and the Bash entrypoint
 # --------------------------------------------------------------------------- #
 def _run(
-    script: Path, lay: Layout, command: str, cwd: Path, **extra: str
+    script: Path,
+    lay: Layout,
+    command: str,
+    cwd: Path,
+    agent_id: str | None = None,
+    **extra: str,
 ) -> subprocess.CompletedProcess[str]:
     state = lay.root / "state"
     env = {
@@ -355,6 +369,7 @@ def _run(
         "cwd": str(cwd),
         "tool_name": "Bash",
         "tool_input": {"command": command},
+        "agent_id": agent_id,
     }
     return subprocess.run(
         [str(script)],
@@ -508,3 +523,69 @@ def test_shared_clone_refusal_outside_a_lane_keeps_its_fetch_advice(
     assert not evaluate_bash_command(
         "git fetch origin dev", policy, lay.root, {}
     ).blocked
+
+
+# --------------------------------------------------------------------------- #
+# a workflow subagent is a lane (OMN-20495): the payload's agent_id
+# --------------------------------------------------------------------------- #
+def test_refuses_a_subagent_fetch_from_a_canonical_clone(
+    lay: Layout, policy: Policy
+) -> None:
+    decision = evaluate_bash_command(
+        "git fetch origin dev", policy, lay.canonical, _env(), agent_id="agent-abc"
+    )
+    assert decision.blocked
+    assert f"{ENGINE} refresh" in decision.reason
+
+
+def test_allows_a_main_thread_fetch_with_a_null_agent_id(
+    lay: Layout, policy: Policy
+) -> None:
+    decision = evaluate_bash_command(
+        "git fetch origin dev", policy, lay.canonical, _env(), agent_id=None
+    )
+    assert not decision.blocked
+
+
+def test_an_empty_agent_id_is_not_a_lane(lay: Layout, policy: Policy) -> None:
+    decision = evaluate_bash_command(
+        "git fetch origin dev", policy, lay.canonical, _env(), agent_id=""
+    )
+    assert not decision.blocked
+
+
+@pytest.mark.parametrize(
+    "script", [HOOK_SCRIPT, ENTRYPOINT], ids=["guard", "entrypoint"]
+)
+def test_hook_refuses_a_subagent_fetch_from_a_canonical_clone(
+    lay: Layout, script: Path
+) -> None:
+    proc = _run(
+        script, lay, "git fetch origin dev", lay.canonical, agent_id="agent-abc"
+    )
+    assert proc.returncode == 2, (proc.stdout, proc.stderr)
+    assert "OMN-20495" in json.loads(proc.stdout)["reason"]
+
+
+def test_hook_allows_a_main_thread_fetch_with_a_null_agent_id(lay: Layout) -> None:
+    proc = _run(HOOK_SCRIPT, lay, "git fetch origin dev", lay.canonical, agent_id=None)
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+
+
+def test_shared_clone_refusal_for_a_subagent_gets_the_lane_advice(
+    lay: Layout, policy: Policy
+) -> None:
+    """Recorded case: a subagent in the registry directory was told that
+    `git fetch` is not gated, then refused by the fetch arm."""
+    engine_policy = replace(policy, clone_sync_engine=str(ENGINE))
+    decision = guard.evaluate_bash_command(
+        "git reset --hard origin/dev",
+        engine_policy,
+        lay.canonical,
+        lay.canonical,
+        (),
+        agent_id="agent-abc",
+    )
+    assert decision.blocked
+    assert "neither is `git fetch`" not in decision.reason
+    assert "canonical_clone_sync.py refresh" in decision.reason

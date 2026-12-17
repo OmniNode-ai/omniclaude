@@ -34,4 +34,14 @@ class ProtocolGitRefusalAdvice(Protocol):
         payload_cwd: Path,
         worktree_roots: tuple[Path, ...],
         environ: Mapping[str, str],
+        subagent: bool = False,
     ) -> bool: ...
+
+    def log_fetch_refusal(
+        self,
+        fetch_verb: str,
+        fetch_repo: str,
+        policy: ProtocolGitLanePolicy,
+        cwd: Path,
+        environ: Mapping[str, str],
+    ) -> None: ...

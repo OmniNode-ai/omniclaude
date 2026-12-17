@@ -179,6 +179,40 @@ def test_scratch_is_hermetic_whatever_lane_runs_the_suite(
     assert refused.blocked
 
 
+def test_a_subagent_is_a_lane_for_the_fetch_arm_and_its_advice(
+    registry: Path, policy: Policy
+) -> None:
+    """OMN-20495: a payload with a non-empty agent_id is a lane; null is not."""
+    sub = evaluate_bash_command(
+        "git fetch origin",
+        policy,
+        cwd=registry,
+        registry_root=registry,
+        agent_id="agent-abc",
+    )
+    assert sub.blocked
+    assert "OMN-20495" in sub.reason
+    main = evaluate_bash_command(
+        "git fetch origin",
+        policy,
+        cwd=registry,
+        registry_root=registry,
+        agent_id=None,
+    )
+    assert not main.blocked, main.reason
+    # The shared-clone refusal's advice for a subagent is the lane variant.
+    advice = evaluate_bash_command(
+        "git reset --hard origin/dev",
+        policy,
+        cwd=registry,
+        registry_root=registry,
+        agent_id="agent-abc",
+    )
+    assert advice.blocked
+    assert "neither is `git fetch`" not in advice.reason
+    assert "canonical_clone_sync.py refresh" in advice.reason
+
+
 @pytest.fixture
 def policy() -> Policy:
     return load_policy(POLICY_PATH)

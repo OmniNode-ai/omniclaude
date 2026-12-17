@@ -151,7 +151,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 from collections import ChainMap
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -1925,7 +1924,6 @@ def _track_assignments(segment: list[str], scope: Scope) -> None:
 
 #: The default refresh engine a refusal points at.
 CLONE_SYNC_ENGINE: Final[Path] = Path("canonical_clone_sync.py")
-FETCH_LOG_NAME: Final[str] = "git-fetch-guard.log"
 
 _FETCH_VALUE_FLAGS: Final[dict[str, frozenset[str]]] = {
     "fetch": frozenset(
@@ -2155,8 +2153,13 @@ def _lane_fetch_refusal(
     scope: Scope,
     worktree_roots: tuple[Path, ...],
     environ: Mapping[str, str],
+    subagent: bool = False,
 ) -> Decision | None:
-    """The OMN-20495 refusal for one fetch-family call, or None to let it run."""
+    """The OMN-20495 refusal for one fetch-family call, or None to let it run.
+
+    ``subagent`` is a non-empty ``agent_id`` in the payload: a workflow
+    subagent carries neither the lane env nor, outside a worktree, a lane path.
+    """
     subcommand = invocation.subcommand
     args = list(invocation.args)
     if subcommand == "remote":
@@ -2184,7 +2187,8 @@ def _lane_fetch_refusal(
             target = target / expanded
     advice = container_git_admission.build_git_refusal_advice()
     lane = (
-        bool(advice.lane_name(policy, environ))
+        subagent
+        or bool(advice.lane_name(policy, environ))
         or advice.is_lane_path(payload_cwd, policy, worktree_roots)
         or (cwd_known and advice.is_lane_path(effective_cwd, policy, worktree_roots))
         or (target is not None and advice.is_lane_path(target, policy, worktree_roots))
@@ -2254,35 +2258,6 @@ def _lane_fetch_refusal(
     return None
 
 
-def _log_fetch_refusal(
-    decision: Decision, policy: Policy, cwd: Path, environ: Mapping[str, str]
-) -> None:
-    """One TSV line per lane-fetch refusal, like the gh shim's call log: never argv."""
-    state = environ.get("ONEX_STATE_DIR")
-    if not state or not decision.fetch_verb:
-        return
-    advice = container_git_admission.build_git_refusal_advice()
-    lane, source = advice.lane_name(policy, environ), "env"
-    if not lane:
-        parts = cwd.parts
-        if "omni_worktrees" in parts:
-            idx = parts.index("omni_worktrees")
-            lane, source = "/".join(parts[idx + 1 : idx + 3]), "worktree"
-        else:
-            lane, source = environ.get("CLAUDE_CODE_SESSION_ID") or "unknown", "session"
-    host = environ.get("ONEX_LANE_HOST") or os.uname().nodename.split(".")[0]
-    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    fields = [stamp, lane, source, f"git {decision.fetch_verb}"]
-    fields += [decision.fetch_repo or "-", host, "refused"]
-    try:
-        path = Path(state) / "logs" / FETCH_LOG_NAME
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write("\t".join(fields) + "\n")
-    except OSError:
-        pass
-
-
 def _created_worktree(
     invocation: _GitInvocation, base: Path, scope: Scope
 ) -> Path | None:
@@ -2320,7 +2295,9 @@ def evaluate_bash_command(
     cwd: Path,
     registry_root: Path | None,
     worktree_roots: tuple[Path, ...] = (),
+    agent_id: str | None = None,
 ) -> Decision:
+    subagent = bool(agent_id)
     notes: list[str] = []
     try:
         segments = _joined_segments(command)
@@ -2426,6 +2403,7 @@ def evaluate_bash_command(
                 scope,
                 worktree_roots,
                 os.environ,
+                subagent,
             )
             if fetched is not None:
                 return fetched
@@ -2527,7 +2505,11 @@ def evaluate_bash_command(
                             clone_sync_engine=policy.clone_sync_engine,
                             gate_bit_name=GATE_BIT_NAME,
                             lane=advice.caller_is_lane(
-                                policy, cwd, worktree_roots, os.environ
+                                policy,
+                                cwd,
+                                worktree_roots,
+                                os.environ,
+                                subagent,
                             ),
                         )
                     ),
@@ -2609,6 +2591,7 @@ class HandlerGitAdmission:
                 + str(exc)
                 + ").",
             )
+        agent_id = payload.get("agent_id")
         try:
             cwd = Path(
                 payload.get("cwd")
@@ -2621,6 +2604,7 @@ class HandlerGitAdmission:
                 cwd,
                 resolve_registry_root(policy),
                 resolve_worktree_roots(policy),
+                agent_id if isinstance(agent_id, str) else None,
             )
         except Exception as exc:
             logger.exception("Git admission evaluation failed")
@@ -2631,7 +2615,9 @@ class HandlerGitAdmission:
                 + "); an unverifiable shared-tree mutation is refused rather than assumed safe.",
             )
         if decision.blocked:
-            _log_fetch_refusal(decision, policy, cwd, os.environ)
+            container_git_admission.build_git_refusal_advice().log_fetch_refusal(
+                decision.fetch_verb, decision.fetch_repo, policy, cwd, os.environ
+            )
         return verdict(decision.blocked, decision.reason, decision.notes)
 
 
