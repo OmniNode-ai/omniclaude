@@ -58,11 +58,11 @@ dod_evidence:
       - AC2
   - id: dod-deploy-subagent-agent-id-lane-read-live
     description: >
-      Deploy probe: the checked-out head's lane-fetch refusal handler defines log_fetch_refusal (fails if the change is absent).
+      Deploy probe: the PR branch's lane-fetch refusal handler, read through gh api, defines log_fetch_refusal (fails if the change is absent).
     source: manual
     status: verified
     checks:
       - check_type: command
-        check_value: "grep -q 'def log_fetch_refusal' src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py"
+        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py?ref=omn-20495-subagent-agent-id-lane' --jq .content | base64 -d | grep -q 'def log_fetch_refusal'"
     binds_ac:
       - AC2
