@@ -185,6 +185,7 @@
   "tests/hooks/test_session_outcome.py": 0.66,
   "tests/hooks/test_session_outcome_enrichment.py": 0.04,
   "tests/hooks/test_session_raw_outcome.py": 0.09,
+  "tests/hooks/test_session_start_compact_live_state.py": 1.0,
   "tests/hooks/test_session_start_env_sync.py": 0.03,
   "tests/hooks/test_session_start_goal_surface.py": 1.35,
   "tests/hooks/test_session_start_injection.py": 0.44,

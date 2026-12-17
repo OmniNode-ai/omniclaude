@@ -66,6 +66,7 @@ def _run(
     *,
     stdin: str = '{"session_id":"sess-goal-01","cwd":"/tmp"}',
     omni_root: str | None = None,
+    extra_env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run the hook with a controlled environment.
 
@@ -89,6 +90,7 @@ def _run(
     env["ONEX_SESSION_OPTIN"] = "1"
     if kb_path is not None:
         env["KNOWLEDGE_BASE_INTERNAL_PATH"] = kb_path
+    env.update(extra_env or {})
     return subprocess.run(
         ["bash", str(_SCRIPT)],
         input=stdin,
