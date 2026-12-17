@@ -351,15 +351,10 @@ def _with_fire_time(record: journal.JournalRecord) -> dict[str, object]:
     ``queued_at`` at the moment the hook fired; ``publish`` simply did not carry
     it, so it was discarded at the last hop.
 
-    MEASURED CONSEQUENCE, 2026-09-17. This drainer died at 15:31Z and was
-    unsupervised, so the last event reaching the cloud before the outage is
-    stamped 15:20:54.543159Z and the next 16:01:46.740871Z -- a hole of 40
-    minutes 52 seconds. The backlog that accumulated inside it was published
-    stamped 16:01 to 16:03, putting 468 rows into the single minute 16:02
-    against a normal rate of 20 to 40. The work happened during the hole; the
-    ledger said it happened after it. Any drop detector reading that table sees
-    a relay recovery as a burst of activity and a relay outage as the silence
-    of every lane at once.
+    MEASURED CONSEQUENCE, 2026-09-17. A 40 minute 52 second outage of this
+    drainer was backfilled stamped 16:01 to 16:03, putting 468 rows into the
+    single minute 16:02 against a normal 20 to 40: the work happened during the
+    hole, and the ledger said it happened after it.
 
     The original payload is never mutated -- the journal record is re-published
     on a retry, and a publish must be idempotent in what it sends.
@@ -469,8 +464,8 @@ class _Emitter:
         except Exception as exc:  # noqa: BLE001 -- shutdown must not raise
             logger.warning("closing the persistent emit bus failed: %s", exc)
 
-    def publish(self, record: journal.JournalRecord) -> bool:
-        """Publish one journalled event. Returns True only on a confirmed ack."""
+    def publish(self, record: journal.JournalRecord) -> bool | None:
+        """Publish one event: True acked, False refused, None timed out (transient)."""
         if not self._load():
             return False
         assert self._handler is not None and self._request_cls is not None
@@ -495,8 +490,10 @@ class _Emitter:
             return True
         try:
             result = self._handler.handle(request)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("publish raised for %s: %s", record.event_id, exc)
+        except TimeoutError:
+            return None
+        except Exception as exc:  # noqa: BLE001 -- a refusal; the record stays journalled
+            logger.warning("publish refused for %s: %s", record.event_id, exc)
             return False
         return bool(result.published)
 
@@ -873,7 +870,10 @@ def drain_once(
     for index, entry in enumerate(pending):
         if _shutdown:
             break
-        if emitter.publish(entry.record):
+        accepted = emitter.publish(entry.record)
+        if accepted is None:  # a timeout is never a refusal: nothing is counted
+            return published, len(pending) - published, 0
+        if accepted:
             journal.ack(entry)
             counts.pop(entry.path.name, None)
             published += 1
