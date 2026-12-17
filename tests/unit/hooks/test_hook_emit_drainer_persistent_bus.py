@@ -270,3 +270,99 @@ def test_a_cancelled_publish_discards_the_bus() -> None:
     assert FakeBus.starts == 2
     assert FakeBus.closes == 2, "the discarded bus and the live one are both closed"
     assert FakeBus.publishes == ["t"]
+
+
+# OMN-27707: a publish timeout is transient, a broker refusal is not.
+
+
+class _ScriptedHandler:
+    """Handler stub: ``TimeoutError`` or a refusal for one class, success otherwise."""
+
+    def __init__(self, *, fail_type: str, fail_with: str) -> None:
+        self.fail_type = fail_type
+        self.fail_with = fail_with
+        self.published: list[str] = []
+
+    def handle(self, request: Any) -> Any:
+        if request.event_type == self.fail_type:
+            if self.fail_with == "timeout":
+                raise TimeoutError("publish timed out")
+            raise ConnectionError("broker refused")
+        self.published.append(request.event_type)
+
+        class _Result:
+            published = True
+
+        return _Result()
+
+
+def _scripted_emitter(handler: _ScriptedHandler) -> drainer._Emitter:
+    emitter = drainer._Emitter()
+    emitter._handler = handler
+
+    class _Request:
+        def __init__(self, **kwargs: Any) -> None:
+            self.__dict__.update(kwargs)
+
+    emitter._request_cls = _Request
+    return emitter
+
+
+def _seed_two_classes(jdir: Path) -> None:
+    journal.append(jdir, event_type="hook.event", payload={"i": 0}, correlation_id=None)
+    journal.append(
+        jdir, event_type="tool.executed", payload={"i": 1}, correlation_id=None
+    )
+
+
+def test_a_publish_timeout_at_the_head_is_transient_never_a_refusal(
+    tmp_path: Path,
+) -> None:
+    jdir = tmp_path / "journal"
+    jdir.mkdir()
+    _seed_two_classes(jdir)
+    head = journal.list_pending(jdir)[0]
+    emitter = _scripted_emitter(
+        _ScriptedHandler(fail_type="hook.event", fail_with="timeout")
+    )
+    counts = {head.path.name: drainer.DEFAULT_QUARANTINE_AFTER_FAILURES - 1}
+    refused: dict[str, str] = {}
+    published, failed, dead = drainer.drain_once(
+        jdir, emitter, failure_counts=counts, refused_event_types=refused
+    )
+    assert (published, dead) == (0, 0)
+    assert failed == 2
+    assert head.path.exists(), "the head must stay in the journal"
+    assert not (jdir / "quarantine").exists() or not list(
+        (jdir / "quarantine").iterdir()
+    )
+    assert refused == {}, "a timeout must not mark the class refused"
+    assert counts == {head.path.name: drainer.DEFAULT_QUARANTINE_AFTER_FAILURES - 1}
+    # Once the broker answers, the head and the later class both publish.
+    emitter._handler.fail_type = "none"
+    assert drainer.drain_once(jdir, emitter, failure_counts=counts)[0] == 2
+
+
+def test_a_typed_broker_refusal_at_the_head_is_still_quarantined_and_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jdir = tmp_path / "journal"
+    jdir.mkdir()
+    _seed_two_classes(jdir)
+    pending = journal.list_pending(jdir)
+    head, later = pending[0], pending[1]
+    emitter = _scripted_emitter(
+        _ScriptedHandler(fail_type="hook.event", fail_with="refused")
+    )
+    monkeypatch.setattr(
+        drainer, "_broker_answers_behind_the_head", lambda *a, **k: later
+    )
+    counts = {head.path.name: drainer.DEFAULT_QUARANTINE_AFTER_FAILURES - 1}
+    refused: dict[str, str] = {}
+    _, _, dead = drainer.drain_once(
+        jdir, emitter, failure_counts=counts, refused_event_types=refused
+    )
+    assert dead == 1
+    assert not head.path.exists()
+    assert list((jdir / "quarantine").iterdir()), "the head must be quarantined"
+    assert "hook.event" in refused
