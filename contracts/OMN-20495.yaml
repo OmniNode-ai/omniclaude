@@ -64,5 +64,3 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py?ref=omn-20495-subagent-agent-id-lane' --jq .content | base64 -d | grep -q 'def log_fetch_refusal'"
-    binds_ac:
-      - AC2
