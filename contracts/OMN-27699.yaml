@@ -1,0 +1,34 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-27699
+title: "Compact session start prints the live state through a contract and handler, not the stale goal file"
+summary: "On payload source=compact the SessionStart goal-surface hook runs omnimarket's node_compact_live_state_effect (contract, node and handler, landed in its companion omnimarket change) under the work-ledger reader's interpreter, then prints GOAL.md's age as stale, not the source, and none of its rows; other sources keep the goal dump; the baselined script stays at its code-line count, which the canonical file-shape ratchet holds in CI (the ticket's AC4)"
+delivers: [AC1, AC3]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn27699-compact-live-state
+    statement: "A compacted session resumes from the live state, not from a goal file days old."
+    acceptance:
+      - id: AC1
+        statement: "AC1: on payload source=compact the hook prints, in order, the active-work Goal 0 block and newest 40 open rows, the open inbox of ORCHESTRATOR_LANE (cap 20), the rulings of the last 24 hours and one GOAL.md age line saying stale, not the source, and the goal rows are not printed -- falsifier: uv run pytest tests/hooks/test_session_start_compact_live_state.py -q"
+      - id: AC3
+        statement: "AC3: startup, resume and clear sources keep the goal dump unchanged -- falsifier: uv run pytest tests/hooks/test_session_start_compact_live_state.py tests/hooks/test_session_start_goal_surface.py -q"
+evidence_requirements:
+  - kind: tests
+    description: "a compact start runs the node with the hook's prefix and inputs, then names the goal file stale and prints none of its rows; other sources keep the goal dump and never run the node"
+    command: "uv run pytest tests/hooks/test_session_start_compact_live_state.py tests/hooks/test_session_start_goal_surface.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27699-compact-hook
+    binds_ac: [AC1, AC3]
+    description: "the hook tests pass: the compact start calls the node and names the goal file stale; other sources are unchanged"
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_session_start_compact_live_state.py tests/hooks/test_session_start_goal_surface.py -q --no-cov"
+        cwd: ${OMNI_HOME}/omniclaude
