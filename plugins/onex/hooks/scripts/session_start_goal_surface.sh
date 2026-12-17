@@ -32,6 +32,11 @@
 #              morning-ground-state.failure.json  (only when the goal is STALE)
 #            $OMNI_HOME/.onex_state/morning-workflows/deferred/
 #              morning-ground-state.json          (only when the goal is STALE)
+#            On a compact start (payload source=compact, OMN-27699) also, first:
+#            what omnimarket's node_compact_live_state_effect prints for
+#            $ONEX_ACTIVE_WORK_PATH and $ORCHESTRATOR_LANE (no defaults; the node
+#            names an empty one) from the work-ledger reader node; then the goal
+#            file's age as stale, not the source, and nothing more of it.
 #   Writes:  stdout only. No files, no state, no network, ever.
 #   Blocks:  never. Exit 0 on every user-visible outcome, including a missing
 #            file and an unset env var.
@@ -54,6 +59,11 @@
 # macOS LAN grant): a hook with no interpreter cannot resolve to the wrong one.
 # This also sidesteps the OMN-16996 regression class, where hook Python
 # resolved to the uv-managed adhoc-signed `omniclaude/.venv`.
+# The one exception is the compact start (OMN-27699): it runs omnimarket's
+# node_compact_live_state_effect under the work-ledger reader's interpreter
+# (ONEX_LEDGER_READER_PYTHON, else $OMNI_HOME/.onex-dispatch-venv, as the hook
+# libraries resolve it); a node that does not run prints one UNREADABLE line.
+# Every other start stays pure bash.
 #
 # Deliberate omissions, each with a reason
 # ----------------------------------------
@@ -132,15 +142,16 @@ if ! source "${_ONEX_SS_DIR}/../../lib/intent.sh" 2>/dev/null \
     || ! onex_session_start_output_enabled "$_ONEX_SS_PAYLOAD"; then
     exit 0
 fi
-unset _ONEX_SS_PAYLOAD _ONEX_SS_DIR
+# OMN-27699: a compact start (payload source=compact) prints the live state first.
+_SS_COMPACT=0; [[ "$_ONEX_SS_PAYLOAD" =~ \"source\"[[:space:]]*:[[:space:]]*\"compact\" ]] && _SS_COMPACT=1; unset _ONEX_SS_PAYLOAD
 
 say() { printf '%s %s\n' "$_PREFIX" "$*"; }
 
 # Lite mode: an external contributor using this plugin in an unrelated repo has
 # no knowledge-base-internal clone and must never see ONEX-specific output.
-# OMN-20109: this script's directory, resolved once without a dirname exec.
-_ONEX_HOOK_SELF_DIR="${BASH_SOURCE[0]%/*}"; [[ "${BASH_SOURCE[0]}" == */* ]] || _ONEX_HOOK_SELF_DIR=.; [[ -n "$_ONEX_HOOK_SELF_DIR" ]] || _ONEX_HOOK_SELF_DIR=/
-_SCRIPT_DIR="$(cd "${_ONEX_HOOK_SELF_DIR}" 2>/dev/null && pwd)" || _SCRIPT_DIR="."
+# OMN-20109: this script's directory, resolved once without a dirname exec (the
+# opt-in gate above computed it as _ONEX_SS_DIR; an empty one is the root).
+_SCRIPT_DIR="$(cd "${_ONEX_SS_DIR:-/}" 2>/dev/null && pwd)" || _SCRIPT_DIR="."
 _MODE_SH="${_SCRIPT_DIR}/../../lib/mode.sh"
 if [[ -f "$_MODE_SH" ]]; then
     # shellcheck disable=SC1090
@@ -161,15 +172,11 @@ fi
 #
 # There is no blocker carve-out here. An unset knowledge-base path is a
 # preflight check with a fix line, not a reason to print five lines at a session
-# that asked for none.
-_INTENT_SH="${_SCRIPT_DIR}/../../lib/intent.sh"
-if [[ -f "$_INTENT_SH" ]]; then
-    # shellcheck disable=SC1090
-    source "$_INTENT_SH" 2>/dev/null || true
-    if declare -F omniclaude_session_intent_is_silent >/dev/null 2>&1 \
-        && omniclaude_session_intent_is_silent; then
-        exit 0
-    fi
+# that asked for none. lib/intent.sh is already sourced by the opt-in gate above,
+# which exits when it cannot be, so it is not sourced a second time here.
+if declare -F omniclaude_session_intent_is_silent >/dev/null 2>&1 \
+    && omniclaude_session_intent_is_silent; then
+    exit 0
 fi
 
 # Reads one string field out of a small JSON file the tick wrote with python's
@@ -216,6 +223,16 @@ if [[ -n "$_LAB_STATE_ROOT" && -r "$_LAB_FILE" ]]; then
     fi
 else
     say "$_LAB_UNKNOWN result=MISSING"
+fi
+
+# OMN-27699: after a compaction GOAL.md was the only thing printed, and it was days
+# old. A compact start first prints the live state from omnimarket's
+# node_compact_live_state_effect (Goal 0 and the newest open rows of the active-work
+# list, the lane's open inbox, the rulings of the day); the goal file's age follows
+# as "stale, not the source" and its rows are not printed (after "source:" below).
+if (( _SS_COMPACT )); then
+    "${ONEX_LEDGER_READER_PYTHON:-${OMNI_HOME:-OMNI_HOME-unset}/.onex-dispatch-venv/bin/python}" -P -m omnimarket.nodes.node_compact_live_state_effect --prefix "$_PREFIX" \
+        --active-work-path "${ONEX_ACTIVE_WORK_PATH:-}" --lane "${ORCHESTRATOR_LANE:-}" 2>/dev/null || say "live state: UNREADABLE (exit $?): node_compact_live_state_effect did not run under ONEX_LEDGER_READER_PYTHON or \$OMNI_HOME/.onex-dispatch-venv"
 fi
 
 _TODAY="$(date +%F)"
@@ -371,6 +388,7 @@ else
 fi
 
 say "source: ${_GOAL_FILE}"
+(( _SS_COMPACT )) && { say "GOAL.md age ${_age_hours:-UNKNOWN}${_age_hours:+h${_age_mins}m}: stale, not the source; the live state above is."; exit 0; }
 
 # --------------------------------------------------------------------------- #
 # Dropped work -- the four sections nobody is driving (OMN-18954)

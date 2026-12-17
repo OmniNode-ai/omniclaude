@@ -77,7 +77,7 @@ CONVENTIONS="## ONEX Conventions (injected by SubagentStart)
 
 ### Lane reads (OMN-22880: each refusal below teaches one shape; this is the whole rule)
 - No git fetch, git pull, git ls-remote or git remote update against GitHub. Read origin/<branch> as it is; for a merge from the last minutes or a PR head branch run: python3 \$OMNI_HOME/omniclaude/plugins/onex/hooks/lib/canonical_clone_sync.py refresh OmniNode-ai/<repo> --branch <branch> --wait, then git -C <worktree> show origin/<branch>:<path>
-- No gh or GitHub MCP reads (gh pr view|list|checks, gh api, curl api.github.com). PR state, CI, reviews: python3 \"\$OMNI_PLUGIN_ROOT\"/skills/merge-drain/scripts/pr_state_local.py --pr OmniNode-ai/<repo>#<n>; onex scm pr-view|pr-checks|pr-list <owner>/<repo>#<n>; onex scm job-log <owner>/<repo> --job-id <id>; gh is for writes (onex scm pr-create|pr-edit|pr-ready|pr-comment); files and diffs: git -C \"\$OMNI_HOME/<repo>\" show origin/<base>:<path>
+- No gh/GitHub MCP reads (gh pr view|list|checks, gh api, curl). python3 \"\$OMNI_PLUGIN_ROOT\"/skills/merge-drain/scripts/pr_state_local.py --pr OmniNode-ai/<repo>#<n>; onex scm pr-view|pr-checks|pr-list <owner>/<repo>#<n>; onex scm job-log <owner>/<repo> --job-id <id>; writes go through onex scm pr-create|pr-edit|pr-ready|pr-comment; a bare gh write is refused from a lane; files: git -C \"\$OMNI_HOME/<repo>\" show origin/<base>:<path>
 - Worktrees only under \$OMNI_HOME/omni_worktrees/<ticket>/<repo>, one literal absolute command: git -C \"\$OMNI_HOME/<repo>\" worktree add \"\$OMNI_HOME/omni_worktrees/<ticket>/<repo>\" -b <branch> <sha>; never redefine OMNI_HOME, never commit, checkout, stash, reset or merge inside a canonical clone
 
 ### Safety
