@@ -95,7 +95,8 @@ fi
 # the cwd), so an orchestrator's or operator's fetch starts no interpreter.
 # Bash regex matching: this branch adds no process to any call.
 _stg_fetch_vocab='fetch|pull|ls-remote|remote'
-_stg_lane_marker='omni_worktrees|lab-run|ONEX_WORKTREES_ROOT'
+# A subagent call carries a non-empty agent_id (null on the main thread).
+_stg_lane_marker='omni_worktrees|lab-run|ONEX_WORKTREES_ROOT|"agent_id"[[:space:]]*:[[:space:]]*"[^"]'
 if ! printf '%s' "$TOOL_INFO" | grep -Eqi 'reset|checkout|switch|clean|rebase|branch|merge|push|restore'; then
     if ! [[ "$TOOL_INFO" =~ $_stg_fetch_vocab ]] \
         || { [[ -z "${ONEX_LANE:-}${ONEX_LANE_ID:-}" ]] && ! [[ "$TOOL_INFO" =~ $_stg_lane_marker ]]; }; then
