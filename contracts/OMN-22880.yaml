@@ -30,3 +30,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_subagent_start.py tests/hooks/test_hooks_baseline_omn_13244.py -q --no-cov"
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn22880-heavy-run-route
+    binds_ac: [AC1]
+    description: "the SubagentStart block names the lab route for a heavy run with the 0.75 per core load bar and says a path argument of git checkout, git restore, git worktree add, pytest or mypy is a literal path"
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_subagent_start.py -q --no-cov -k heavy_run_route"
+        cwd: ${OMNI_HOME}/omniclaude
