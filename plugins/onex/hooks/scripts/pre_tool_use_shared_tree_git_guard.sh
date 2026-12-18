@@ -90,12 +90,9 @@ if ! printf '%s' "$TOOL_INFO" | grep -Eqi 'git|gh'; then
     _hook_status "PASS" "no git vocabulary" "0" 2>/dev/null || true
     exit 0
 fi
-# OMN-20495: the lane git-fetch arm. Fetch vocabulary alone reaches the core
-# only with a lane marker in the environment or the payload (the command and
-# the cwd), so an orchestrator's or operator's fetch starts no interpreter.
-# Bash regex matching: this branch adds no process to any call.
+# OMN-20495: the lane git-fetch arm. Fetch vocabulary reaches the core only with a lane
+# marker (environment, cwd, or the non-empty agent_id a subagent call carries); bash regex only.
 _stg_fetch_vocab='fetch|pull|ls-remote|remote'
-# A subagent call carries a non-empty agent_id (null on the main thread).
 _stg_lane_marker='omni_worktrees|lab-run|ONEX_WORKTREES_ROOT|"agent_id"[[:space:]]*:[[:space:]]*"[^"]'
 if ! printf '%s' "$TOOL_INFO" | grep -Eqi 'reset|checkout|switch|clean|rebase|branch|merge|push|restore'; then
     if ! [[ "$TOOL_INFO" =~ $_stg_fetch_vocab ]] \

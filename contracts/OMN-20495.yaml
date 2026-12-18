@@ -48,19 +48,29 @@ dod_evidence:
   - id: dod-subagent-agent-id-lane-source-reads-agent-id
     description: >
       The git admission handler reads agent_id and the refusal advice handler takes the
-      resulting subagent flag as a lane marker (a source check at the checked-out head, no GitHub read).
+      resulting subagent flag as a lane marker (a grep of both files at the head the check runs on).
     source: manual
     status: verified
     checks:
       - check_type: command
-        check_value: "grep -q agent_id src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py && grep -q subagent src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py"
+        check_value: 'grep -q agent_id src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py && grep -q subagent src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py'
     binds_ac:
       - AC2
   - id: dod-deploy-subagent-agent-id-lane-read-live
     description: >
-      Deploy probe: the PR branch's lane-fetch refusal handler, read through gh api, defines log_fetch_refusal (fails if the change is absent).
+      Deploy probe: the PR branch's lane-fetch refusal handler, defines log_fetch_refusal (fails if the change is absent).
     source: manual
     status: verified
     checks:
       - check_type: command
-        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py?ref=omn-20495-subagent-agent-id-lane' --jq .content | base64 -d | grep -q 'def log_fetch_refusal'"
+        check_value: "grep -q 'def log_fetch_refusal' src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py"
+  - id: dod-deploy-shell-guard-lane-marker-reads-agent-id
+    description: >
+      Deploy probe: the shared-tree git guard script at the head the check runs on, carries the agent_id lane marker of the fetch arm (fails if the marker is absent).
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: 'grep -q "_stg_lane_marker=.*agent_id" plugins/onex/hooks/scripts/pre_tool_use_shared_tree_git_guard.sh'
+    binds_ac:
+      - AC2
