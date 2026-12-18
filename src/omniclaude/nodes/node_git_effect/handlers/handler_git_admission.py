@@ -187,7 +187,9 @@ from omniclaude.nodes.node_git_effect.models.model_git_refusal_advice_request im
 )
 
 from .handler_shell_words import (
+    HereDoc,
     Operator,
+    Redirect,
     ShellSyntaxError,
     UnresolvableWord,
     Word,
@@ -244,18 +246,11 @@ DEFAULT_POLICY_PATH: Final[Path] = (
 
 #: The mask bit this guard is gated by, named in every refusal so a lane
 #: that believes the guard is wrong has a documented route that is not
-#: "work around it". BORROWED, exactly as the OMN-17334 git-stash guard
-#: borrows SWEEP_PREFLIGHT and the OMN-17957 credential-rotation guard
-#: borrows PRE_TOOL_AUTHORIZATION_SHIM: hook_bits.sh is GENERATED from
-#: omnibase_core's hook_activations.yaml, so minting a dedicated bit is a
-#: cross-repo change this guard does not need. SCOPE_GATE is the cleanest
-#: borrow available -- it is bit_defined in hook_bits.sh, it is set in the
-#: default mask, its namesake script (pre_tool_use_scope_gate.sh) is on disk
-#: and UNREGISTERED in hooks.json, and no registered script gates on it. So
-#: `onex hooks disable SCOPE_GATE` disables exactly this guard and nothing
-#: else that is live. tests/hooks/test_shared_tree_git_guard.py pins the
-#: borrow: registering the namesake would silently share one switch between
-#: two independent controls, and must turn that test red first.
+#: "work around it". BORROWED, as the OMN-17334 and OMN-17957 guards borrow
+#: theirs: hook_bits.sh is generated from omnibase_core, so a dedicated bit is
+#: a cross-repo change. SCOPE_GATE is set in the default mask and its namesake
+#: script is unregistered, so disabling it disables exactly this guard.
+#: tests/hooks/test_shared_tree_git_guard.py pins the borrow.
 GATE_BIT_NAME: Final[str] = "SCOPE_GATE"
 
 TICKET: Final[str] = "OMN-18798"
@@ -320,7 +315,6 @@ class Policy:
     fetch_lane_envs: tuple[str, ...] = ()
     fetch_lane_path_markers: tuple[str, ...] = ()
     fetch_allow_env: tuple[tuple[str, str], ...] = ()
-    # The doubled registry-root arm (OMN-18607). See _doubled_root_refusal.
     doubled_root_ticket: str = ""
 
 
@@ -1782,20 +1776,12 @@ def _plainly_names_refused_verb(command: str, policy: Policy) -> bool:
     )
 
 
-#: Words in a command that could be a path. Deliberately generous: every
-#: candidate is anchored at the registry root afterwards, so a word that is not
-#: a path under it costs nothing.
+#: Words that could be a path; each is anchored at the registry root afterwards.
 _PATH_WORD: Final[re.Pattern[str]] = re.compile(r"[A-Za-z0-9_${}~./@+=:,-]+")
 
 
 def _registry_repo_name(registry_root: Path, policy: Policy) -> str:
-    """The registry clone's own repository name, read from its remote.
-
-    Derived, never declared: the name of the directory a doubled path repeats
-    is the repository's own, which the clone already knows. Returns "" when the
-    clone names no remote or the probe cannot answer -- with no name there is
-    no doubling to recognise, and this arm then refuses nothing.
-    """
+    """The registry clone's own repository name, read from its remote, or ""."""
     try:
         result = _run_git(
             ["remote", "get-url", "origin"],
@@ -1815,6 +1801,25 @@ def _registry_repo_name(registry_root: Path, policy: Policy) -> str:
     return name if name and "/" not in name else ""
 
 
+def _command_text(command: str) -> str:
+    """``command``'s words, minus here-document bodies no shell runs."""
+    parts: list[str] = []
+    docs: list[HereDoc] = []
+    shell = False
+    for tok in [*tokenize(command, keep_redirects=True), Operator("\n")]:
+        if isinstance(tok, Operator) and tok.text not in ("|", "|&"):
+            parts.extend(d.body for d in docs if shell)
+            docs, shell = [], False
+        elif isinstance(tok, HereDoc):
+            docs.append(tok)
+        elif isinstance(tok, Redirect) and tok.target is not None:
+            parts.append(tok.target.text)
+        elif isinstance(tok, Word):
+            parts.append(tok.text)
+            shell = shell or os.path.basename(tok.text) in ("sh", "bash", "zsh", "ssh")
+    return "\n".join(parts)
+
+
 def _doubled_root_refusal(
     command: str,
     policy: Policy,
@@ -1823,21 +1828,10 @@ def _doubled_root_refusal(
 ) -> str | None:
     """Why this command's path is refused as doubled onto the root, or None.
 
-    The registry root IS the repository's own root on this fleet. The old
-    `CLAUDE.md:169` said to run from a copy of the repo nested one segment
-    inside it; a lane that followed it created a stray untracked directory
-    there, and two lanes wrote scratch output into it over three weeks before
-    anyone noticed (2026-08-19 and 2026-09-16,
-    the rolling work ledger (line 3695)). The directory was never
-    git-added, so no repo-scoped CI gate could see it, and removing the wrong
-    instruction does not stop the next lane typing the segment from stale
-    memory or a stale doc.
-
-    ANCHORED at the resolved root, never a substring match: a path that merely
-    carries the same characters elsewhere -- a worktree for a ticket named
-    after the repository -- is a real place and is admitted. With no root
-    resolved, or no name to read off the clone's own remote, there is nothing
-    to anchor to and nothing is refused.
+    ANCHORED at the resolved root, never a substring match: the same characters
+    elsewhere (a worktree named after the repository) are admitted, and with no
+    root or no remote name nothing is refused. Path words come from the command
+    with here-document bodies lifted out; a body a shell runs stays in scope.
     """
     if registry_root is None:
         return None
@@ -1847,7 +1841,7 @@ def _doubled_root_refusal(
         return None
     roots = {root, os.path.realpath(root)}
     doubled = {os.path.join(base, name) for base in roots}
-    for word in _PATH_WORD.findall(command):
+    for word in _PATH_WORD.findall(_command_text(command)):
         expanded = word.strip("'\"")
         for spelling in ("${OMNI_HOME}", "$OMNI_HOME"):
             expanded = expanded.replace(spelling, root)
@@ -1867,11 +1861,7 @@ def _doubled_root_refusal(
                 f"the path {resolved} doubles the repository root. $OMNI_HOME is "
                 f"already the {os.path.basename(target)} repo root, so drop the "
                 f"extra {os.path.basename(target)}/ segment: the path meant here "
-                f"is {corrected}. $OMNI_HOME={root}. A doubled path is not a "
-                "worktree and nothing git-tracks it -- two lanes wrote scratch "
-                "output into one for three weeks before anyone noticed, on "
-                "2026-08-19 and 2026-09-16, and the stale instruction that "
-                "produced it is gone while the typo is not"
+                f"is {corrected}. $OMNI_HOME={root}"
             )
     return None
 

@@ -630,24 +630,57 @@ def _raw_is_write(command: str) -> bool:
     return True
 
 
-_LOCAL_READER = (
-    "Read it locally instead:\n"
-    "  PR state, checks, reviews, mergeability: python3 <omni plugin>/skills/merge-drain/"
-    "scripts/pr_state_local.py --pr OmniNode-ai/<repo>#<n>   (--find <ticket> for PRs naming "
-    "a ticket, --status for the state's age; the same records are the pr-state-observed "
-    "events on the bus)\n"
-    "  files, contents, diffs, commits, tags, history: git -C $OMNI_HOME/<repo> "
-    "show|log|diff origin/<base>   (the canonical clones, kept fetched by canonical-clone-sync)\n"
-    "  a failing-job log or one check run's detail: gh api repos/<o>/<r>/actions/jobs/<id>/logs "
-    "through gh on PATH (the shim's cached read gateway; the job id is in the watcher record's "
-    "ci.detail)\n"
-    "Writes (gh pr create|edit|comment|review|merge, workflow run, run rerun, api "
-    "POST/PATCH/PUT/DELETE, a graphql mutation, a GitHub MCP write tool) are unaffected."
-)
+def _endpoint_shape(pattern: str) -> str:
+    """A route's endpoint regex as a readable path: ``repos/<x>/<x>/actions/jobs/<x>/logs``."""
+    text = pattern.removeprefix("^").removesuffix("$")
+    text = text.replace("[^/]+", "<x>").replace("(/jobs)?", "[/jobs]")
+    return text.replace("(/required_status_checks)?", "[/required_status_checks]")
+
+
+def _local_reader(request: ModelLaneGithubReadRequest | None = None) -> str:
+    """The lane-facing text, its refused list built from the routes table (OMN-20916)."""
+    gh_routes = request.gh_routes if request else ()
+    api_routes = request.api_routes if request else ()
+    job_log = any(verb == "job-log" for _, verb in api_routes)
+    text = (
+        "Read it locally instead:\n"
+        "  PR state, checks, reviews, mergeability: python3 <omni plugin>/skills/merge-drain/"
+        "scripts/pr_state_local.py --pr OmniNode-ai/<repo>#<n>   (--find <ticket> for PRs naming "
+        "a ticket, --status for the state's age; the same records are the pr-state-observed "
+        "events on the bus)\n"
+        "  files, contents, diffs, commits, tags, history: git -C $OMNI_HOME/<repo> "
+        "show|log|diff origin/<base>   (the canonical clones, kept fetched by canonical-clone-sync)\n"
+    )
+    if job_log:
+        text += (
+            "  a failing-job log: onex scm job-log <owner>/<repo> --job-id <id>   "
+            "(the job id is in the watcher record's ci.detail)\n"
+        )
+    if gh_routes or api_routes:
+        text += (
+            "A bare gh call of these shapes is refused from a lane when the real gh is first "
+            "on PATH; use its onex scm verb:\n"
+        )
+        text += "".join(
+            f"  gh {shape} -> onex scm {verb}\n" for shape, verb in gh_routes
+        )
+        text += "".join(
+            f"  gh api GET {_endpoint_shape(pattern)} -> onex scm {verb}\n"
+            for pattern, verb in api_routes
+        )
+    text += (
+        "Unaffected (no onex scm route): gh pr merge, run rerun, pr review, api "
+        "POST/PATCH/PUT/DELETE, a graphql mutation, a GitHub MCP write tool."
+    )
+    return text
 
 
 def _refusal(
-    shape: EnumLaneGithubReadShape, target: str, detail: str, lane: str
+    shape: EnumLaneGithubReadShape,
+    target: str,
+    detail: str,
+    lane: str,
+    request: ModelLaneGithubReadRequest | None = None,
 ) -> str:
     if shape is EnumLaneGithubReadShape.MCP_TOOL:
         what = f"the GitHub MCP tool {target} is a GitHub read from a lane ({lane})"
@@ -662,8 +695,9 @@ def _refusal(
             f"and is a GitHub read from a lane ({lane}); gh on PATH refuses it the same way"
         )
     return (
-        f"REFUSED (OMN-20916): {what}. Lanes do not read GitHub; gh is for writes "
-        "(RULING 2026-10-10T18:17:36Z).\n" + _LOCAL_READER
+        f"REFUSED (OMN-20916): {what}. Lanes do not read GitHub; a write with an "
+        "onex scm route goes through it (RULING 2026-10-10T18:17:36Z).\n"
+        + _local_reader(request)
     )
 
 
@@ -743,7 +777,7 @@ class HandlerLaneGithubReadGuard:
             is_read=True,
             lane_reason=lane,
             target=target,
-            reason=_refusal(shape, target, detail, lane),
+            reason=_refusal(shape, target, detail, lane, request),
         )
 
 
