@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from omniclaude.nodes.node_lane_github_read_guard_effect.enums import (
@@ -142,3 +144,34 @@ def test_build_request_reads_the_first_gh_on_path(tmp_path) -> None:
         "/work",
     )
     assert request.gh_on_path == str(real)
+
+
+def test_read_refusal_names_routed_shapes_as_refused() -> None:
+    """The refusal text is built from the routes table (OMN-20916), so it cannot drift."""
+    reason = _decide(
+        "/fixture/real/gh pr list -R o/r", gh_on_path=SHIM, agent_id="a1"
+    ).reason
+    assert "Unaffected" in reason
+    refused, _, unaffected = reason.partition("Unaffected")
+    assert "through gh on PATH" not in reason
+    assert "gh is for writes" not in reason
+    assert "onex scm job-log <owner>/<repo> --job-id <id>" in reason
+    assert _ROUTES.gh_routes
+    assert _ROUTES.api_routes
+    for shape, verb in _ROUTES.gh_routes:
+        assert f"onex scm {verb}" in refused, shape
+        assert f"gh {shape}" not in unaffected, shape
+    for _pattern, verb in _ROUTES.api_routes:
+        assert f"onex scm {verb}" in refused, verb
+        assert f"onex scm {verb}" not in unaffected, verb
+
+
+def test_subagent_start_block_does_not_send_lanes_to_bare_gh_writes() -> None:
+    script = (
+        Path(__file__).resolve().parents[4]
+        / "plugins/onex/hooks/scripts/subagent-start.sh"
+    )
+    lines = script.read_text().splitlines()
+    assert len(lines) == 91
+    assert "gh is for writes" not in lines[79]
+    assert "a bare gh write is refused from a lane" in lines[79]

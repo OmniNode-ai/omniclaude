@@ -1,0 +1,30 @@
+schema_version: "1.0.0"
+ticket_id: OMN-26044
+title: The published customer install line gives a CLI that has onex delegate, onex info and onex local, or the C17 customer-surface probe is corrected to match what the line ships
+summary: >
+  The plugin's onex install lines (uv and pipx) and the session-start pin check
+  name omninode-onex>=0.0.5. Under the 0.0.3 floor an unpinned pip or pipx
+  resolve backtracked to onex 0.0.4, whose omnimarket 0.4.344 has the sign-in
+  gate on, so the customer's onex delegate refused with "Sign in first"
+  (C13 and C14 red, OMN-27757).
+delivers: [AC1]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+evidence_requirements:
+  - kind: tests
+    description: The onex floor tests fail at origin/dev (floor 0.0.3) and pass at the pushed head (floor 0.0.5).
+    command: uv run pytest plugins/onex/tests/test_onex_floor_omn26620.py plugins/onex-delegate/tests/test_delegation_hook_omn26620.py -q -p no:cacheprovider
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn26044-pipx-hint-floor
+    description: "AC1: every onex install line the plugin prints (uv tool install and pipx install) and every onex_cli block names omninode-onex>=0.0.5, so pip and pipx cannot step down to the gated 0.0.4. The tests fail at the merge base, which names 0.0.3."
+    source: manual
+    binds_ac: [AC1]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest plugins/onex/tests/test_onex_floor_omn26620.py plugins/onex-delegate/tests/test_delegation_hook_omn26620.py -q -p no:cacheprovider
+        cwd: .
