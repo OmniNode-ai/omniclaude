@@ -172,6 +172,7 @@ def test_subagent_start_block_does_not_send_lanes_to_bare_gh_writes() -> None:
         / "plugins/onex/hooks/scripts/subagent-start.sh"
     )
     lines = script.read_text().splitlines()
-    assert len(lines) == 91
-    assert "gh is for writes" not in lines[79]
-    assert "a bare gh write is refused from a lane" in lines[79]
+    route = [ln for ln in lines if "No gh/GitHub MCP reads" in ln]
+    assert len(route) == 1, route
+    assert "gh is for writes" not in route[0]
+    assert "a bare gh write is refused from a lane" in route[0]
