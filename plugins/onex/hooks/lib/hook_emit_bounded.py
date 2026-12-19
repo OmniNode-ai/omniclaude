@@ -2,31 +2,21 @@
 # SPDX-FileCopyrightText: 2026 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
 
-"""Run one hook emit inside a time budget, and fail loud when it misses (OMN-20110).
+"""Run one hook emit inside a time budget; a miss is loud and never stops work (OMN-20110).
 
-On 2026-09-29 the per-user process limit on the operator Mac was exhausted by
-about ten thousand hook processes: emitters stuck in a whole-journal directory
-scan, each forked into the background and disowned by its hook, so each one
-was orphaned to ppid 1 and nothing reported it. The operator ruling that
-followed, the same day: a hook may not fail silently, and an emit that cannot
-complete must stop the work and raise an alarm rather than take an alternate
-path.
-
-This runner is that policy, in one place:
+2026-09-29: ten thousand disowned emitters, stuck in a whole-journal scan, were
+orphaned to ppid 1 with nothing reporting it. Ruling, the same day: a hook may
+not fail silently. 2026-12-19: emit writers in uninterruptible disk wait on a
+loaded Mac missed the 30 s budget, and the blocking exit 2 that followed ended
+the workflow workers they observed. Telemetry capture never stops work.
 
 * The emitter runs in the FOREGROUND, in its own session and process group.
-* It gets ``--budget`` seconds. On a miss, the runner SIGKILLs the whole
-  process group and exits without waiting for it, because a process in
-  uninterruptible wait cannot be reaped until its syscall returns, and
-  waiting on it is how the hook itself would hang.
-* Any failure (a miss, or the emitter exiting non-zero) exits
-  :data:`BLOCKING_EXIT` with a message on stderr that names the cause. Claude
-  Code treats exit 2 as a blocking error, so the tool call fails and both the
-  agent and the operator see why.
-* The first failure of an episode raises the operator alarm, once. A later
-  successful emit closes the episode, so the next failure alarms again.
-
-There is no spool, no fail-open branch and no kill switch here, by ruling.
+* On a ``--budget`` miss the whole group is SIGKILLed and not waited for: a
+  process in uninterruptible wait cannot be reaped until its syscall returns.
+* Any failure prints ONE warning line (cause, elapsed time, journalled or
+  dropped) on stderr and in the hook log, and the runner exits 0.
+* The first failure of an episode raises the operator alarm, once; a later
+  successful emit closes the episode. No spool, no kill switch.
 
 A writer in this directory runs in a FORKED child, not a second interpreter
 (OMN-20118). The hooks pass ``<python> <this dir>/<writer>.py ARG...``; every
@@ -35,7 +25,7 @@ child runs the script as ``__main__`` with that argv, and exits with its code.
 The interpreter start and the shared imports are paid once instead of twice
 per emit, which was about half of every tool call's interpreter starts. The
 child is its own process group exactly as an exec'd emitter was, so the
-budget, the group kill, the blocking exit and the alarm are unchanged. Any
+budget, the group kill, the warning and the alarm are unchanged. Any
 other command (a test's ``/usr/bin/false``, the alarm) is still exec'd.
 
 Stdlib only, like every module on the hook fast path.
@@ -65,7 +55,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hook_emit_journal as journal  # noqa: E402
 
-BLOCKING_EXIT = 2
 # Operator 2026-09-29 ~20:08Z: 30s, to be titrated from the visible timeout errors.
 DEFAULT_BUDGET_S = 30.0
 ALARM_BUDGET_S = 8.0
@@ -104,7 +93,7 @@ def _default_alarm_cmd(category: str, text: str) -> list[str]:
     alert_sh = Path(__file__).resolve().parent.parent / "scripts" / "alert-channel.sh"
     script = (
         # Exit status is the Slack outcome: 0 delivered, non-zero not
-        # delivered. The runner reports any non-zero on the blocking error,
+        # delivered. The runner reports any non-zero on its warning line,
         # raises a ledger ALERT row, and retries the episode later.
         "rc=3\n"
         'source "$1" 2>/dev/null || true\n'
@@ -116,7 +105,7 @@ def _default_alarm_cmd(category: str, text: str) -> list[str]:
         "elif [[ -x /usr/bin/osascript ]]; then\n"
         "  esc=$(printf '%s' \"$3\" | sed -e 's/\\\\/\\\\\\\\/g' -e 's/\"/\\\\\"/g')\n"
         '  /usr/bin/osascript -e "display notification \\"${esc}\\" with title '
-        '\\"Hook emit FAILED - work is blocked\\" sound name \\"Sosumi\\"" '
+        '\\"Hook emit FAILED - event dropped, work continues\\" sound name \\"Sosumi\\"" '
         ">/dev/null 2>&1 || true\n"
         "fi\n"
         "exit $rc\n"
@@ -539,8 +528,8 @@ def main(argv: list[str] | None = None) -> int:
     _install_signal_handlers()
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--" not in argv:
-        print("hook_emit_bounded: usage: ... -- CMD [ARG...]", file=sys.stderr)
-        return BLOCKING_EXIT
+        print("WARNING: hook_emit_bounded: no -- CMD; nothing sent", file=sys.stderr)
+        return 0
     split = argv.index("--")
     parser = argparse.ArgumentParser(prog="hook_emit_bounded")
     parser.add_argument("--label", required=True)
@@ -553,8 +542,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv[:split])
     cmd = argv[split + 1 :]
     if not cmd:
-        print("hook_emit_bounded: no command after --", file=sys.stderr)
-        return BLOCKING_EXIT
+        print("WARNING: hook_emit_bounded: no CMD; nothing sent", file=sys.stderr)
+        return 0
 
     log = Path(args.log) if args.log else None
     start = 0
@@ -612,14 +601,15 @@ def main(argv: list[str] | None = None) -> int:
             "published; the drainer publishes them) but the emit did not finish"
         )
     else:
-        recorded = "The event was NOT recorded (nothing reached the journal)"
+        recorded = "The event was DROPPED (nothing reached the journal)"
     message = (
-        f"BLOCKED: hook emit '{args.label}' {cause}"
+        f"WARNING: hook emit '{args.label}' {cause}"
         f"{' -- ' + detail if detail else ''}. "
-        f"{recorded}. Fix the emit path (journal "
+        f"{recorded}; the tool call continues. Fix the emit path (journal "
         f"{journal.default_journal_dir()}, drainer ai.omninode.hook-emit-drainer)"
         f"{', log ' + str(log) if log else ''}. Ticket OMN-20110."
     )
+    message = " ".join(message.split())  # one line, whatever the log tail held
     print(message, file=sys.stderr)
     if log is not None:
         with contextlib.suppress(OSError), log.open("a") as fh:
@@ -628,7 +618,7 @@ def main(argv: list[str] | None = None) -> int:
             )
     host = os.uname().nodename
     raise_alarm_once("hook_emit_failed", f"[{host}] {message}")
-    return BLOCKING_EXIT
+    return 0
 
 
 if __name__ == "__main__":

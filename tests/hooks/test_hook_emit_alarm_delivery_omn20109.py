@@ -328,7 +328,7 @@ def test_foreground_timeout_alarm_reaches_slack_from_a_bare_hook_environment(
         stdin=subprocess.DEVNULL,
     )
 
-    assert result.returncode == 2
-    assert "BLOCKED: hook emit 'omn20109.timeout'" in result.stderr
+    assert result.returncode == 0  # OMN-20110: telemetry never stops work
+    assert "WARNING: hook emit 'omn20109.timeout'" in result.stderr
     assert len(slack.requests) == 1
     assert "omn20109.timeout" in slack.requests[0]["text"]
