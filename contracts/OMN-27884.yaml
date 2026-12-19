@@ -35,3 +35,6 @@ dod_evidence:
       - check_type: command
         check_value: "! grep -nE 'PYPI_TOKEN|UV_PUBLISH_TOKEN' .github/workflows/release.yml"
         cwd: "."
+      - check_type: test_passes
+        check_value: "uv run pytest -q --no-cov tests/workflows/test_release_trusted_publishing_omn27884.py"
+        cwd: "${OMNI_HOME}/omniclaude"
