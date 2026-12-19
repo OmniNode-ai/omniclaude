@@ -311,3 +311,69 @@ def test_the_session_directory_is_not_globbed_project_wide_twice(
 
     assert slow.calls == 1, "the project directory is found once, then indexed"
     assert {lin["agent_type"] for lin in _lineages(jdir)} == {"workflow-subagent"}
+
+
+# ---------------------------------------------------------------------------
+# the hook input names the sidecar: read it before any directory walk
+# ---------------------------------------------------------------------------
+
+
+def _own_transcript(project: Path, agent_id: str, run_id: str) -> str:
+    return str(
+        project
+        / _SESSION
+        / "subagents"
+        / "workflows"
+        / run_id
+        / f"agent-{agent_id}.jsonl"
+    )
+
+
+def test_the_agent_transcript_path_names_the_sidecar_without_a_search(
+    project: Path, jdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _many_runs(project, 40)
+    _write_sidecar(project, "aworkflow06", "wf_direct-006")
+    stdin = _stdin(project, "aworkflow06")
+    stdin["agent_transcript_path"] = _own_transcript(
+        project, "aworkflow06", "wf_direct-006"
+    )
+    globs = _GlobCounter(monkeypatch)
+
+    assert capture_mod.capture(stdin, journal_dir=jdir) == 1
+
+    assert globs.calls == 0, "the input named the sidecar; nothing may be listed"
+    (lineage,) = _lineages(jdir)
+    assert lineage["workflow_run_id"] == "wf_direct-006"
+
+
+def test_a_transcript_that_is_the_agents_own_names_its_sidecar(
+    project: Path, jdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _many_runs(project, 40)
+    _write_sidecar(project, "aworkflow07", "wf_direct-007")
+    stdin = _stdin(project, "aworkflow07")
+    stdin["transcript_path"] = _own_transcript(project, "aworkflow07", "wf_direct-007")
+    globs = _GlobCounter(monkeypatch)
+
+    assert capture_mod.capture(stdin, journal_dir=jdir) == 1
+
+    assert globs.calls == 0, "the input named the sidecar; nothing may be listed"
+    (lineage,) = _lineages(jdir)
+    assert lineage["workflow_run_id"] == "wf_direct-007"
+
+
+def test_an_input_path_naming_another_agent_is_not_read(
+    project: Path, jdir: Path
+) -> None:
+    _write_sidecar(project, "aworkflow08", "wf_mine-008")
+    _write_sidecar(project, "aworkflow09", "wf_theirs-009")
+    stdin = _stdin(project, "aworkflow08")
+    stdin["agent_transcript_path"] = _own_transcript(
+        project, "aworkflow09", "wf_theirs-009"
+    )
+
+    assert capture_mod.capture(stdin, journal_dir=jdir) == 1
+
+    (lineage,) = _lineages(jdir)
+    assert lineage["workflow_run_id"] == "wf_mine-008"

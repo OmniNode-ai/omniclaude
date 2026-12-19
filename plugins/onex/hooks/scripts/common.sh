@@ -709,9 +709,10 @@ emit_hook_error_event() {
 # a delivery path must not depend on each caller remembering to export a
 # variable.
 #
-# Foreground, bounded and fail-loud (OMN-20110, operator ruling 2026-09-29):
-# an event that cannot be journalled inside its budget fails the hook with a
-# blocking error and alarms the operator once per episode. The per-call cost
+# Foreground, bounded and loud (OMN-20110, operator ruling 2026-09-29): an
+# event that cannot be journalled inside its budget is dropped with one
+# warning line and alarms the operator once per episode; the hook carries on,
+# because telemetry capture never stops work. The per-call cost
 # is one stdlib-only Python process and one O(1) journal write; publishing is
 # the drainer's job.
 #
@@ -755,10 +756,10 @@ emit_to_journal() {
     [[ -n "$session_id" ]] && args+=(--session-id "$session_id")
 
     # OMN-20110: foreground and bounded, never disowned. A miss or a failure
-    # fails the hook (exit 2, cause on stderr) and alarms the operator once
-    # per episode. See hooks/lib/emit_bounded.sh.
+    # prints one warning line on stderr, alarms the operator once per episode
+    # and never stops the hook. See hooks/lib/emit_bounded.sh.
     onex_emit_bounded "$event_type" "$PYTHON_CMD" "$append_py" "${args[@]}" \
-        </dev/null || onex_emit_fail_exit "${INPUT:-}"
+        </dev/null
     return 0
 }
 
