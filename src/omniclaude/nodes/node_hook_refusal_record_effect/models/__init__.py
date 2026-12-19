@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Models for the NodeHookRefusalRecordEffect node."""
 
+from .model_clone_sync_lock_request import ModelCloneSyncLockRequest
+from .model_clone_sync_lock_result import ModelCloneSyncLockResult
 from .model_hook_refusal_fallback_request import ModelHookRefusalFallbackRequest
 from .model_hook_refusal_record_request import (
     DEFAULT_WINDOW_SECONDS,
@@ -22,6 +24,8 @@ __all__ = [
     "ModelHookRefusalFallbackRequest",
     "ModelHookRefusalRecordRequest",
     "ModelHookRefusalRecordResult",
+    "ModelCloneSyncLockRequest",
+    "ModelCloneSyncLockResult",
     "ModelJournalLegacyMigrationRequest",
     "ModelJournalLegacyMigrationResult",
     "ModelSubagentLaneRequest",

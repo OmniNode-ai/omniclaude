@@ -152,7 +152,9 @@ import argparse
 import contextlib
 import errno
 import fcntl
+import functools
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -165,7 +167,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 TRACKING_BRANCHES = frozenset({"main", "dev", "master"})
 MCP_MERGE_TOOL = "mcp__github__merge_pull_request"
@@ -222,15 +224,6 @@ _GIT_LOCATION_ENV = (
     "GIT_OBJECT_DIRECTORY",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 )
-_IN_PROGRESS_MARKERS = (
-    "MERGE_HEAD",
-    "CHERRY_PICK_HEAD",
-    "REVERT_HEAD",
-    "rebase-merge",
-    "rebase-apply",
-    "BISECT_LOG",
-)
-
 _GITHUB_REMOTE = re.compile(r"github\.com[:/]+([^/\s:]+)/([^/\s]+?)(?:\.git)?/*$", re.I)
 _PR_URL = re.compile(r"^https?://github\.com/([^/\s]+)/([^/\s]+)/pull/\d+", re.I)
 _MERGE_ENDPOINT = re.compile(r"^/?repos/([^/\s]+)/([^/\s]+)/pulls/\d+/merge/?$")
@@ -950,6 +943,36 @@ def _refresh_remote_head(clone: Path, remote: str) -> GitResult:
     )
 
 
+@functools.cache
+def _lock_handler() -> Any:
+    """Load the stdlib-only lock handler by path: this checkout's ``src``, else the package's."""
+    package = importlib.util.find_spec("omniclaude")
+    roots = [ENGINE_REPO_ROOT / "src" / "omniclaude"]
+    roots += map(Path, (package and package.submodule_search_locations) or ())
+    paths = [
+        r
+        / "nodes"
+        / "node_hook_refusal_record_effect"
+        / "handlers"
+        / "handler_clone_sync_lock.py"
+        for r in roots
+    ]
+    path = next((p for p in paths if p.is_file()), paths[0])
+    spec = importlib.util.spec_from_file_location("handler_clone_sync_lock", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"handler not loadable: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _in_progress(clone: Path, git_dir: Path) -> str | None:
+    reason: str | None = _lock_handler().in_progress_reason(
+        clone, git_dir, os.environ, _wall_clock(), file_lock, GIT_TIMEOUT_SECONDS
+    )
+    return reason
+
+
 def _return_to_default(
     clone: Path,
     result: CloneResult,
@@ -990,11 +1013,8 @@ def _return_to_default(
         return fail(f"{tracking_ref} does not resolve after the fetch")
     result.target = target
 
-    for marker in _IN_PROGRESS_MARKERS:
-        if (git_dir / marker).exists():
-            return refuse(f"{marker} present: an operation is in progress in the clone")
-    if (git_dir / "index.lock").exists():
-        return refuse("index.lock present: another git process is writing the clone")
+    if reason := _in_progress(clone, git_dir):
+        return refuse(reason)
     if (clone / SHARED_TREE_COMMIT_LOCK).exists():
         return refuse(
             "a shared tree that uses the commit_lock protocol is never switched"
@@ -1164,54 +1184,23 @@ def hook_parse_failures_in_tree(clone: Path) -> list[str] | None:
     return failures
 
 
-def _alarm_cmd(category: str, text: str) -> list[str]:
-    alert_sh = (
-        ENGINE_REPO_ROOT / "plugins" / "onex" / "hooks" / "scripts" / "alert-channel.sh"
-    )
-    script = (
-        "rc=3\n"
-        'source "$1" 2>/dev/null || true\n'
-        "if declare -F alert_channel_alarm >/dev/null 2>&1; then\n"
-        '  alert_channel_alarm "$2" "$3"; rc=$?\n'
-        "fi\n"
-        # The text goes to osascript as an argument, never into its source.
-        "if [[ -x /usr/bin/osascript ]]; then\n"
-        "  /usr/bin/osascript -e 'on run argv' -e 'display notification "
-        '(item 1 of argv) with title "Canonical clone hook parse FAILED" '
-        'sound name "Sosumi"\' -e \'end run\' "$3" >/dev/null 2>&1 || true\n'
-        "fi\n"
-        "exit $rc\n"
-    )
-    return [
-        HOOK_PARSE_BASH,
-        "-c",
-        script,
-        "clone-sync-alarm",
-        str(alert_sh),
-        category,
-        text,
-    ]
-
-
 def raise_hook_parse_alarm(result: CloneResult, text: str) -> None:
     """One operator alarm per (repository, target); never raises."""
     key = re.sub(
         r"[^A-Za-z0-9_.-]", "_", f"{result.repo or result.clone}-{result.target}"
     )
     marker = state_dir(os.environ) / "canonical-clone-sync" / "hook-parse-alarmed" / key
-    if marker.exists():
-        return
-    try:
-        subprocess.run(
-            _alarm_cmd("canonical_clone_hook_parse", text),
-            capture_output=True,
-            timeout=60,
-            check=False,
-        )
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(utc_now() + "\n")
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+    handler = _lock_handler()
+    handler.send_once(
+        marker,
+        handler.alarm_cmd(
+            ENGINE_REPO_ROOT / "plugins/onex/hooks/scripts/alert-channel.sh",
+            "canonical_clone_hook_parse",
+            text,
+            "Canonical clone hook parse FAILED",
+        ),
+        GIT_TIMEOUT_SECONDS,
+    )
 
 
 def _summarise(failures: Sequence[str]) -> str:
@@ -1408,15 +1397,8 @@ def sync_clone(clone: Path) -> CloneResult:
             result.result = UP_TO_DATE
             return result
 
-        for marker in _IN_PROGRESS_MARKERS:
-            if (git_dir / marker).exists():
-                return refuse(
-                    f"{marker} present: an operation is in progress in the clone"
-                )
-        if (git_dir / "index.lock").exists():
-            return refuse(
-                "index.lock present: another git process is writing the clone"
-            )
+        if reason := _in_progress(clone, git_dir):
+            return refuse(reason)
 
         if run_git(clone, "merge-base", "--is-ancestor", before, target).code != 0:
             if run_git(clone, "merge-base", "--is-ancestor", target, before).code == 0:
@@ -2164,6 +2146,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         for res in breached:
             for line in breach_lines(res):
                 print(line)
+            _lock_handler().raise_refused_too_long(
+                res,
+                os.environ,
+                ENGINE_REPO_ROOT / "plugins/onex/hooks/scripts/alert-channel.sh",
+                GIT_TIMEOUT_SECONDS,
+            )
         if breached:
             return EXIT_REFUSAL_BOUND
     return 1 if any(r.result == FAILED for r in results) else 0

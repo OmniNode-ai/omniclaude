@@ -59,3 +59,11 @@ dod_evidence:
         check_value: "uv run pytest tests/hooks/test_canonical_clone_sync.py -q -k \"refusal_age_resets\""
         cwd: "${OMNI_HOME}/omniclaude"
     binds_ac: ["AC3"]
+  - id: "dod-stale-index-lock-cleared"
+    description: "a stale zero-byte index.lock held by no process is removed and the clone advances; a young, non-empty or held lock still refuses; a clone refused for the bound raises the lab alarm with its path as subject"
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_canonical_clone_sync_stale_index_lock.py -q"
+        cwd: "${OMNI_HOME}/omniclaude"
+    binds_ac: ["AC1"]

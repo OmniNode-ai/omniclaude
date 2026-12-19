@@ -1394,7 +1394,9 @@ def hook_env(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> Path:
     alarm.write_text(f'#!/bin/sh\nprintf "%s|%s\\n" "$1" "$2" >> "{alarms}"\n')
     alarm.chmod(0o755)
     monkeypatch.setattr(
-        ccs, "_alarm_cmd", lambda category, text: [str(alarm), category, text]
+        ccs._lock_handler(),
+        "alarm_cmd",
+        lambda _sh, category, text, title="": [str(alarm), category, text],
     )
     monkeypatch.setenv("OMNI_HOME", str(reg.home))
     monkeypatch.setenv("ONEX_STATE_DIR", str(reg.state))
