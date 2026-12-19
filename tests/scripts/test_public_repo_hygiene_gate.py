@@ -1069,6 +1069,66 @@ def test_a_registry_entry_cannot_grant_lab_config(tmp_path: Path, vocab: Path) -
         _run(root, vocab)
 
 
+def _lab_classes_for(tmp_path: Path, vocab: Path, text: str) -> set[str]:
+    root = _make_repo(tmp_path / "r", {"src/queue.md": text})
+    _, blocking, _ = _run(root, vocab)
+    return {f.class_name for f in blocking} & {"lab-config", "private-network"}
+
+
+def test_a_node_name_in_a_fix_site_cell_is_admitted(
+    tmp_path: Path, vocab: Path
+) -> None:
+    text = f"fix-site: {LAB_LANE} {LAN_LITERAL}\n"
+    assert _lab_classes_for(tmp_path, vocab, text) == set()
+
+
+def test_a_node_name_in_a_ticket_criteria_quote_is_admitted(
+    tmp_path: Path, vocab: Path
+) -> None:
+    text = (
+        "ticket-criteria: OMN-1\n"
+        f"> - [ ] AC1: runs on {LAB_LANE} at {LAN_LITERAL}\n"
+        f"> second quote line {LAB_LANE}\n"
+    )
+    assert _lab_classes_for(tmp_path, vocab, text) == set()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"note: {LAB_LANE}\n",  # any other line
+        f"see fix-site: {LAB_LANE}\n",  # the cell is not at line start
+        f"> quote with no marker {LAB_LANE}\n",  # a quote outside a criteria block
+        f"ticket-criteria: OMN-1 {LAB_LANE}\n",  # the marker line itself
+        f"ticket-criteria: OMN-1\n> ok\nplain {LAB_LANE}\n",  # block has ended
+        f"ticket-criteria: OMN-1\n\n> after a blank {LAB_LANE}\n",
+        f"ticket-criteria: OMN-1\nfix-site: x\n> after a cell {LAB_LANE}\n",
+    ],
+)
+def test_a_node_name_on_any_other_line_is_still_refused(
+    tmp_path: Path, vocab: Path, text: str
+) -> None:
+    assert "lab-config" in _lab_classes_for(tmp_path, vocab, text)
+
+
+def test_the_cell_exemption_covers_only_the_two_lab_classes(
+    tmp_path: Path, vocab: Path
+) -> None:
+    root = _make_repo(
+        tmp_path / "r", {"src/queue.md": f"fix-site: contact {PERSON} {INSTANCE_ID}\n"}
+    )
+    _, blocking, _ = _run(root, vocab)
+    assert {"person-name", "cloud-identity"} <= _classes(blocking)
+
+
+def test_the_cell_exemption_is_not_a_suppression(tmp_path: Path, vocab: Path) -> None:
+    """lab-config stays never-exemptable: no annotation or registry grants it."""
+    assert "lab-config" in gate.NEVER_EXEMPTABLE
+    assert "private-network" in gate.NEVER_EXEMPTABLE
+    text = f"x = {LAB_LANE}  # " + "public-repo-hygiene" + "-ok: fixture OMN-1\n"
+    assert "lab-config" in _lab_classes_for(tmp_path, vocab, text)
+
+
 def test_only_classes_restricts_the_scan(tmp_path: Path, vocab: Path) -> None:
     root = _make_repo(
         tmp_path / "r",

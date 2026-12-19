@@ -1,0 +1,24 @@
+schema_version: "1.0.0"
+ticket_id: OMN-19766
+title: The public-repo hygiene gate admits a lab node name in a fix-site cell and in ticket-criteria quote lines
+summary: >-
+  The lab-config and private-network classes skip exactly two line kinds, a line that starts with fix-site and the quote lines directly under a ticket-criteria marker, so a fill fix can be placed on a node by name. Every other line still fails, every other class still runs, and both classes stay never-exemptable by suppression.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+evidence_requirements:
+  - kind: tests
+    description: The cell-exemption tests pass at the head.
+    command: uv run pytest tests/scripts/test_public_repo_hygiene_gate.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn19766-cell-exemption
+    description: A lab node name in a fix-site cell or a ticket-criteria quote line is admitted, on any other line it is refused, and the two classes stay never-exemptable.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_public_repo_hygiene_gate.py -q --no-cov -k "fix_site or ticket_criteria or other_line or cell_exemption"
+        cwd: ${OMNI_HOME}/omniclaude

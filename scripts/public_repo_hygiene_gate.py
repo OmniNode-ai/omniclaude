@@ -494,8 +494,6 @@ DEPLOYMENT_GENERIC_ZONE_RE = re.compile(r"\.cluster\.local$", re.IGNORECASE)
 #: vocabulary is one: an older gate pinned between OMN-19766 and now reads the
 #: lab file and refuses a key it does not know.
 MODEL_VOCABULARY_BASENAME = "public_repo_hygiene_model_vocabulary.yaml"
-MODEL_VOCABULARY_REQUIRED_KEYS: frozenset[str] = frozenset({"lab_model_ids"})
-MODEL_VOCABULARY_OPTIONAL_KEYS: frozenset[str] = frozenset({"schema_version"})
 
 #: ``enforce_scope`` values (OMN-19835). ``whole-tree`` is the default and the
 #: behaviour every repository had before the key existed.
@@ -1031,84 +1029,50 @@ def load_vocabulary(path: Path) -> Vocabulary:
     return vocab
 
 
-LAB_VOCABULARY_REQUIRED_KEYS: frozenset[str] = frozenset({"lab_lane_ids"})
-LAB_VOCABULARY_OPTIONAL_KEYS: frozenset[str] = frozenset({"schema_version"})
+def _load_key_vocabulary(path: Path, kind: str, key: str, class_name: str) -> list[str]:
+    """Load one private vocabulary file's ``key`` list. FAILS CLOSED.
+
+    Missing file, unknown key, and a missing or empty list are all exit 2: an
+    absent list builds a pattern that matches nothing, and the never-exemptable
+    ``class_name`` class would report green over every name it should refuse.
+    """
+    if not path.is_file():
+        raise ConfigError(
+            f"{kind} vocabulary not found at {path}. The {class_name} class "
+            "reads its names from a PRIVATE file and cannot scan without it. "
+            "This is a fail-closed refusal, not a pass. THE GATE DID NOT RUN."
+        )
+    origin = str(path)
+    data = parse_restricted_yaml(path.read_text(encoding="utf-8"), origin)
+    unknown = sorted(set(data) - {key, "schema_version"})
+    if unknown:
+        raise ConfigError(
+            f"{origin}: unknown {kind} vocabulary key(s) {unknown}. A misspelled "
+            "key would be read as an EMPTY list. THE GATE DID NOT RUN."
+        )
+    if key not in data:
+        raise ConfigError(
+            f"{origin}: missing required key '{key}' (missing_{key}). An absent "
+            f"list would silently disable the {class_name} class. THE GATE DID "
+            "NOT RUN."
+        )
+    ids = [v for v in _as_str_list(data, key, origin) if v.strip()]
+    if not ids:
+        raise ConfigError(
+            f"{origin}: '{key}' is empty. An empty list matches nothing and "
+            "would report everything as clean. THE GATE DID NOT RUN."
+        )
+    return ids
 
 
 def load_lab_vocabulary(path: Path) -> list[str]:
-    """Load the private LAB vocabulary's ``lab_lane_ids``. FAILS CLOSED.
-
-    Missing file, unknown key, and a missing or empty ``lab_lane_ids`` list are
-    all exit 2: an absent list would build a pattern that matches nothing, and
-    the never-exemptable ``lab-config`` class would report green over every
-    lab lane id in the repository.
-    """
-    if not path.is_file():
-        raise ConfigError(
-            f"lab vocabulary not found at {path}. The lab-config class reads "
-            "its lane ids from a PRIVATE file and cannot scan without it. This "
-            "is a fail-closed refusal, not a pass. THE GATE DID NOT RUN."
-        )
-    origin = str(path)
-    data = parse_restricted_yaml(path.read_text(encoding="utf-8"), origin)
-    known = LAB_VOCABULARY_REQUIRED_KEYS | LAB_VOCABULARY_OPTIONAL_KEYS
-    unknown = sorted(set(data) - known)
-    if unknown:
-        raise ConfigError(
-            f"{origin}: unknown lab vocabulary key(s) {unknown}. A misspelled "
-            "key would be read as an EMPTY class. THE GATE DID NOT RUN."
-        )
-    if "lab_lane_ids" not in data:
-        raise ConfigError(
-            f"{origin}: missing required key 'lab_lane_ids' "
-            "(missing_lab_lane_ids). The lab-config class is never-exemptable; "
-            "an absent list would silently disable it. THE GATE DID NOT RUN."
-        )
-    ids = [v for v in _as_str_list(data, "lab_lane_ids", origin) if v.strip()]
-    if not ids:
-        raise ConfigError(
-            f"{origin}: 'lab_lane_ids' is empty. An empty list matches nothing "
-            "and would report every lab lane id as clean. THE GATE DID NOT RUN."
-        )
-    return ids
+    """The private LAB vocabulary's ``lab_lane_ids``. FAILS CLOSED."""
+    return _load_key_vocabulary(path, "lab", "lab_lane_ids", "lab-config")
 
 
 def load_model_vocabulary(path: Path) -> list[str]:
-    """Load the private MODEL vocabulary's ``lab_model_ids``. FAILS CLOSED.
-
-    Missing file, unknown key, and a missing or empty list are all exit 2, for
-    the reason the lab vocabulary's are: an absent list builds a pattern that
-    matches nothing and the deployment-config class reports green over every
-    one of our model ids in a workflow.
-    """
-    if not path.is_file():
-        raise ConfigError(
-            f"model vocabulary not found at {path}. The deployment-config "
-            "class reads our model ids from a PRIVATE file and cannot scan "
-            "without it. This is a fail-closed refusal, not a pass. THE GATE "
-            "DID NOT RUN."
-        )
-    origin = str(path)
-    data = parse_restricted_yaml(path.read_text(encoding="utf-8"), origin)
-    known = MODEL_VOCABULARY_REQUIRED_KEYS | MODEL_VOCABULARY_OPTIONAL_KEYS
-    unknown = sorted(set(data) - known)
-    if unknown:
-        raise ConfigError(
-            f"{origin}: unknown model vocabulary key(s) {unknown}. A misspelled "
-            "key would be read as an EMPTY list. THE GATE DID NOT RUN."
-        )
-    if "lab_model_ids" not in data:
-        raise ConfigError(
-            f"{origin}: missing required key 'lab_model_ids'. An absent list "
-            "would silently disable the model rule. THE GATE DID NOT RUN."
-        )
-    ids = [v for v in _as_str_list(data, "lab_model_ids", origin) if v.strip()]
-    if not ids:
-        raise ConfigError(
-            f"{origin}: 'lab_model_ids' is empty. An empty list matches nothing "
-            "and would report every model id as clean. THE GATE DID NOT RUN."
-        )
-    return ids
+    """The private MODEL vocabulary's ``lab_model_ids``. FAILS CLOSED."""
+    return _load_key_vocabulary(path, "model", "lab_model_ids", "deployment-config")
 
 
 def load_host_nicknames(path: Path) -> list[str]:
@@ -1777,6 +1741,15 @@ def _read_lines(path: Path) -> list[str] | None:
         return None
 
 
+#: A queue line names the node a fill fix lands on, so a ``fix-site:`` line and
+#: the ``> `` quote lines directly under a ``ticket-criteria: OMN-n`` marker may
+#: carry a node name (OMN-19766). Only those two shapes skip the two lab
+#: classes; the marker line, every other line and every other class are scanned.
+_CELL_RE = re.compile(
+    r"\s*(?:(fix-site:)|(ticket-criteria:\s*OMN-\d+\s*$)|(>(?:\s|$)))"
+)
+
+
 def scan_file(
     rel_path: str,
     lines: list[str],
@@ -1789,9 +1762,16 @@ def scan_file(
         r.match(rel_path) for r in sensitive_literal_exempt_regexes
     )
 
+    quoting = False
     for line_no, line in enumerate(lines, start=1):
+        cell = _CELL_RE.match(line)
+        quote = quoting and cell is not None and cell[3] is not None
+        exempt = quote or (cell is not None and cell[1] is not None)
+        quoting = quote or (cell is not None and cell[2] is not None)
         for class_name, pattern in patterns.items():
             if class_name == "secret-shaped" and skip_sensitive_literal:
+                continue
+            if exempt and class_name in ("lab-config", "private-network"):
                 continue
             match = pattern.search(line)
             if match is None:
