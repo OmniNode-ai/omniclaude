@@ -193,14 +193,14 @@ _HOOK_CAPTURE_PY="${HOOKS_LIB}/hook_claude_capture.py"
 # ignores its exit code and kills it at ~1.5 s) captures in the FOREGROUND
 # through the bounded runner. The appender writes only to the local journal;
 # the resident drainer owns bus publication. The runner supplies a separate process
-# group and a time budget. A miss kills the group and produces a blocking
-# exit naming the cause and one operator alarm
-# per episode. The disowned capture this replaces is how thousands of stuck
+# group and a time budget. A miss kills the group, drops the event with one
+# warning line naming the cause and raises one operator alarm per episode;
+# the hook still exits 0, because telemetry capture never stops work. The
+# disowned capture this replaces is how thousands of stuck
 # captures were orphaned to ppid 1 on 2026-09-29 with nothing reporting it.
 source "${HOOKS_LIB}/emit_bounded.sh"
 printf '%s' "$INPUT" | onex_emit_bounded hook.event \
-    "$PYTHON_CMD" "$_HOOK_CAPTURE_PY" --actor "$HOOK_ACTOR_ARG" \
-    || [[ -n "${_ONEX_CAPTURE_DETACHED:-}" ]] || onex_emit_fail_exit "$INPUT"
+    "$PYTHON_CMD" "$_HOOK_CAPTURE_PY" --actor "$HOOK_ACTOR_ARG"
 
 # OMN-21122 (plan task TA.20b): a PostCompact also journals the installed
 # compaction -- the newest compact_boundary record of transcript_path and every
@@ -210,7 +210,7 @@ printf '%s' "$INPUT" | onex_emit_bounded hook.event \
 if [[ "$INPUT" =~ \"hook_event_name\"[[:space:]]*:[[:space:]]*\"PostCompact\" ]]; then
     printf '%s' "$INPUT" | onex_emit_bounded content.captured \
         "$PYTHON_CMD" "${HOOKS_LIB}/hook_content_capture.py" --kind compact \
-        --actor "$HOOK_ACTOR_ARG" || onex_emit_fail_exit "$INPUT"
+        --actor "$HOOK_ACTOR_ARG"
 fi
 
 exit 0

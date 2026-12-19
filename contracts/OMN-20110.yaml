@@ -20,14 +20,15 @@ requirements:
   - id: AC2
     statement: 'AC2: the drainer lists at most one batch of records per pass instead of parsing the whole journal -- falsifier: uv run pytest
       tests/hooks/test_hook_emit_journal.py -q -k list_pending_limit'
-- id: req-omn20110-ac3
-  statement: with the journal lock held by another process, the bounded emit wrapper exits non-zero inside its budget with a blocking error that
-    names the cause, and leaves no surviving child in its process group
+- id: req-omn20110-ac6
+  statement: with the journal lock held by another process, the bounded emit wrapper prints one warning line that names the cause, raises the
+    operator alarm once per episode, leaves no surviving child in its process group and exits 0 inside its budget, never exit 2
   acceptance:
-  - id: AC3
-    statement: 'AC3: with the journal lock held by another process, the bounded emit wrapper exits non-zero inside its budget with a blocking
-      error that names the cause, and leaves no surviving child in its process group -- falsifier: uv run pytest tests/hooks/test_hook_emit_bounded.py
-      -q -k lock_held'
+  - id: AC6
+    statement: 'AC6: supersedes AC3 per the operator ruling of 2026-12-19, hook event recording never stops a session and a failed record is
+      logged and alarms: with the journal lock held by another process, the bounded emit wrapper prints one warning line that names the cause,
+      raises the operator alarm once per episode, leaves no surviving child in its process group and exits 0 inside its budget, never exit
+      2 -- falsifier: uv run pytest tests/hooks/test_hook_emit_bounded.py -q -k lock_held'
 - id: req-omn20110-ac4
   statement: a failed emit raises the operator alarm through alert-channel.sh exactly once per failure episode, and a later successful emit closes
     the episode so the next failure alarms again
@@ -35,13 +36,15 @@ requirements:
   - id: AC4
     statement: 'AC4: a failed emit raises the operator alarm through alert-channel.sh exactly once per failure episode, and a later successful
       emit closes the episode so the next failure alarms again -- falsifier: uv run pytest tests/hooks/test_hook_emit_bounded.py -q -k alarm_once_per_episode'
-- id: req-omn20110-ac5
-  statement: the emitting hook scripts run the emit through the bounded wrapper in the foreground, with no disowned emit, no spool, no fail-open
-    branch and no kill switch
+- id: req-omn20110-ac7
+  statement: the emitting hook scripts run the emit through the bounded wrapper in the foreground, with no disowned emit, no spool, no kill
+    switch and no blocking exit, and a failed emit warns once and the hook returns 0
   acceptance:
-  - id: AC5
-    statement: 'AC5: the emitting hook scripts run the emit through the bounded wrapper in the foreground, with no disowned emit, no spool, no
-      fail-open branch and no kill switch -- falsifier: uv run pytest tests/hooks/test_hook_emit_bounded.py -q -k no_disowned_emit'
+  - id: AC7
+    statement: 'AC7: supersedes AC5 per the operator ruling of 2026-12-19, hook event recording never stops a session and a failed record is
+      logged and alarms: the emitting hook scripts run the emit through the bounded wrapper in the foreground, with no disowned emit, no spool,
+      no kill switch and no blocking exit, and a failed emit warns once and the hook returns 0 -- falsifier: uv run pytest tests/hooks/test_hook_emit_bounded.py
+      -q -k "no_disowned_emit or blocking_exit"'
 evidence_requirements:
 - kind: tests
   description: Capture regression tests, including the real Stop wrapper and drainer retry boundary.
@@ -77,9 +80,9 @@ dod_evidence:
     cwd: ${OMNI_HOME}/omniclaude
   binds_ac:
   - AC2
-- id: dod-omn20110-ac3
-  description: with the journal lock held by another process, the bounded emit wrapper exits non-zero inside its budget with a blocking error
-    that names the cause, and leaves no surviving child in its process group
+- id: dod-omn20110-ac6
+  description: with the journal lock held by another process, the bounded emit wrapper prints one warning line that names the cause, raises
+    the operator alarm once per episode, leaves no surviving child in its process group and exits 0 inside its budget, never exit 2
   source: manual
   checks:
   - check_type: test_passes
@@ -88,8 +91,11 @@ dod_evidence:
   - check_type: test_passes
     check_value: uv run pytest tests/unit/hooks/test_hook_capture_failures_omn20110.py -q --no-cov -k test_append_journals_before_any_bus_emit
     cwd: ${OMNI_HOME}/omniclaude
+  - check_type: test_passes
+    check_value: uv run pytest tests/hooks/test_hook_emit_bounded.py -q -k test_a_failed_emit_never_stops_the_hook
+    cwd: ${OMNI_HOME}/omniclaude
   binds_ac:
-  - AC3
+  - AC6
 - id: dod-omn20110-ac4
   description: a failed emit raises the operator alarm through alert-channel.sh exactly once per failure episode, and a later successful emit
     closes the episode so the next failure alarms again
@@ -103,19 +109,19 @@ dod_evidence:
     cwd: ${OMNI_HOME}/omniclaude
   binds_ac:
   - AC4
-- id: dod-omn20110-ac5
-  description: the emitting hook scripts run the emit through the bounded wrapper in the foreground, with no disowned emit, no spool, no fail-open
-    branch and no kill switch
+- id: dod-omn20110-ac7
+  description: the emitting hook scripts run the emit through the bounded wrapper in the foreground, with no disowned emit, no spool, no kill
+    switch and no blocking exit, and a failed emit warns once and the hook returns 0
   source: manual
   checks:
   - check_type: test_passes
-    check_value: uv run pytest tests/hooks/test_hook_emit_bounded.py -q -k no_disowned_emit
+    check_value: uv run pytest tests/hooks/test_hook_emit_bounded.py -q -k "no_disowned_emit or blocking_exit"
     cwd: ${OMNI_HOME}/omniclaude
   - check_type: test_passes
     check_value: uv run pytest tests/unit/hooks/test_hook_capture_failures_omn20110.py -q --no-cov -k test_append_journals_before_any_bus_emit
     cwd: ${OMNI_HOME}/omniclaude
   binds_ac:
-  - AC5
+  - AC7
 - id: dod-omn20110-current-capture
   description: Current sidecar lineage, safe validation diagnostics, local journal append, drainer retry, and loud Stop write failures.
   source: manual
@@ -124,7 +130,7 @@ dod_evidence:
     check_value: uv run pytest tests/unit/hooks/test_hook_capture_failures_omn20110.py -q --no-cov
     cwd: ${OMNI_HOME}/omniclaude
   binds_ac:
-  - AC5
+  - AC7
 - id: dod-omn20110-hung-bus
   description: an emit with a bus that accepts and never answers returns inside the budget with the event journaled, and an emitter that does wait on it is cut off at the budget
   source: manual
@@ -133,4 +139,4 @@ dod_evidence:
     check_value: uv run pytest tests/hooks/test_hook_emit_bounded.py -q --no-cov -k hung_bus
     cwd: ${OMNI_HOME}/omniclaude
   binds_ac:
-  - AC3
+  - AC6
