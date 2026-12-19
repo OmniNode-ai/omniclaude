@@ -31,10 +31,10 @@ dod_evidence:
         check_value: uv run pytest tests/unit/hooks/scripts/test_alert_channel_alarm_creds_omn20109.py -q --no-cov
         cwd: .
   - id: dod-omn24239-alarm-sender-failloud-after-trim
-    description: "alert-channel.sh, with its history comment block removed, still parses and its fail-loud tests pass."
+    description: "alert-channel.sh, with its history comment block removed, still parses; the test fails at the merge base where the block exists."
     source: manual
     binds_ac: [AC8]
     checks:
       - check_type: test_passes
-        check_value: uv run pytest tests/unit/hooks/scripts/test_alert_channel_failloud.py -q --no-cov
+        check_value: uv run pytest tests/unit/hooks/scripts/test_alert_channel_header_trim_omn24239.py -q --no-cov
         cwd: .
