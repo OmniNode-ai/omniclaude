@@ -86,6 +86,7 @@
   "tests/hooks/test_hook_edge_lane.py": 2.32,
   "tests/hooks/test_hook_emit_alarm_delivery_omn20109.py": 5.96,
   "tests/hooks/test_hook_emit_bounded.py": 6.58,
+  "tests/hooks/test_hook_emit_detached_omn19998.py": 3.0,
   "tests/hooks/test_hook_emit_health.py": 0.41,
   "tests/hooks/test_hook_emit_journal.py": 0.36,
   "tests/hooks/test_hook_error_visibility.py": 0.44,
