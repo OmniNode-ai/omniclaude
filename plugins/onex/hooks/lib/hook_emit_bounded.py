@@ -7,7 +7,7 @@
 2026-09-29: ten thousand disowned emitters, stuck in a whole-journal scan, were
 orphaned to ppid 1 with nothing reporting it. Ruling, the same day: a hook may
 not fail silently. 2026-12-19: emit writers in uninterruptible disk wait on a
-loaded Mac missed the 30 s budget, and the blocking exit 2 that followed ended
+loaded Mac missed the then 30 s budget, and the blocking exit 2 that followed ended
 the workflow workers they observed. Telemetry capture never stops work.
 
 * The emitter runs in the FOREGROUND, in its own session and process group.
@@ -56,7 +56,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hook_emit_journal as journal  # noqa: E402
 
 # Operator 2026-09-29 ~20:08Z: 30s, to be titrated from the visible timeout errors.
-DEFAULT_BUDGET_S = 30.0
+# Operator 2026-12-20 ~17:20Z: "There's no reason it needs to be 30 seconds since
+# it's completely asynchronous anyway." The 30 s budget was the visible error on a
+# loaded Mac (199 misses in one hour at load 25-30, each the full 30 s); 180 s, and the hook no longer waits for the emit
+# (emit_bounded.sh runs it detached), so a long budget costs no tool-call time.
+DEFAULT_BUDGET_S = 180.0
 ALARM_BUDGET_S = 8.0
 # An alarm that reached no Slack channel is retried after this long, so a
 # channel that is down for a minute does not swallow the whole episode.

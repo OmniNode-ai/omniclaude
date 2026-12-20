@@ -266,12 +266,13 @@ PAYLOAD=$(jq -nc \
 # import once and publishes the backlog.
 _EMIT_DISPATCH_PY="${HOOKS_LIB}/hook_emit_append.py"
 if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
-    # OMN-20110: both emits run in the foreground through the bounded runner:
-    # own process group, a time budget, the group killed on a miss, one
-    # warning line naming the cause and one operator alarm per episode, and
-    # never a stopped tool call.
-    # Never backgrounded or disowned again -- that is how ten thousand stuck
-    # emitters were orphaned to ppid 1 on 2026-09-29 with nothing reporting it.
+    # OMN-20110: both emits run through the bounded runner: own process group,
+    # a time budget, the group killed on a miss, one warning line naming the
+    # cause in the hook log and one operator alarm per episode, and never a
+    # stopped tool call. OMN-19998 (operator 2026-12-20): detached, one after
+    # the other, so the hook does not wait for them (emit_bounded.sh). Never a
+    # bare background job -- that is how ten thousand stuck emitters were
+    # orphaned to ppid 1 on 2026-09-29 with nothing reporting it.
     source "${HOOKS_LIB}/emit_bounded.sh"
     onex_emit_bounded tool.executed "$PYTHON_CMD" "$_EMIT_DISPATCH_PY" \
             --event-type "tool.executed" \

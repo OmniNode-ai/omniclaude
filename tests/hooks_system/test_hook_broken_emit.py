@@ -322,9 +322,9 @@ def test_unreachable_bus_is_invisible_to_the_hook(
     )
 
 
-def test_the_default_emit_budget_ends_before_the_harness_cancels_the_hook() -> None:
-    """A budget the harness outlives is a hang with extra steps: Claude Code
-    cancels a hook at 60 s and would report nothing."""
+def test_the_default_emit_budget_stays_within_the_detached_ceiling() -> None:
+    """The emit runs detached (OMN-19998), so the harness's 60 s hook cancel
+    no longer bounds it; the budget stays within the stated ceiling."""
     path = REPO_ROOT / "plugins/onex/hooks/lib/hook_emit_bounded.py"
     spec = importlib.util.spec_from_file_location("hook_emit_bounded_under_test", path)
     assert spec is not None and spec.loader is not None
