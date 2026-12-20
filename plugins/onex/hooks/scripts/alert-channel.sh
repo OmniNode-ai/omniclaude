@@ -5,17 +5,7 @@
 # =============================================================================
 # Alert channel delivery — outcome-checked, fail-loud (OMN-15600)
 # =============================================================================
-# Single sender shared by every shell alert path in the plugin. Replaces the
-# three duplicated, fire-and-forget `curl ... >/dev/null 2>&1` blocks that lived
-# in common.sh (slack_notify, notify_hook_degraded) and error-guard.sh.
-#
-# Why this file exists
-# --------------------
-# Those three call sites branched only on whether SLACK_WEBHOOK_URL was
-# non-empty and discarded the HTTP outcome. The webhook in the canonical env
-# had been revoked (Slack answers HTTP 404 / `no_service`), so every hook-health
-# alert delivered to nothing while looking identical to a healthy send. The only
-# thing that would have reported broken alerting was the alerting.
+# Single sender shared by every shell alert path in the plugin.
 #
 # Three states, not two
 # ---------------------

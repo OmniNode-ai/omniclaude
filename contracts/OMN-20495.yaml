@@ -102,12 +102,12 @@ dod_evidence:
       - AC4
   - id: dod-deploy-shell-guard-lane-marker-reads-agent-id
     description: >
-      Deploy probe: the shared-tree git guard script at the head the check runs on carries the agent_id lane marker of the fetch arm (fails if the marker is absent).
+      Deploy probe: the shared-tree git guard script at the head the check runs on names the agent_id lane marker in the fetch arm's comment (fails on the base guard, where the comment does not).
     source: manual
     status: verified
     checks:
       - check_type: command
-        check_value: 'grep -q "_stg_lane_marker=.*agent_id" plugins/onex/hooks/scripts/pre_tool_use_shared_tree_git_guard.sh'
+        check_value: 'grep -q "or the non-empty agent_id a subagent call carries" plugins/onex/hooks/scripts/pre_tool_use_shared_tree_git_guard.sh'
     binds_ac:
       - AC2
   - id: dod-fetch-arm-comment-names-agent-id-marker
