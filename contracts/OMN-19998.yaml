@@ -73,6 +73,8 @@ requirements:
       check out, import, pin or list the retired shared-structure package."
   - id: req-omn19998-create-gate-bus-claim-settle
     statement: "The ticket create gate reads a named lane's open CLAIM again, up to a bounded settle, before it refuses the lane, so a CLAIM appended over the bus and not yet projected is recognised; a lane with no CLAIM is still refused."
+  - id: req-omn19998-hook-emit-detached-budget
+    statement: "Operator 2026-12-20: a hook does not wait for its emit, which runs detached and in order under a 180 s budget with its miss still logged and alarmed, so a loaded host no longer holds a tool call for the old 30 s budget."
 evidence_requirements:
   - kind: tests
     description: "Structural tests of the retry-budget step, its arithmetic and its fail-closed exit, beside the existing Hostile Reviewer workflow tests"
@@ -534,4 +536,11 @@ dod_evidence:
     checks:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/hooks/test_ticket_creation_guard_integration_act_lane.py -q --no-cov -k 'late or settle'"
+    binds_ac: ["AC1"]
+  - id: dod-omn19998-hook-emit-detached-budget
+    description: "The hook emit runner's default budget is 180 s and covers a 60 s emit, onex_emit_bounded returns to the hook before a slow emit finishes while the emit completes with its stdin in order, and a miss is still logged with the hook exiting 0. The test file is new, so it fails at the merge base."
+    source: "manual"
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_hook_emit_detached_omn19998.py -q --no-cov"
     binds_ac: ["AC1"]
