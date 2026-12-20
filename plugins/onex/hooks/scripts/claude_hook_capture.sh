@@ -189,15 +189,15 @@ fi
 _HOOK_CAPTURE_PY="${HOOKS_LIB}/hook_claude_capture.py"
 [[ -n "${PYTHON_CMD:-}" && -f "$_HOOK_CAPTURE_PY" ]] || exit 0
 
-# OMN-20110: every hook but SessionEnd (detached above, because the harness
-# ignores its exit code and kills it at ~1.5 s) captures in the FOREGROUND
-# through the bounded runner. The appender writes only to the local journal;
-# the resident drainer owns bus publication. The runner supplies a separate process
-# group and a time budget. A miss kills the group, drops the event with one
-# warning line naming the cause and raises one operator alarm per episode;
-# the hook still exits 0, because telemetry capture never stops work. The
-# disowned capture this replaces is how thousands of stuck
-# captures were orphaned to ppid 1 on 2026-09-29 with nothing reporting it.
+# OMN-20110: the capture runs through the bounded runner. The appender writes
+# only to the local journal; the resident drainer owns bus publication. The
+# runner supplies a separate process group and a time budget. A miss kills the
+# group, drops the event with one warning line naming the cause in the hook log
+# and raises one operator alarm per episode; the hook still exits 0, because
+# telemetry capture never stops work. OMN-19998 (operator 2026-12-20): the
+# emit is detached (emit_bounded.sh), so the hook does not wait for it. The
+# unbounded disowned capture it replaced is how thousands of stuck captures
+# were orphaned to ppid 1 on 2026-09-29 with nothing reporting it.
 source "${HOOKS_LIB}/emit_bounded.sh"
 printf '%s' "$INPUT" | onex_emit_bounded hook.event \
     "$PYTHON_CMD" "$_HOOK_CAPTURE_PY" --actor "$HOOK_ACTOR_ARG"

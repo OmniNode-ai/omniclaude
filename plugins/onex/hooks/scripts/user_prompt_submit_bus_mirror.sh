@@ -186,9 +186,10 @@ _EMIT_DISPATCH_PY="${HOOKS_LIB}/hook_emit_append.py"
 # warning (a systemMessage the person sees) here, because emitter stdout goes to the log.
 export ONEX_HOOK_NOTICE_FILE="${LOG_FILE%/*}/prompt-notice.$$"
 if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
-    # OMN-20110: foreground through the bounded runner, never disowned. A
-    # miss or failure prints one warning line naming the cause, alarms the
-    # operator once per episode and never stops the hook. See
+    # OMN-20110: through the bounded runner, detached (OMN-19998, 2026-12-20):
+    # the hook does not wait for the emit. A miss or failure writes one warning
+    # line naming the cause to the hook log, alarms the operator once per
+    # episode and never stops the hook. See
     # hooks/lib/emit_bounded.sh.
     source "${HOOKS_LIB}/emit_bounded.sh"
     onex_emit_bounded prompt.submitted "$PYTHON_CMD" "$_EMIT_DISPATCH_PY" \
