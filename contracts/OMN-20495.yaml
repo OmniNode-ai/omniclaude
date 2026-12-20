@@ -100,3 +100,23 @@ dod_evidence:
         check_value: "test \"$(grep -rhE 'git (fetch|pull|ls-remote)' plugins/onex/skills --include=*.md | grep -vc 'never runs')\" = 0"
     binds_ac:
       - AC4
+  - id: dod-deploy-shell-guard-lane-marker-reads-agent-id
+    description: >
+      Deploy probe: the shared-tree git guard script at the head the check runs on names the agent_id lane marker in the fetch arm's comment (fails on the base guard, where the comment does not).
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: 'grep -q "or the non-empty agent_id a subagent call carries" plugins/onex/hooks/scripts/pre_tool_use_shared_tree_git_guard.sh'
+    binds_ac:
+      - AC2
+  - id: dod-fetch-arm-comment-names-agent-id-marker
+    description: >
+      The condensed comment above the guard's fetch arm names the agent_id lane marker; the test fails on the base guard, where the block does not name it.
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/hooks/test_git_fetch_guard.py -q --no-cov -k comment_names_agent_id"
+    binds_ac:
+      - AC2
