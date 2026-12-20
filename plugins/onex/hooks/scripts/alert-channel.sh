@@ -172,10 +172,6 @@ alert_channel_send() {
     local escaped detail=""
     escaped="$(alert_channel_json_escape "$text")"
 
-    # --- Slack Web API via bot token — the sole delivery channel --------------
-    # Webhook-independent: survives a webhook revocation, which is the exact
-    # failure OMN-15600 was filed for. SLACK_WEBHOOK_URL is retired; there is
-    # no fallback channel.
     if [[ -n "$bot_token" && -n "$channel_id" ]]; then
         local api_base resp code body compact
         api_base="${SLACK_API_BASE_URL:-https://slack.com/api}"
