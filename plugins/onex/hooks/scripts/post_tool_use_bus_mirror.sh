@@ -267,8 +267,9 @@ PAYLOAD=$(jq -nc \
 _EMIT_DISPATCH_PY="${HOOKS_LIB}/hook_emit_append.py"
 if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
     # OMN-20110: both emits run in the foreground through the bounded runner:
-    # own process group, a time budget, the group killed on a miss, a
-    # blocking exit naming the cause and one operator alarm per episode.
+    # own process group, a time budget, the group killed on a miss, one
+    # warning line naming the cause and one operator alarm per episode, and
+    # never a stopped tool call.
     # Never backgrounded or disowned again -- that is how ten thousand stuck
     # emitters were orphaned to ppid 1 on 2026-09-29 with nothing reporting it.
     source "${HOOKS_LIB}/emit_bounded.sh"
@@ -282,7 +283,7 @@ if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
             --cwd "$CWD" \
             --actor "$HOOK_ACTOR_ARG" \
             --turn-id "$TURN_ID" \
-        </dev/null || onex_emit_fail_exit "$INPUT"
+        </dev/null
         # OMN-19551: full-content capture, AFTER the metadata append above and
         # in the same backgrounded subshell, so the content record reads the
         # turn that append just stamped. The hook input goes on stdin, never on
@@ -301,8 +302,7 @@ if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
                 --session-id "$SESSION_ID" \
                 --cwd "$CWD" \
                 --actor "$HOOK_ACTOR_ARG" \
-                --turn-id "$TURN_ID" \
-                || onex_emit_fail_exit "$INPUT"
+                --turn-id "$TURN_ID"
         fi
 fi
 

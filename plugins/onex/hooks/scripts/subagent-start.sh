@@ -52,9 +52,6 @@ if command -v jq >/dev/null 2>&1; then
 fi
 
 # Build compact conventions bundle (~50 lines, high-signal)
-# Phase 1: hardcoded in hook script. Future: move to versioned artifact
-# (plugins/onex/conventions/onex-conventions.md) so SubagentStart does not
-# drift from platform policy as conventions evolve.
 CONVENTIONS="## ONEX Conventions (injected by SubagentStart)
 
 ### Architecture
@@ -68,10 +65,8 @@ CONVENTIONS="## ONEX Conventions (injected by SubagentStart)
 - Python 3.12+, uv for all commands (uv run pytest, uv run mypy, uv run ruff)
 - PEP 604 unions: X | Y (not Optional[X] or Union[X, Y])
 - No datetime.now() defaults, no @dataclass, no backwards compat shims
-- No one-off scripts — write permanent tests instead
 
 ### Testing & Quality
-- Tests: every change ships with a unit test — no exceptions
 - Pre-commit hooks must pass; never use --no-verify
 - mypy --strict target; ruff for linting/formatting
 
@@ -79,6 +74,8 @@ CONVENTIONS="## ONEX Conventions (injected by SubagentStart)
 - No git fetch, git pull, git ls-remote or git remote update against GitHub. Read origin/<branch> as it is; for a merge from the last minutes or a PR head branch run: python3 \$OMNI_HOME/omniclaude/plugins/onex/hooks/lib/canonical_clone_sync.py refresh OmniNode-ai/<repo> --branch <branch> --wait, then git -C <worktree> show origin/<branch>:<path>
 - No gh/GitHub MCP reads (gh pr view|list|checks, gh api, curl). python3 \"\$OMNI_PLUGIN_ROOT\"/skills/merge-drain/scripts/pr_state_local.py --pr OmniNode-ai/<repo>#<n>; onex scm pr-view|pr-checks|pr-list <owner>/<repo>#<n>; onex scm job-log <owner>/<repo> --job-id <id>; writes go through onex scm pr-create|pr-edit|pr-ready|pr-comment; a bare gh write is refused from a lane; files: git -C \"\$OMNI_HOME/<repo>\" show origin/<base>:<path>
 - Worktrees only under \$OMNI_HOME/omni_worktrees/<ticket>/<repo>, one literal absolute command: git -C \"\$OMNI_HOME/<repo>\" worktree add \"\$OMNI_HOME/omni_worktrees/<ticket>/<repo>\" -b <branch> <sha>; never redefine OMNI_HOME, never commit, checkout, stash, reset or merge inside a canonical clone
+- Heavy runs (more than one focused test file, a build, lint or mypy over a tree) go to the lab, not this host: python3 \"\$OMNI_PLUGIN_ROOT\"/scripts/onex_lab_run.py --lane <lane> --repo <repo> --sha <sha> -- <command>; it refuses above 0.75 load per core (exit 75: report it, never run the command here); a single test file still runs on the host
+- A path argument of git checkout, git restore, git worktree add, pytest or mypy is a literal path and never a shell variable: the guards do not expand \$VAR, \$(...) or loop variables, and refuse what they cannot resolve
 
 ### Safety
 - Never disable safety guardrails (pre-commit, CI gates, review requirements)

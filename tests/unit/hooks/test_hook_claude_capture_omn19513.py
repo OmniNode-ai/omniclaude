@@ -633,14 +633,15 @@ def _run_script(
     return elapsed, marker
 
 
-def test_the_capture_script_is_silent_and_fails_loud_on_a_missed_budget(
+def test_the_capture_script_is_silent_and_never_stops_on_a_missed_budget(
     tmp_path: Path,
 ) -> None:
     # OMN-20110: the capture runs in the foreground inside its budget. The
-    # stand-in takes 5 s against a 2 s budget, so the hook blocks (exit 2),
-    # still prints nothing on stdout, and returns promptly.
+    # stand-in takes 5 s against a 2 s budget, so the hook warns on stderr and
+    # still exits 0 (telemetry never stops work), prints nothing on stdout,
+    # and returns promptly.
     elapsed, marker = _run_script(
-        tmp_path, {"hook_event_name": "SubagentStop", "session_id": "s"}, expect_rc=2
+        tmp_path, {"hook_event_name": "SubagentStop", "session_id": "s"}, expect_rc=0
     )
     assert elapsed < 5.0
     assert marker.read_text().splitlines()[0].endswith("hook_claude_capture.py")

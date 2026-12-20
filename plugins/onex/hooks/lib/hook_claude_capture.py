@@ -17,13 +17,9 @@ event is journalled as a ``hook.event`` record through the existing emit
 journal, and the singleton drainer publishes it to
 ``onex.evt.omniclaude.hook-event.v1`` (read from the emit registry, never named here).
 
-Every event carries the lineage the four legacy topics lack: ``session_id``,
-``agent_id`` (null on the main thread), ``agent_type``, ``is_subagent``,
-``parent_tool_use_id``, ``spawn_depth`` and ``workflow_run_id`` from the
-sidecar, ``tool_use_id``, ``prompt_id``, ``turn_id``, and the deterministic
-correlation and causation ids. Subagents share their parent's ``session_id``,
-so ``agent_id`` is the only discriminator between a subagent's tool calls and
-the main thread's.
+Every event carries the lineage the legacy topics lack (session, agent, sidecar,
+tool, prompt and turn ids, correlation and causation ids); ``agent_id`` alone
+tells a subagent's tool calls from the main thread's, which share the session.
 
 Every content field rides this event raw (operator RULING 2026-10-15T04:24:42Z):
 the field name, the value as the harness sent it, its length and a
@@ -51,10 +47,8 @@ Nothing is journalled, and the hook log says why, when:
 
 Why the contract is loaded by file path
 ---------------------------------------
-``import omniclaude.hooks...`` runs the package ``__init__``, which imports
-``omnibase_infra`` and ``aiokafka`` (22 s cold, OMN-19551). The contract module
-needs only ``pydantic``: loaded from its file it costs about 0.16 s, in a
-process the hook has already backgrounded.
+The package ``__init__`` imports ``omnibase_infra`` and ``aiokafka`` (22 s cold,
+OMN-19551); the contract module needs only ``pydantic``, about 0.12 s from its file.
 
 Derived events (OMN-18946)
 --------------------------
@@ -273,12 +267,8 @@ def _recall(entry: Path | None) -> str:
 
 
 def _scan_once(entry: Path | None, parent: Path, leaf: str) -> list[Path]:
-    """Every ``parent/*/leaf`` that exists, sorted, within the scan budget.
-
-    Listing every Workflow run (3,086 at 2.2 s a call) or every project
-    directory (6,471 at 1.3 to 3.3 s) happens once; the hit's parent name, or a
-    miss, is recorded in the index so a later call reads one small file.
-    """
+    """Every ``parent/*/leaf`` that exists, sorted, within the scan budget; the hit's
+    parent name, or a miss, is indexed so a later call reads one small file."""
     deadline = time.monotonic() + SIDECAR_SCAN_BUDGET_S
     found: list[Path] = []
     try:
@@ -328,14 +318,20 @@ def _sidecar_paths(
     session_id: str | None,
     agent_id: str,
     index_dir: Path | None = None,
+    agent_transcript_path: str | None = None,
 ) -> Iterator[Path]:
     """Where the harness writes ``agent-<agent id>.meta.json``, best first.
 
     A Task/Agent spawn writes it to ``<session>/subagents/``, a Workflow agent to
-    ``<session>/subagents/workflows/<run id>/`` (the event's ``workflow_run_id``).
-    The session directory comes from the transcript path, never the harness's
-    project-slug rule. A generator: the caller stops at the first sidecar that reads.
+    ``<session>/subagents/workflows/<run id>/``; the session directory comes from
+    the transcript path. A generator: the caller stops at the first that reads.
+
+    First, before any index read or walk (OMN-20110): an input path that is this
+    agent's own ``agent-<id>.jsonl`` names the sidecar beside it; no other file.
     """
+    for own in (agent_transcript_path, transcript_path):
+        if own and Path(own).name == f"agent-{agent_id}.jsonl":
+            yield Path(own).with_name(f"agent-{agent_id}.meta.json")
     session_dirs: list[Path] = []
     if transcript_path:
         transcript = Path(transcript_path)
@@ -358,6 +354,7 @@ def read_sidecar(
     session_id: str | None,
     agent_id: str | None,
     index_dir: Path | None = None,
+    agent_transcript_path: str | None = None,
 ) -> Any | None:
     """The parsed sidecar for a subagent event, or ``None`` when unreadable.
 
@@ -368,7 +365,9 @@ def read_sidecar(
     """
     if not agent_id:
         return None
-    for path in _sidecar_paths(transcript_path, session_id, agent_id, index_dir):
+    for path in _sidecar_paths(
+        transcript_path, session_id, agent_id, index_dir, agent_transcript_path
+    ):
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -438,6 +437,7 @@ def build_event_payload(
         session_id=_str(session_id),
         agent_id=_str(hook_input.get("agent_id")),
         index_dir=sidecar_index_dir,
+        agent_transcript_path=_str(hook_input.get("agent_transcript_path")),
     )
     result = contract.map_hook_stdin(
         hook_input,
