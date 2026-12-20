@@ -1,8 +1,8 @@
 {
   "TODO Audit": {
-    "reason": "This check-run concluded skipped on two heads and never reported success in the window. The workflow triggers on a pull request being closed and requires the pull request to have merged. It is a post-merge job that a pre-merge poller either does not see or sees as skipped from a non-merge close. Excluding this entry prevents the gate from blocking merges due to a post-merge job that is not relevant to the pre-merge state.",
+    "reason": "Re-argued 2026-12-20 after the 2026-12-20 expiry. The workflow triggers on a pull request being closed and requires the pull request to have merged, so a pre-merge poller never sees a success from it. Fresh reading: the pull request check-run list of omniclaude#3420 at head cf08af6b75348b16496ef7d29d7bfa68bc9e25d2 holds 140 runs and none is named TODO Audit. Excluding this entry keeps the gate from blocking merges on a post-merge job that is not relevant to the pre-merge state.",
     "ticket": "OMN-18970",
-    "added": "2026-09-21",
-    "expires": "2026-12-20"
+    "added": "2026-12-20",
+    "expires": "2027-01-19"
   }
 }
