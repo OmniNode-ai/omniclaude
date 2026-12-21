@@ -88,8 +88,7 @@ dod_evidence:
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn28039-ac4-hook-rev-at-head
     description: >-
-      Deploy probe: the hook block of check-hardcoded-model-config-compute at the checked-out head carries the new core
-      rev; the same grep exits 1 on origin/dev's file before the merge, which carries v0.47.43. The CI Summary
+      Deploy probe: a gh api content read of the pull request branch shows the hook rev; origin/dev's file before the merge carries v0.47.43. The CI Summary
       context and the pre-commit job log of the pull request head are read back through onex scm and recorded on the
       ticket.
     source: manual
@@ -99,8 +98,8 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: >-
-          git show HEAD:.pre-commit-config.yaml | grep -F -e "rev: dev-20261221092308-c0b38edbe005"
-        cwd: ${OMNI_HOME}/omniclaude
+          gh api "repos/OmniNode-ai/omniclaude/contents/.pre-commit-config.yaml?ref=OMN-28039-hardcoded-param-ratchet" --jq .content | base64 -d | grep -F -e "rev: dev-20261221092308-c0b38edbe005"
+        cwd: .
   - id: dod-omn28039-deploy-workflow-core-ref
     description: >-
       Deploy probe: the hardcoded-model-config workflow at the checked-out head passes the new core_ref; the same grep
@@ -112,5 +111,5 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: >-
-          grep -F "core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278" .github/workflows/hardcoded-model-config.yml
-        cwd: ${OMNI_HOME}/omniclaude
+          gh api "repos/OmniNode-ai/omniclaude/contents/.github/workflows/hardcoded-model-config.yml?ref=OMN-28039-hardcoded-param-ratchet" --jq .content | base64 -d | grep -F "core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278"
+        cwd: .
