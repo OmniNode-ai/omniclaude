@@ -1,0 +1,9 @@
+{
+  "name": "omniclaude_work_ledger_reader",
+  "contract_name": "omniclaude_work_ledger_reader",
+  "node_type": "SERVICE",
+  "description": "Bounds of the calls the work-ledger handlers make to the work-ledger reader node (OMN-28039). JSON because the pre-push hook loads work_ledger_rows.py by path with the standard library only. The operator overlay OMNICLAUDE_WORK_LEDGER_READER_TIMEOUT_S replaces the value; no bound is spelled in code.",
+  "reader": {
+    "call_timeout_seconds": 150
+  }
+}

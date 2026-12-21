@@ -401,13 +401,16 @@ repos:
   # .github/workflows/hardcoded-model-config.yml pins; core d7ed23f1 carries
   # the tightened model guard (OMN-21147) and reports 228 findings in this
   # tree. Move this rev with that workflow once those findings are cleared.
-  # OMN-21900: no dev-merge tag carries the validator source of 70f7ceda (the earliest
-  # tag, dev-20261018024445, is already past the tightened guard and reports 24 new
-  # findings here). Release v0.47.43 carries it byte for byte (same
-  # hardcoded_model_config tree, same hook entry), so the rev is that release and the
-  # first_party_ref baseline holds it until the findings are cleared and it moves to a tag.
+  # OMN-28039: the rev is a dev-merge tag that carries the operational-literal families
+  # (O: timeouts, millisecond values, attempts, retries, sleeps; B: budget, limit, max and
+  # cap constants; OMN-21537) and the tightened model guard (OMN-21147). The findings it
+  # reports in this tree are in config/hardcoded_model_config_baseline.yaml, which only
+  # shrinks. Move this rev together with core_ref in
+  # .github/workflows/hardcoded-model-config.yml. Only a contract default may hold a
+  # limit, timeout, retry, interval, batch size, threshold, URL, host, port or model
+  # name; the settings store overrides it and code reads it.
   - repo: https://github.com/OmniNode-ai/omnibase_core
-    rev: v0.47.43
+    rev: dev-20261221092308-c0b38edbe005
     hooks:
       - id: check-hardcoded-model-config-compute
 

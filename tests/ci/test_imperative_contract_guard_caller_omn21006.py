@@ -76,8 +76,10 @@ FINDING_KEYS = (
 # OMN-26353 added the typed parse result to handler_routing_llm.py, so its dead raw_http_inference
 # row moved from line 423 to 438 and its two hardcoded_config rows from 633 and 634 to 662 and 663;
 # no finding was added or dropped.
+# OMN-28039 removed the duplicated publish-timeout constant from action_event_publisher.py, so its
+# dead-module rows moved up by three lines; no finding was added or dropped.
 RECORDED_OCC_FINDING_DIGEST = (
-    "51033d45ee6b10a76601ddeab77636a1cb7893f088ae6ac78ecf2855f5ca502f"
+    "30396bb4488cc1d69f6a20f141a1f06744ccfacb93df8670b116a0cd615efa81"
 )
 
 

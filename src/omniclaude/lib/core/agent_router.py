@@ -378,7 +378,7 @@ class AgentRouter:
         self,
         user_request: str,
         context: dict[str, Any] | None = None,
-        max_recommendations: int = 5,
+        max_recommendations: int = lib_timeouts().agent_router_max_recommendations,
     ) -> list[AgentRecommendation]:
         """
         Route user request to best agent(s).
@@ -621,7 +621,7 @@ class AgentRouter:
         self,
         user_request: str,
         context: dict[str, Any] | None = None,
-        max_recommendations: int = 5,
+        max_recommendations: int = lib_timeouts().agent_router_max_recommendations,
         min_confidence: float = 0.6,
         timeout_ms: int = lib_timeouts().agent_router_route_timeout_ms,
         fallback_to_local: bool = True,

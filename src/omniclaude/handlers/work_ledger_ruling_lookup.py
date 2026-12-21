@@ -22,6 +22,7 @@ from omniclaude.handlers.work_ledger_rows import (
     READER_MODULE,
     LedgerRowsUnavailable,
     reader_interpreter,
+    reader_timeout_s,
 )
 
 _READER_STATUS = re.compile(r"^READER reader=\S+ .*?\bstatus=(?P<status>[\w-]+)", re.M)
@@ -105,7 +106,7 @@ def read_rulings_since(
     *,
     interpreter: str = "",
     environ: Mapping[str, str] | None = None,
-    timeout_s: float = 150.0,
+    timeout_s: float | None = None,
 ) -> list[str]:
     """The rows of :func:`read_rulings_answer`, without the reader's watermark."""
     return read_rulings_answer(
@@ -125,7 +126,7 @@ def read_rulings_answer(
     *,
     interpreter: str = "",
     environ: Mapping[str, str] | None = None,
-    timeout_s: float = 150.0,
+    timeout_s: float | None = None,
 ) -> ModelLookupAnswer:
     """The lane's newest CLAIM row, then the RULING rows and the lane's ACK rows since it (OMN-18645).
 
@@ -136,6 +137,10 @@ def read_rulings_answer(
     :class:`LedgerLookupUnavailable` naming a timeout, missing state or a crash.
     """
     env = dict(os.environ if environ is None else environ)
+    try:
+        bound = reader_timeout_s(env, timeout_s)
+    except LedgerRowsUnavailable as exc:
+        raise LedgerLookupUnavailable("crash", str(exc)) from exc
     python = reader_interpreter(env, interpreter)
     if not python:
         raise LedgerLookupUnavailable(
@@ -151,13 +156,13 @@ def read_rulings_answer(
             capture_output=True,
             text=True,
             env=env,
-            timeout=timeout_s,
+            timeout=bound,
             check=False,
         )
     except TimeoutExpired as exc:
         raise LedgerLookupUnavailable(
             "timeout",
-            f"the reader node did not answer within its {timeout_s:g} s bound",
+            f"the reader node did not answer within its {bound:g} s bound",
         ) from exc
     except (OSError, SubprocessError) as exc:
         raise LedgerLookupUnavailable(

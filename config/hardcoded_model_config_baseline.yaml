@@ -9,42 +9,1019 @@
 # values (family R) are never admitted. Entries are keyed by line content
 # (sha1 of the stripped line), not by line number.
 #
+# Burn-down (OMN-28039): the entries of families O, G, F, P, S, H and B are the
+# measured findings of the core revision this file was adopted at. Each is a
+# parameter that belongs in a contract default, overridable in the settings store;
+# moving one into its contract removes its entry here.
+#
 # Regenerate only to SHRINK it:
 #   python -m omnibase_core.validation.hardcoded_model_config.runtime_hardcoded_model_config \
 #     --all --baseline <this file> --write-baseline
 
 schema_version: 1
 entries:
+  - path: .github/workflows/auto-merge.yml
+    family: O
+    content_sha1: 327b9cd72db34c9b4e73bbb2be162f7364e25631
+  - path: .github/workflows/canonical-inference-gate.yml
+    family: G
+    content_sha1: 9192ef97bbb74da1e45d76bf05a475feb1c19e3e
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 3938a9238c06db4cab6c3a4ede29cd2936daa179
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 3fe5753374676e548239b4d85a88f1cc3c1c4924
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 4819f59f6373a506b5f7148349bde16ee9c219ff
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 5b52b8cb405b7241ea466acb30bcae73d383e63d
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 6d7198600b9a9a83d51ecea5937aab3ad8941a61
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 85940d105ca58bab87161172b0c05629a8e6aea9
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 85a73627b65833a4f7e8110d247ab3635ee0df9b
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 85a73627b65833a4f7e8110d247ab3635ee0df9b
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: 9547de473ce2b74ef1b8f589e7a3a0498616cbb8
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: cc2f15634da21bca2c065fb93c4896606fa59f76
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: fde5a0ec77242a020136740beee7836258e80256
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: fde5a0ec77242a020136740beee7836258e80256
+  - path: .github/workflows/ci.yml
+    family: G
+    content_sha1: fde5a0ec77242a020136740beee7836258e80256
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: 463c90bda1f76dff12d18bf54046514504807aeb
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: 463c90bda1f76dff12d18bf54046514504807aeb
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: 657d54b1c6f3d59de69726c3eccfce5e6cd7c102
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: 9202c698925b780ad2dc5ed83070b28841177335
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: 9202c698925b780ad2dc5ed83070b28841177335
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: aeb22b5620847955519c7893e747c0ee07fe9983
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: aeb22b5620847955519c7893e747c0ee07fe9983
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: aeb22b5620847955519c7893e747c0ee07fe9983
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: aeb22b5620847955519c7893e747c0ee07fe9983
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: aeb22b5620847955519c7893e747c0ee07fe9983
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: af6afadbf1b3f504b810b438f08c7c69adea2b6b
+  - path: .github/workflows/ci.yml
+    family: O
+    content_sha1: d8fc26be3d6a536f88bc52009b0c224686f4dc1b
+  - path: .github/workflows/contract-validation.yml
+    family: G
+    content_sha1: 3fe5753374676e548239b4d85a88f1cc3c1c4924
+  - path: .github/workflows/contract-validation.yml
+    family: O
+    content_sha1: 463c90bda1f76dff12d18bf54046514504807aeb
+  - path: .github/workflows/hardcoded-model-config-reusable.yml
+    family: G
+    content_sha1: 1430d9b578b1aebffe150d88ffcd5775ab441ddc
+  - path: .github/workflows/hostile-reviewer.yml
+    family: G
+    content_sha1: 0709ecac56c9e9d2d550bf8ae488a7c92045c1d9
+  - path: .github/workflows/hostile-reviewer.yml
+    family: G
+    content_sha1: 09b4eb725577d1925b2634369092acd58d9a1325
+  - path: .github/workflows/hostile-reviewer.yml
+    family: G
+    content_sha1: b714220933259996950107ccac0cd70c1c192d70
+  - path: .github/workflows/hostile-reviewer.yml
+    family: O
+    content_sha1: 3d2da36ad9e340e8b2fc050e623172f2bd58dfa5
+  - path: .github/workflows/hostile-reviewer.yml
+    family: O
+    content_sha1: 463c90bda1f76dff12d18bf54046514504807aeb
+  - path: .github/workflows/hostile-reviewer.yml
+    family: O
+    content_sha1: 657d54b1c6f3d59de69726c3eccfce5e6cd7c102
+  - path: .github/workflows/hostile-reviewer.yml
+    family: O
+    content_sha1: e58e841595a78859604e7376b050d04fe72fd1fc
+  - path: .github/workflows/hostile-reviewer.yml
+    family: O
+    content_sha1: f1e1b770a151b71152ac476b66b261c2c0f9491a
+  - path: .github/workflows/no-faked-boundary.yml
+    family: O
+    content_sha1: d8fc26be3d6a536f88bc52009b0c224686f4dc1b
+  - path: .github/workflows/onboarding-verify.yml
+    family: O
+    content_sha1: abf6b3e1472daf991ee76d4829db52ef49551ce4
+  - path: .github/workflows/onex-schema-compat.yml
+    family: O
+    content_sha1: 9202c698925b780ad2dc5ed83070b28841177335
+  - path: .github/workflows/pin-resolvability-gate.yml
+    family: O
+    content_sha1: 449b93bc61846f5fc788531f63646d46085c1461
+  - path: .github/workflows/product-readiness-shadow.yml
+    family: O
+    content_sha1: 657d54b1c6f3d59de69726c3eccfce5e6cd7c102
+  - path: .github/workflows/public-skill-hygiene.yml
+    family: O
+    content_sha1: 463c90bda1f76dff12d18bf54046514504807aeb
+  - path: .github/workflows/receipt-honesty.yml
+    family: G
+    content_sha1: d94a4402f529f03021ebe52bcb6fc9f6de9d8146
+  - path: .github/workflows/route-runner-reusable.yml
+    family: O
+    content_sha1: f79e5448bede994d2b51fb038bb3775b27a6b77b
+  - path: .github/workflows/sibling-lock-refresh.yml
+    family: G
+    content_sha1: 85940d105ca58bab87161172b0c05629a8e6aea9
+  - path: .github/workflows/sibling-lock-refresh.yml
+    family: G
+    content_sha1: e3b284e17cd0b8f3b6a8188343ed1d3400ceaee8
+  - path: .github/workflows/url-authority-gate.yml
+    family: G
+    content_sha1: 6871ff267dfa390b833db806499641fed168b3ae
+  - path: .github/workflows/url-authority-gate.yml
+    family: G
+    content_sha1: 852bb193596e5929a212c897118edab24ca46c61
+  - path: .github/workflows/validate-validator-requirements.yml
+    family: O
+    content_sha1: d8fc26be3d6a536f88bc52009b0c224686f4dc1b
+  - path: .onex/baselines/first_party_ref.yaml
+    family: G
+    content_sha1: 67320228d75ac24c60635c791572e5c393935894
+  - path: .onex/baselines/first_party_ref.yaml
+    family: G
+    content_sha1: 92f1a364d1f439872f14424b977236ec5a349a4c
+  - path: consumers/agent_actions_consumer.py
+    family: F
+    content_sha1: 9f7a193aa6ee5017698c96dfc3aa88d14e425cb0
+  - path: consumers/agent_actions_consumer.py
+    family: O
+    content_sha1: 0cd2a5fbdec1c3e79e555ba176e2c863e595fd55
+  - path: consumers/agent_actions_consumer.py
+    family: O
+    content_sha1: 3432772456c279ac9929f45175609050609779a0
+  - path: consumers/agent_actions_consumer.py
+    family: O
+    content_sha1: 3ed0e47f290eb7abdeb6346338c9b5076a4ff670
+  - path: consumers/agent_actions_consumer.py
+    family: O
+    content_sha1: b5da5b0b0db4d2920fe332da83166ccaa610d467
+  - path: consumers/agent_actions_consumer.service
+    family: G
+    content_sha1: beef4345caa51b655b22a00654fbe5307b25d475
+  - path: consumers/agent_actions_consumer.service
+    family: O
+    content_sha1: b998b4df3f862adbba3e5f210d58e131ab3fb604
+  - path: deployment/Dockerfile
+    family: O
+    content_sha1: 17f01c7ec13a6fcad11e9f9a00d2c74204d40612
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 077c8e306b856aa5e31c3e1771a6667e8d032fee
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 0c6c9a7ddb75b88f92213c5252d67861a11a7fbe
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 0d94e58e04cf276c9dd7af355faf3e9af1e51dc0
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 2b846e705ce14a52b1533d610c63dfe0a4a3513d
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 2c885338afdcc3bd465996c6b473a99115c17649
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 32cdf0907d046ae3389a1bff37cac7c0c1bcc38d
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 32cdf0907d046ae3389a1bff37cac7c0c1bcc38d
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 6dc1509716ea16840d632a93213a737ee3487a38
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 787d996f5f7ceb0e85d4a80d752a79c3b509c98a
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: 78fe30ff2736f702b408a4ba82afbd457e326cfb
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: b2cf05b26f8fbc6383b8640f7681c40c76e3e804
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: b3557b3fd83d7b7cb97318efe045e1eb3335373b
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: b68396aa4efd3781dcbe91e6ac00fa0567051606
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: ba1c96e8b1f951ffdd2d5529afc945961b78ebe4
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: cbf3a798c3899bd592a920a61f1cec11f6ecaa30
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: cc0da048523cae9637dc17773ad037109942acad
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: cc7d91f2a4711e2ada9692bf3b0b89730624e21f
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: db46d5bc0f7c841f3a2973c8d9506e7f3a599a41
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: db46d5bc0f7c841f3a2973c8d9506e7f3a599a41
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: df8877b52d89f5be6f42f3c22c8b48abf5dc1abf
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: f2825413ad39f8ab224c37697cb0f143da70e492
+  - path: examples/config-overlays/claude-providers.example.json
+    family: M
+    content_sha1: f539bc6edbe339c0ee16093214dd0ae6d6c2bad3
+  - path: monitoring/prometheus/prometheus.yml
+    family: O
+    content_sha1: 269cf8cee3e57da3418d76e3eaacd454564d2b8b
+  - path: plugins/.claude-plugin/marketplace.json
+    family: G
+    content_sha1: 8f3915730e572bdafe1ebcf45013a4926eff7cd6
+  - path: plugins/onex-delegate/.claude-plugin/plugin.json
+    family: G
+    content_sha1: 43269298bceaa42d8a20a600b176969cae464639
+  - path: plugins/onex/.claude-plugin/plugin.json
+    family: G
+    content_sha1: 43269298bceaa42d8a20a600b176969cae464639
+  - path: plugins/onex/_bin/ci-status.sh
+    family: O
+    content_sha1: aeb738c90f3ae12a9ff0cbcc833c45aaaf4b0360
+  - path: plugins/onex/agents/configs/address-pr-comments.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/agent-address-pr-comments.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/agent-epic-worker.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/agent-observability.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/agent-registry.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/agent-task-verifier.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/api-architect.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/ast-generator.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/code-quality-analyzer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/commit.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/content-summarizer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/context-gatherer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/contract-driven-generator.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/contract-validator.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/debug-database.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/debug-intelligence.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/debug-log-writer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/debug.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/devops-infrastructure.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/documentation-architect.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/documentation-indexer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/frontend-developer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/intelligence-initializer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/multi-step-framework.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/omniagent-batch-processor.yaml
+    family: O
+    content_sha1: 6a69976254bf8ba953786d49f7b8df566ec448f2
+  - path: plugins/onex/agents/configs/omniagent-batch-processor.yaml
+    family: O
+    content_sha1: fbce9a803e9153345429eea97d0a572cdfb9ace4
+  - path: plugins/onex/agents/configs/omniagent-batch-processor.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/omniagent-smart-responder.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/onex-coordinator.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/onex-readme.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/overnight-automation.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/parameter-collector.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/performance.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/pr-create.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/pr-review.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/pr-ticket-writer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/pr-workflow.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/production-monitor.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/python-fastapi-expert.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/quota-optimizer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/rag-query.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/rag-update.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/repository-crawler-claude-code.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/repository-crawler.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/repository-setup.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/research.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/security-audit.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/structured-logging.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/testing.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/ticket-manager.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/type-validator.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/ui-testing.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/velocity-log-writer.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/velocity-tracker.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/agents/configs/workflow-generator.yaml
+    family: T
+    content_sha1: 709ebf3e5b3c3e1e9d65eb5b5f84e0593171948e
+  - path: plugins/onex/hooks/config/contract_agent_routing.yaml
+    family: T
+    content_sha1: 022610768b798ba5d9b84f13722dade5d56913a6
+  - path: plugins/onex/hooks/config/contract_agent_routing.yaml
+    family: T
+    content_sha1: 022610768b798ba5d9b84f13722dade5d56913a6
+  - path: plugins/onex/hooks/config/contract_agent_routing.yaml
+    family: T
+    content_sha1: 5adc2dad4a49ddb06527dff3c0aca7b9a88b1706
+  - path: plugins/onex/hooks/config/contract_agent_routing.yaml
+    family: T
+    content_sha1: af98baaef1339d2bc86e92751da793b240b9a6d0
   - path: plugins/onex/hooks/config/model_router_hook.yaml
     family: M
     content_sha1: 1e0041e12656d3c8946c84be778adfd0f4bd89e2
+  - path: plugins/onex/hooks/contracts/hook_actor_envelope.yaml
+    family: N
+    content_sha1: c9bfdf1a9208f859aab71f2b7d543b1ced9c5b93
+  - path: plugins/onex/hooks/contracts/hook_actor_envelope.yaml
+    family: N
+    content_sha1: c9bfdf1a9208f859aab71f2b7d543b1ced9c5b93
   - path: plugins/onex/hooks/lib/actor_line_guard.py
     family: M
     content_sha1: 9e171b55fa0ee38eecdbf43fc183a8ba9849544b
+  - path: plugins/onex/hooks/lib/agent_result_verifier_runner.py
+    family: O
+    content_sha1: 8659fd6bb5f98949a0c01b439e7355046feaeb6f
+  - path: plugins/onex/hooks/lib/agentic_loop.py
+    family: O
+    content_sha1: 7f5be58dd4f630eec5b6d10eb984ad2cb563504c
+  - path: plugins/onex/hooks/lib/agentic_loop.py
+    family: O
+    content_sha1: 7f5be58dd4f630eec5b6d10eb984ad2cb563504c
+  - path: plugins/onex/hooks/lib/agentic_tools.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: plugins/onex/hooks/lib/agentic_tools.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: plugins/onex/hooks/lib/agentic_tools.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: plugins/onex/hooks/lib/agentic_tools.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: plugins/onex/hooks/lib/architecture_handshake_injector.py
+    family: F
+    content_sha1: 62330e81a90bf8ec394ffd34d415788bef96cc0a
+  - path: plugins/onex/hooks/lib/auth_gate_adapter.py
+    family: F
+    content_sha1: 373689d304be11280639a38719cfe2261027a8b3
+  - path: plugins/onex/hooks/lib/bash_guard.py
+    family: F
+    content_sha1: 8c43e0f79c19a8d15adc36866bbc01a8f15071e4
+  - path: plugins/onex/hooks/lib/bash_guard.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: plugins/onex/hooks/lib/bash_guard.py
+    family: O
+    content_sha1: bdd980a061f2f479630b322e0c604bb37db7e3e1
+  - path: plugins/onex/hooks/lib/bash_guard.py
+    family: O
+    content_sha1: eebb4ad66157ce3885447b2a0ba2e67a581fd7b2
+  - path: plugins/onex/hooks/lib/blocked_notifier.py
+    family: O
+    content_sha1: a55a6b03b2f5a9f4419daa9224a84dcaa30185cb
+  - path: plugins/onex/hooks/lib/branch_protection_verifier.py
+    family: O
+    content_sha1: be37c29cd7f64a125c59a53b6a06b0cc10ce4544
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: B
+    content_sha1: c2559cad9e7fde7f67830b2771a9b9eb7cb14123
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: F
+    content_sha1: 18bafbd865fe366f9da0acbd5c9fdb1fdad6ca38
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: F
+    content_sha1: 2747cbc2b29f1202eb15c01592df93c28294841d
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: F
+    content_sha1: 7c1a603cbd0db0f53dd620ed60bd64e362dd7ed1
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: F
+    content_sha1: 88b8c28c1466451a1373a17232c6940603a5d902
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: O
+    content_sha1: 38d2b7c964b563bd5574a5d6d454f51eeb25c594
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: O
+    content_sha1: 4f2df44ccaecdc6bb97f62328199a47a502408a9
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: O
+    content_sha1: 4f2df44ccaecdc6bb97f62328199a47a502408a9
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: O
+    content_sha1: 9b13d987cd3c8371d220170bd0594e9837ccb968
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: O
+    content_sha1: a445f4aa618e82d0f4c06dc520d03b8439a4e027
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: O
+    content_sha1: a45486c72cc54605c88f8a22c1b8975fb14c11ff
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: O
+    content_sha1: b6e75c5776775fde35888447cce1b9cc37603505
+  - path: plugins/onex/hooks/lib/canonical_clone_sync.py
+    family: O
+    content_sha1: ccd96c5a32e94c7ff07e6269f0a8cb654e97db07
   - path: plugins/onex/hooks/lib/capability_probe.py
     family: E
     content_sha1: 4132b525ea353f73adb513c3e2f13c0cda83a84c
+  - path: plugins/onex/hooks/lib/capability_probe.py
+    family: O
+    content_sha1: 1afe842cdf8c9f5f2e9d3342f21d91f9a0d412e3
+  - path: plugins/onex/hooks/lib/capability_probe.py
+    family: O
+    content_sha1: 680581f923de657722f58c4962cb8cd915ba3d17
+  - path: plugins/onex/hooks/lib/capability_probe.py
+    family: O
+    content_sha1: 9f7fc246a12fafdbacbe1fda6274d3cc019af786
+  - path: plugins/onex/hooks/lib/capability_probe.py
+    family: O
+    content_sha1: b63d95eb65c86fac116e09b7137615f7b2a716aa
+  - path: plugins/onex/hooks/lib/capability_probe.py
+    family: O
+    content_sha1: fe5d4dd90dd15d8d9bc0c56fcb4955fb3031906e
   - path: plugins/onex/hooks/lib/code_graph_query.py
     family: E
     content_sha1: db19f422ef378b02cfe421c6b61bbde2e750dd16
+  - path: plugins/onex/hooks/lib/code_graph_query.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: plugins/onex/hooks/lib/code_graph_query.py
+    family: O
+    content_sha1: 6a985c147f60ea6af1fb373edf4cef07ad9c51c4
+  - path: plugins/onex/hooks/lib/code_graph_query.py
+    family: O
+    content_sha1: 6a985c147f60ea6af1fb373edf4cef07ad9c51c4
+  - path: plugins/onex/hooks/lib/combined_injector.py
+    family: F
+    content_sha1: 62330e81a90bf8ec394ffd34d415788bef96cc0a
   - path: plugins/onex/hooks/lib/context_injection_wrapper.py
     family: E
     content_sha1: 7be3669c73a96f1fed76fdb843dd4f697c403cce
+  - path: plugins/onex/hooks/lib/context_injection_wrapper.py
+    family: O
+    content_sha1: 815d978added57296e314902e72110f95eeaaae3
   - path: plugins/onex/hooks/lib/cost_accounting.py
     family: M
     content_sha1: 43602e25a054e5ca657055204e7feee99bc587bc
+  - path: plugins/onex/hooks/lib/credential_rotation_guard.py
+    family: F
+    content_sha1: f7d2393e4bb1cfa467b859f518ffab65967d5602
+  - path: plugins/onex/hooks/lib/credential_rotation_guard.py
+    family: O
+    content_sha1: 14871754e4c39c8d65778d83fabc05774d628b16
+  - path: plugins/onex/hooks/lib/cross_repo_detector.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: plugins/onex/hooks/lib/delegation_daemon.py
+    family: F
+    content_sha1: 5b0f78d49ec71019e4c2ae278fef5590f47546a6
+  - path: plugins/onex/hooks/lib/delegation_daemon.py
+    family: F
+    content_sha1: be7f01dbdb94f57d0ad3a50efe27b8893fbbcab0
+  - path: plugins/onex/hooks/lib/delegation_rule_loader.py
+    family: F
+    content_sha1: 7a86007ea0e10d6289cd002a343413eb8163e31c
+  - path: plugins/onex/hooks/lib/emit_bounded.sh
+    family: O
+    content_sha1: 8b4a62b48836a336dfb412ec33e2f4ebf3029dfd
+  - path: plugins/onex/hooks/lib/emit_client_wrapper.py
+    family: F
+    content_sha1: a2cd1201e8d43f983b8ffa7d7ffeee2953c538d8
+  - path: plugins/onex/hooks/lib/emit_client_wrapper.py
+    family: O
+    content_sha1: e03e8fb5cc4d8eea5f4a0aa276772d2198380ca4
+  - path: plugins/onex/hooks/lib/emit_client_wrapper.py
+    family: O
+    content_sha1: e0d2039811c90cce947f47af8461b9f6f025bde1
+  - path: plugins/onex/hooks/lib/epic_milestone_notifier.py
+    family: O
+    content_sha1: afe891de9f7be39151c5d048af9e890b43b80fda
+  - path: plugins/onex/hooks/lib/git_stash_guard.py
+    family: F
+    content_sha1: f7d2393e4bb1cfa467b859f518ffab65967d5602
+  - path: plugins/onex/hooks/lib/hook_claude_capture.py
+    family: F
+    content_sha1: 0259e00b506ffc8472eeb35945d8a0a08105df84
+  - path: plugins/onex/hooks/lib/hook_content_capture.py
+    family: F
+    content_sha1: 4a75d15e83fb533b6284064c8174d8b6c2514231
+  - path: plugins/onex/hooks/lib/hook_content_capture.py
+    family: O
+    content_sha1: 5202e73780934d2176b40fdc0efa486cb41f5a5d
+  - path: plugins/onex/hooks/lib/hook_delegation_telemetry.py
+    family: F
+    content_sha1: 6fc91225b5289ce2fa0db2bad5813a4edd512fea
+  - path: plugins/onex/hooks/lib/hook_emit_bounded.py
+    family: O
+    content_sha1: 9badad89d18a326d3f3a685fc73ec5d7bd2d2cb8
+  - path: plugins/onex/hooks/lib/hook_emit_bus.py
+    family: O
+    content_sha1: f8a11dcf52917daf8c7dbfd188cc5aa7868618c3
+  - path: plugins/onex/hooks/lib/hook_emit_drainer.py
+    family: B
+    content_sha1: be723a977923fe2e65a40dd03a3ee8da378ee6ac
+  - path: plugins/onex/hooks/lib/hook_emit_health.py
+    family: F
+    content_sha1: 27525260d46542bcac0e91a3c2c368e2524c10fc
+  - path: plugins/onex/hooks/lib/hook_emit_journal.py
+    family: F
+    content_sha1: fb8313fc21473d6c56625f3d5a255cd4216666ef
+  - path: plugins/onex/hooks/lib/hook_event_adapter.py
+    family: O
+    content_sha1: 517b5e51c7f88561039393fe146d0356d1d0bdc8
+  - path: plugins/onex/hooks/lib/hook_lane_attribution.py
+    family: F
+    content_sha1: 0259e00b506ffc8472eeb35945d8a0a08105df84
+  - path: plugins/onex/hooks/lib/lane_liveness.py
+    family: F
+    content_sha1: 31afb746d205c1032cd321487d9955599a39fb8d
+  - path: plugins/onex/hooks/lib/lane_liveness.py
+    family: O
+    content_sha1: 81f09543274dbc110875da472ca716e36f93938a
+  - path: plugins/onex/hooks/lib/lane_termination_guard.py
+    family: O
+    content_sha1: 05e484422e34945ee0bac3dbeaa7bc2c7b5f76f2
+  - path: plugins/onex/hooks/lib/latency_guard.py
+    family: O
+    content_sha1: 541a9b3a2e958212088d3019fe2e4326a5a7afe1
+  - path: plugins/onex/hooks/lib/linear_done_verify.py
+    family: O
+    content_sha1: 5933798e88675f20ad38cb2100ee212d4a672a46
+  - path: plugins/onex/hooks/lib/linear_done_verify.py
+    family: O
+    content_sha1: 8bd28d1646c69da08bdf9b5253a3e2efa0b127d0
+  - path: plugins/onex/hooks/lib/linear_done_verify.py
+    family: O
+    content_sha1: af86dea6c930d584d08235837e85e3f5d22c9a63
+  - path: plugins/onex/hooks/lib/metadata_extractor.py
+    family: O
+    content_sha1: 64b972bdd380bb901ea7a55fc80a21981bb4c2ce
+  - path: plugins/onex/hooks/lib/metadata_extractor.py
+    family: O
+    content_sha1: 64b972bdd380bb901ea7a55fc80a21981bb4c2ce
   - path: plugins/onex/hooks/lib/model_router_hook.py
     family: M
     content_sha1: c72c25a71abafdd25699c1580c2fbc05d1e0ebea
+  - path: plugins/onex/hooks/lib/node_ci_repair_effect.py
+    family: F
+    content_sha1: 53b72eae558869ec83ed4ce5155bb0c82094b54e
+  - path: plugins/onex/hooks/lib/node_ci_repair_effect.py
+    family: O
+    content_sha1: 38d2b7c964b563bd5574a5d6d454f51eeb25c594
+  - path: plugins/onex/hooks/lib/node_ci_repair_effect.py
+    family: O
+    content_sha1: 6157f181d0d481d93f4a3f11b46da4f584d00060
+  - path: plugins/onex/hooks/lib/overseer_foreground_block.py
+    family: F
+    content_sha1: 3c778a663bc4a8bf51d1686d0f4fcf92ffb39150
+  - path: plugins/onex/hooks/lib/overseer_foreground_block.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: plugins/onex/hooks/lib/pattern_cache.py
+    family: O
+    content_sha1: 985dfd77137b8e0a93e36e79f7f89f33ad449ea5
+  - path: plugins/onex/hooks/lib/pattern_enforcement.py
+    family: O
+    content_sha1: 356baea9c07a3aec55f955fc52c663249825bdb4
+  - path: plugins/onex/hooks/lib/phoenix_otel_exporter.py
+    family: O
+    content_sha1: 4f574d2a3875e89ca39038947b3ec7f7dc5c2848
+  - path: plugins/onex/hooks/lib/phoenix_otel_exporter.py
+    family: O
+    content_sha1: 72fca75b51ca8e20e89f7931e5573e03d05f966d
+  - path: plugins/onex/hooks/lib/pipeline_slack_notifier.py
+    family: O
+    content_sha1: a45b2e4514787929049954cced2716c7f17b7e4d
+  - path: plugins/onex/hooks/lib/plugin_deploy_readback.py
+    family: F
+    content_sha1: ca48db9dc4f60474165d764fdc0d9911009c0da7
+  - path: plugins/onex/hooks/lib/plugin_deploy_readback.py
+    family: O
+    content_sha1: 5a6a7a655b23d0ae9b1a4b908302c4a8da3e96df
+  - path: plugins/onex/hooks/lib/plugin_deploy_readback.py
+    family: O
+    content_sha1: f25d9d3418a38c922e31a6904001b1096b8b4133
+  - path: plugins/onex/hooks/lib/post_tool_metrics.py
+    family: O
+    content_sha1: a659040128d2fc0aabe1b104ed8042c18420eb41
+  - path: plugins/onex/hooks/lib/pr_body_stamp_guard.py
+    family: O
+    content_sha1: 66ccb769f9206e34567ba52be4182f51fbd566a2
+  - path: plugins/onex/hooks/lib/pr_body_stamp_guard.py
+    family: O
+    content_sha1: b5307e7fd9a0fbb8e8cbad70e5c87cbe65e7be17
+  - path: plugins/onex/hooks/lib/preflight_reality_check.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: plugins/onex/hooks/lib/prepush_validator.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: plugins/onex/hooks/lib/prepush_validator.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: plugins/onex/hooks/lib/prepush_validator.py
+    family: O
+    content_sha1: dd416f94a891a40b354e16b21b12cb50c23da89a
+  - path: plugins/onex/hooks/lib/prose_command_substitution_guard.py
+    family: F
+    content_sha1: 41957a74f490f4d7be9d1746dabb07c7c91d2704
+  - path: plugins/onex/hooks/lib/publish_intelligence_request.py
+    family: O
+    content_sha1: b75a778f6574b697c52ba8077ee114f4345438be
+  - path: plugins/onex/hooks/lib/route_via_events_wrapper.py
+    family: O
+    content_sha1: 2949f38a52356df76e93338a921d14a8e0bc8931
+  - path: plugins/onex/hooks/lib/route_via_events_wrapper.py
+    family: O
+    content_sha1: 42a4fab5f1a2eccfca276aebafe894c23f1ae89a
+  - path: plugins/onex/hooks/lib/route_via_events_wrapper.py
+    family: O
+    content_sha1: a76cb5215d60e90cae546917b8fdd31b526cc4f6
+  - path: plugins/onex/hooks/lib/route_via_events_wrapper.py
+    family: O
+    content_sha1: efbf95e541e285d776eec2feb2a2dfc0a62a924e
+  - path: plugins/onex/hooks/lib/session_marker.py
+    family: F
+    content_sha1: 58b14293d09ffe93189c1d0a032592469ccaab41
+  - path: plugins/onex/hooks/lib/shadow_validation.py
+    family: O
+    content_sha1: 38aafcf6b1a4259d10c93e9828c4d3c4588e99f7
+  - path: plugins/onex/hooks/lib/static_context_snapshot.py
+    family: F
+    content_sha1: 54f0408ecc5b34ff61af30e17d6666102f027d70
+  - path: plugins/onex/hooks/lib/static_context_snapshot.py
+    family: O
+    content_sha1: 64b972bdd380bb901ea7a55fc80a21981bb4c2ce
+  - path: plugins/onex/hooks/lib/static_context_snapshot.py
+    family: O
+    content_sha1: 7381026d03c3b61c9edc7e9749fa72d7e44056be
+  - path: plugins/onex/hooks/lib/static_context_snapshot.py
+    family: O
+    content_sha1: 7381026d03c3b61c9edc7e9749fa72d7e44056be
+  - path: plugins/onex/hooks/lib/task_boundary_tests.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: plugins/onex/hooks/lib/task_boundary_tests.py
+    family: O
+    content_sha1: 898ba595bfc7d4e89b79d65266bb98e18f2d9bed
+  - path: plugins/onex/hooks/lib/team_lead_foreground_guard.py
+    family: F
+    content_sha1: 09ebfd081e3c803c13ba8b9db293267470558d7b
+  - path: plugins/onex/hooks/lib/team_lead_foreground_guard.py
+    family: F
+    content_sha1: 9497eb641c72fc9e6b2a6de795d0efbd43028653
+  - path: plugins/onex/hooks/lib/terminal_identity.py
+    family: F
+    content_sha1: 2f80ec01d55064a2f342280a6d0bad3ebf577976
+  - path: plugins/onex/hooks/lib/ticket_creation_guard.py
+    family: F
+    content_sha1: aba7ef0c4b7e391c2de272990dfb32778a383454
+  - path: plugins/onex/hooks/lib/ticket_creation_guard.py
+    family: F
+    content_sha1: aba7ef0c4b7e391c2de272990dfb32778a383454
+  - path: plugins/onex/hooks/lib/ticket_creation_guard.py
+    family: F
+    content_sha1: b5a65dc5181a2ef601ff5151af2357b6fb6214ab
+  - path: plugins/onex/hooks/lib/ticket_creation_guard.py
+    family: F
+    content_sha1: f7d2393e4bb1cfa467b859f518ffab65967d5602
+  - path: plugins/onex/hooks/lib/ticket_creation_guard.py
+    family: O
+    content_sha1: 142334fcdea6e14a5aeeb85fa3626360c8d09436
+  - path: plugins/onex/hooks/lib/utilization_detector.py
+    family: O
+    content_sha1: 7745858d55d6236cc047dc506373f2f70df70c1a
+  - path: plugins/onex/hooks/lib/workflow_model_guard.py
+    family: F
+    content_sha1: 058ac7e8abb2e6728bd336ddf517fbe08103b8fe
+  - path: plugins/onex/hooks/lib/workflow_model_guard.py
+    family: F
+    content_sha1: 62b6e4019d9ead3847a20dab066543cf03625ccc
+  - path: plugins/onex/hooks/lib/worktree_manager.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: plugins/onex/hooks/lib/worktree_manager.py
+    family: O
+    content_sha1: 7f1f07d87eb7b4ff0afeb874d9848924ccd5806b
+  - path: plugins/onex/hooks/lib/worktree_manager.py
+    family: O
+    content_sha1: c9f9db3fb71aadb5ca1099e43a7f9a545378f3dc
+  - path: plugins/onex/hooks/scripts/pre_tool_use_permissions.py
+    family: F
+    content_sha1: 31078ed57dd8a8b53675c71f939d4d946836fd72
+  - path: plugins/onex/hooks/scripts/pre_tool_use_permissions.py
+    family: O
+    content_sha1: d50af74a27988c6836dc920c14b5ae63ef71ace6
+  - path: plugins/onex/hooks/scripts/session-start.sh
+    family: O
+    content_sha1: 765d69a961658a9ab3198519b37baadf97e75d8a
+  - path: plugins/onex/hooks/scripts/session-start.sh
+    family: O
+    content_sha1: 7e6ee5e2fc3561cd2b93bd415af5e5984d21b42f
+  - path: plugins/onex/hooks/scripts/statusline.sh
+    family: O
+    content_sha1: 71362619b91927aaaf998ce9f9e39b9fea7fe876
+  - path: plugins/onex/hooks/scripts/statusline.sh
+    family: O
+    content_sha1: 8611f2a68c26db7df12f7c347babc7ba45c3b6ad
+  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
+    family: O
+    content_sha1: 0990765ab340b706dbfca7e0c377aa82f8767121
+  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
+    family: O
+    content_sha1: 1014a2f14bd0546f6c7fe3faa3382bc5d7d0c3f9
+  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
+    family: O
+    content_sha1: 604a9221b4ad2090502611611db16dac00af8c8b
+  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
+    family: O
+    content_sha1: 64b972bdd380bb901ea7a55fc80a21981bb4c2ce
+  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
+    family: O
+    content_sha1: 764ddbeff055619553ec8aff3c7d67f57393bd06
   - path: plugins/onex/hooks/scripts/test-hooks.sh
     family: M
     content_sha1: 40996d07d356a43bb5edf52a131c2126af22be8d
+  - path: plugins/onex/hooks/scripts/user-prompt-submit.sh
+    family: O
+    content_sha1: 1acf7305d826c6c9e77610a5d895cadd09de58e6
+  - path: plugins/onex/scripts/demo_emit_hook.py
+    family: F
+    content_sha1: 642784bbdda488f428e5bf8d500be046a0dd0dae
+  - path: plugins/onex/scripts/resolve_skill_overlay.py
+    family: F
+    content_sha1: eb8d817d021158bd58af8309a6403cd771a64819
+  - path: plugins/onex/scripts/session_preflight.py
+    family: O
+    content_sha1: 377b9345897efc74171dacbf67978f7ac52031a0
+  - path: plugins/onex/scripts/session_preflight.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: plugins/onex/skills/_bin/_lib/base.py
+    family: O
+    content_sha1: ec1313a344a5e430137e29397fc8e826a2cfd4ec
+  - path: plugins/onex/skills/_bin/_lib/qpm_run.py
+    family: O
+    content_sha1: 231010015a016feaf2dbbf44b282f0bdbcf4ebf7
+  - path: plugins/onex/skills/_bin/_lib/repo_sync_status.py
+    family: F
+    content_sha1: 8dd079886c2fc04a4a18140f1409fae1aa3a4f8e
+  - path: plugins/onex/skills/_bin/_lib/repo_sync_status.py
+    family: O
+    content_sha1: 98dcf908ae4dc997ea61a084a877f58bcef75ce1
+  - path: plugins/onex/skills/_bin/_lib/repo_sync_status.py
+    family: O
+    content_sha1: 98dcf908ae4dc997ea61a084a877f58bcef75ce1
+  - path: plugins/onex/skills/_bin/_lib/repo_sync_status.py
+    family: O
+    content_sha1: 98dcf908ae4dc997ea61a084a877f58bcef75ce1
+  - path: plugins/onex/skills/_bin/_lib/repo_sync_status.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: plugins/onex/skills/_bin/lab-onboarding.sh
+    family: G
+    content_sha1: 71f8747c7c933455ae7b3b4e370a5cfa620bb7f5
+  - path: plugins/onex/skills/_bin/lab-onboarding.sh
+    family: O
+    content_sha1: 32759197f7aa126bb0e6b6a7bcefa07bf36f6337
+  - path: plugins/onex/skills/_bin/lab-onboarding.sh
+    family: O
+    content_sha1: 642618de1bfe68c92e089a092eebb724bb89c0ed
+  - path: plugins/onex/skills/_bin/lab-onboarding.sh
+    family: O
+    content_sha1: 642618de1bfe68c92e089a092eebb724bb89c0ed
+  - path: plugins/onex/skills/_bin/lab-onboarding.sh
+    family: O
+    content_sha1: 940c9b0ea95287335627cd510a1977cb22567431
+  - path: plugins/onex/skills/_lib/begin_day/begin_day.py
+    family: O
+    content_sha1: 7e6b5b12c9c5650a6694621e27ca85ee0e3c15ed
+  - path: plugins/onex/skills/_lib/begin_day/begin_day.py
+    family: O
+    content_sha1: 98dcf908ae4dc997ea61a084a877f58bcef75ce1
+  - path: plugins/onex/skills/_lib/begin_day/begin_day.py
+    family: P
+    content_sha1: 7f6ca76aec242a4c86bac0a3a11820bf8f4a71d7
+  - path: plugins/onex/skills/_lib/decision_store/semantic_check.py
+    family: O
+    content_sha1: e703b22bf4476dfc01cfc063147d7ec851f2b5eb
+  - path: plugins/onex/skills/_lib/dod-evidence-runner/dod_evidence_runner.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: plugins/onex/skills/_lib/dod-evidence-runner/dod_evidence_runner.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: plugins/onex/skills/_lib/dod-evidence-runner/dod_evidence_runner.py
+    family: O
+    content_sha1: 4330acac876b9ac21311d25906f145e451dbd1b8
+  - path: plugins/onex/skills/_lib/gather_github_stats/gather_stats.py
+    family: O
+    content_sha1: 420e7ce7b7e1eaa8420db45afca0402994b8816a
+  - path: plugins/onex/skills/_lib/gather_github_stats/gather_stats.py
+    family: P
+    content_sha1: 1e252cd72fd1a1dcee51e0f9766db2690546f609
+  - path: plugins/onex/skills/_lib/request_agent_routing/execute_direct.py
+    family: F
+    content_sha1: cd85923da91ba9947ccd4993d138cddc80eccb31
+  - path: plugins/onex/skills/_lib/request_agent_routing/execute_kafka.py
+    family: F
+    content_sha1: cd85923da91ba9947ccd4993d138cddc80eccb31
+  - path: plugins/onex/skills/_lib/request_agent_routing/execute_kafka.py
+    family: O
+    content_sha1: 01809a1d6c1987aa77bbe05fd43539e044b682f0
+  - path: plugins/onex/skills/_lib/request_agent_routing/execute_kafka.py
+    family: O
+    content_sha1: 19c2a7adf8eacc2cd7cb95628f4ca150f384f956
+  - path: plugins/onex/skills/_lib/request_agent_routing/execute_kafka.py
+    family: O
+    content_sha1: 1bfb9cfb9b6dc093590cd984e7387a37782882dd
+  - path: plugins/onex/skills/_lib/request_agent_routing/execute_kafka.py
+    family: O
+    content_sha1: 4e5ee52645ef523663d6a8b31148fc0673180709
+  - path: plugins/onex/skills/_lib/request_agent_routing/execute_kafka.py
+    family: O
+    content_sha1: 9e6cd433d927582d851eaf1f601da29186e31af4
+  - path: plugins/onex/skills/_lib/request_intelligence/execute.py
+    family: F
+    content_sha1: 882be0ebee6f5d1a04d0c5d2d7bfb1984f86b559
+  - path: plugins/onex/skills/_lib/status/status.py
+    family: O
+    content_sha1: 99b6b6263dbc743e4d0a99b4fff86c7020bb402f
+  - path: plugins/onex/skills/_shared/constants.py
+    family: B
+    content_sha1: 3e28db25fd4cd189b4ef86a2f883f02c7c3b42c1
+  - path: plugins/onex/skills/_shared/constants.py
+    family: B
+    content_sha1: 5ccc325a5a613129bee753a5a92b6dbd75b28537
+  - path: plugins/onex/skills/_shared/constants.py
+    family: B
+    content_sha1: 60853526bedc261402385af24a98288cd1cbc33f
+  - path: plugins/onex/skills/_shared/constants.py
+    family: O
+    content_sha1: 08c563aa9fe93a2d419bef70b8fa35764a9a96fe
+  - path: plugins/onex/skills/_shared/constants.py
+    family: O
+    content_sha1: ade419f4b5cea5acec5dee3899e4275c61cea14b
+  - path: plugins/onex/skills/_shared/constants.py
+    family: O
+    content_sha1: eab293c2f64d148ce5233a969c27aba85c6abc39
+  - path: plugins/onex/skills/_shared/constants.py
+    family: O
+    content_sha1: ee3007cade82179ea1f5138afe276b597accbcd2
   - path: plugins/onex/skills/_shared/test_qdrant_ssrf_protection.py
     family: E-LAN
     content_sha1: 7fb634083aa4a90ca3c1f40e57c8d7871f91115d
   - path: plugins/onex/skills/_shared/test_qdrant_ssrf_protection.py
     family: E-LAN
     content_sha1: 8410ee11d6787f4569b571e3522c0a8076e05b5a
+  - path: plugins/onex/skills/_shared/test_qdrant_ssrf_protection.py
+    family: E-LAN
+    content_sha1: b7247ef29add562564b0782d9e87db24d0042867
+  - path: plugins/onex/skills/changelog_audit/_lib/dispatch.py
+    family: F
+    content_sha1: 644ac81211c0c8fe05c68a078922b1cc5710e429
+  - path: plugins/onex/skills/changelog_audit/_lib/dispatch.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: plugins/onex/skills/changelog_audit/_lib/dispatch.py
+    family: O
+    content_sha1: e418783bd384ea878f80dd9bfd634aee78c92340
   - path: plugins/onex/skills/demo/_lib/dispatch.py
     family: E
     content_sha1: a11dba7f82f4a20af7cfd28ab6dae10b9c5a6784
@@ -87,24 +1064,378 @@ entries:
   - path: plugins/onex/skills/demo/_lib/dispatch.py
     family: M
     content_sha1: e7a425178dd97912e46744f277c8601c2e98096f
+  - path: plugins/onex/skills/demo/_lib/dispatch.py
+    family: O
+    content_sha1: fcad4acccfc620b5b32beb2dfa6ba1cd9b51b4f9
+  - path: plugins/onex/skills/dispatch_engine/_lib/run.py
+    family: O
+    content_sha1: 33f8adab9bf52a8f507c266210da149ab1ff3ba7
+  - path: plugins/onex/skills/dispatch_engine/_lib/run.py
+    family: O
+    content_sha1: eb546057fdb451ab01b394f18fc867a1efa2c7d7
+  - path: plugins/onex/skills/env_sync_alert/_lib/check.py
+    family: O
+    content_sha1: 749eb8e86b30fc7869882e1eb778c4f7f4fa1520
+  - path: plugins/onex/skills/system_status/check_database_health/_lib/execute.py
+    family: O
+    content_sha1: f0ea6b965d3bf55fd66a4b375ac0cf68723fd78b
+  - path: plugins/onex/skills/system_status/check_system_health/_lib/execute.py
+    family: O
+    content_sha1: 98dcf908ae4dc997ea61a084a877f58bcef75ce1
+  - path: plugins/onex/tests/smoke_deploy.sh
+    family: M
+    content_sha1: e7dc14fda418425b6467cf2d23e9d1df50689d37
+  - path: scripts/adopt_public_repo_hygiene_gate.py
+    family: F
+    content_sha1: 250dd2f34c54cd908e38a533ca7662b6063bdf12
+  - path: scripts/adopt_public_repo_hygiene_gate.py
+    family: G
+    content_sha1: 53792ec3edd9a8968e88475521311ac2c15eb86f
+  - path: scripts/advisory_job_gate.py
+    family: F
+    content_sha1: 90269eb5d4e83288b6c74ddf4666d42e368a4534
+  - path: scripts/advisory_job_gate.py
+    family: O
+    content_sha1: 98dcf908ae4dc997ea61a084a877f58bcef75ce1
+  - path: scripts/advisory_job_gate.py
+    family: O
+    content_sha1: c9f02b11826e425e412eb7d6fbdc8d1cbdf7df5c
+  - path: scripts/analyze_intelligence.py
+    family: O
+    content_sha1: 01aae4ed220900e30ac0f2f066cc5d34fcf22e33
+  - path: scripts/analyze_intelligence.py
+    family: O
+    content_sha1: b3bd04e22ce2a543ab2973ff2e2e64b3ff71ca77
+  - path: scripts/analyze_intelligence.py
+    family: O
+    content_sha1: b3bd04e22ce2a543ab2973ff2e2e64b3ff71ca77
+  - path: scripts/analyze_intelligence.py
+    family: O
+    content_sha1: b3bd04e22ce2a543ab2973ff2e2e64b3ff71ca77
+  - path: scripts/audit_public_repo_hygiene_rollout.py
+    family: F
+    content_sha1: 2566ef17139c65c2cf5fddab1baeaef4d29f21ec
+  - path: scripts/audit_public_repo_hygiene_rollout.py
+    family: P
+    content_sha1: 5e13f57a494ae5170ecf97096bf78d57d07b25ad
+  - path: scripts/audit_public_repo_hygiene_rollout.py
+    family: P
+    content_sha1: de1f7520de37ce77cb9a30f8653e83669c52bbcd
+  - path: scripts/audit_skill_migration.py
+    family: F
+    content_sha1: 4962f0dc1ef943fc5ca75e0977ee358f04c69c08
+  - path: scripts/audit_skill_shims.py
+    family: F
+    content_sha1: e33acdafb31ec041c03e300ac7ccea8fe8a4efca
+  - path: scripts/audit_skill_shims.py
+    family: F
+    content_sha1: f7cda657c840d63dbc29a53842e0abc963e24593
+  - path: scripts/bus_audit.py
+    family: F
+    content_sha1: 0e203983b18258df3247046bb7dfe848796a8103
+  - path: scripts/bus_audit.py
+    family: O
+    content_sha1: af35ff5c281c9c95a0239f0f642fcebc42b9a3f6
+  - path: scripts/bus_audit.py
+    family: O
+    content_sha1: dd1dcbdca1260faa8aeda39defcef117c14dc2fb
+  - path: scripts/bus_audit.py
+    family: O
+    content_sha1: fc69abfd0371d2b6d798e679693f662447640b14
+  - path: scripts/check_daemon_venv_skew.py
+    family: F
+    content_sha1: 51b4be2ae10385eb7e61350f7a74c9f0324c888e
+  - path: scripts/check_dep_provenance.py
+    family: G
+    content_sha1: 89766e596242640f513d4dfc1920f6d75242a07c
+  - path: scripts/check_dep_provenance.py
+    family: G
+    content_sha1: f4d5b3d5f01a8e2502ae195d52bfdc0bda389d46
+  - path: scripts/check_infra_coupling.py
+    family: P
+    content_sha1: 949daa427a43f4cff9778639d6fa2393233f8355
+  - path: scripts/check_omnimarket_dispatch_drift.py
+    family: F
+    content_sha1: 51b4be2ae10385eb7e61350f7a74c9f0324c888e
+  - path: scripts/check_public_skill_hygiene.py
+    family: F
+    content_sha1: 8aace2d7e71f4bc8898ace195770fc23b2ed74de
+  - path: scripts/check_public_skill_hygiene.py
+    family: F
+    content_sha1: e253e7396a2fbb93e9f496d9499cefdfd0a7fe72
+  - path: scripts/check_skill_dispatch_receipt_mode_wrapper.sh
+    family: G
+    content_sha1: c6c84638d958f26bfd4d0cf454485d4edf584899
+  - path: scripts/ci/check_canonical_inference_baseline_growth.py
+    family: F
+    content_sha1: c5b8edee5ea22e021ecb29cb4b88c759bed963bf
+  - path: scripts/ci/check_canonical_inference_baseline_growth.py
+    family: F
+    content_sha1: dda2717507560049d66c1093afa4949c63d962e0
+  - path: scripts/ci/check_canonical_inference_baseline_growth.py
+    family: O
+    content_sha1: 44aed2861d9656e78ff0e8e7f0763d958c2ddf01
+  - path: scripts/ci/check_canonical_inference_baseline_growth.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: scripts/ci/check_canonical_inference_baseline_growth.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: scripts/ci/check_canonical_inference_baseline_growth.py
+    family: O
+    content_sha1: bcae73f1730e8f660e350650c91ba388ced21c09
+  - path: scripts/ci/detect_test_paths.py
+    family: F
+    content_sha1: dda2717507560049d66c1093afa4949c63d962e0
+  - path: scripts/ci/run_aislop_sweep.py
+    family: F
+    content_sha1: e3e736bdbf78ab91c7f7a1d914fcec38feb3427c
+  - path: scripts/ci/run_golden_chain_live.py
+    family: O
+    content_sha1: 226c900c8015634bb0bee95d7cf8893339e12f60
+  - path: scripts/ci/run_golden_chain_live.py
+    family: O
+    content_sha1: 55bf859a2d1c09c0e7a347fa0ad9e6a098f47b70
+  - path: scripts/ci/run_golden_chain_live.py
+    family: O
+    content_sha1: 6c553707d9d7802f6a6e6dab12f565f1807f8766
+  - path: scripts/ci/run_golden_chain_live.py
+    family: O
+    content_sha1: 7791d2bec76ed00087bd150a380e084556954b4d
+  - path: scripts/ci/run_golden_chain_live.py
+    family: O
+    content_sha1: 974964014146de908a98a229c6557df6e3529bcb
+  - path: scripts/ci/run_golden_chain_live.py
+    family: O
+    content_sha1: 9e03dd18699031bd6eabaa97291a1a25250050e1
+  - path: scripts/ci/run_golden_chain_live.py
+    family: O
+    content_sha1: a0201747313a70fcbd396bf7f3281ba7463e374c
+  - path: scripts/ci/run_golden_chain_live.py
+    family: O
+    content_sha1: a1d49863a2b82d828a2c3006c20895d7299eec6a
+  - path: scripts/ci/run_runtime_profiles_validator.py
+    family: F
+    content_sha1: 3824e7202d7b2b1293535c45fd1db827bd22181c
+  - path: scripts/ci/verify_pypi_pin_resolvability.py
+    family: O
+    content_sha1: 2c2774c0b8749dc2f1313bd565103e035e139cfb
+  - path: scripts/claim_index.py
+    family: O
+    content_sha1: 0566a62242307c9c4437c794996a639ebf3cb72f
+  - path: scripts/claim_index.py
+    family: O
+    content_sha1: a3a17961897478513c113c8166f00270873a5187
   - path: scripts/cron-201-baseline.sh
     family: M
     content_sha1: 6fa661b24679f1af58e19eccdd0102cb3450a620
   - path: scripts/cron-201-baseline.sh
     family: M
     content_sha1: 879c4bd3e13db4298162464f46bfe3227bda9e9a
+  - path: scripts/cron-201-baseline.sh
+    family: O
+    content_sha1: 0104ff8f102a96f3f3d85a4d76f06c2420b83b1f
+  - path: scripts/cron-closeout.sh
+    family: O
+    content_sha1: 56e72996a923f26001b8462a9d69f722aeae7f61
+  - path: scripts/cron-closeout.sh
+    family: O
+    content_sha1: 8c34e2ed6366c7ed26934dacfab2b5c3e4fd2e83
+  - path: scripts/cron-contract-verify.sh
+    family: O
+    content_sha1: c896e65cb441cafceb0f3dbb12e7a3f73f969ff9
+  - path: scripts/cron-contract-verify.sh
+    family: O
+    content_sha1: ead323dc01422229194ffa98e43e835ef3b2fc53
+  - path: scripts/cron-dispatch-engine.sh
+    family: O
+    content_sha1: c896e65cb441cafceb0f3dbb12e7a3f73f969ff9
+  - path: scripts/cron-dispatch-engine.sh
+    family: O
+    content_sha1: ead323dc01422229194ffa98e43e835ef3b2fc53
+  - path: scripts/cron-idle-watchdog.sh
+    family: O
+    content_sha1: 16b4fbaae8da75a6a977416a89619e8cf280f097
+  - path: scripts/cron-idle-watchdog.sh
+    family: O
+    content_sha1: 805eb79eec55212527a4829577a98ab04db06740
+  - path: scripts/cron-merge-sweep.sh
+    family: O
+    content_sha1: c3b89179d54ca499f8abc1c27a00251e213159ba
+  - path: scripts/cron-overseer-verify.sh
+    family: O
+    content_sha1: c896e65cb441cafceb0f3dbb12e7a3f73f969ff9
+  - path: scripts/cron-overseer-verify.sh
+    family: O
+    content_sha1: ead323dc01422229194ffa98e43e835ef3b2fc53
+  - path: scripts/cron-quick-merge.sh
+    family: O
+    content_sha1: 4621f9af3c6af3f4de18acac9d5a2196726bc6aa
+  - path: scripts/cron-quick-merge.sh
+    family: O
+    content_sha1: bb741533f74b285108d2eaa44e686c4761c2d541
+  - path: scripts/cron-unstick-queue.sh
+    family: O
+    content_sha1: 16b4fbaae8da75a6a977416a89619e8cf280f097
+  - path: scripts/cron-unstick-queue.sh
+    family: O
+    content_sha1: 805eb79eec55212527a4829577a98ab04db06740
+  - path: scripts/demo_runner.py
+    family: F
+    content_sha1: 1bcbf8f31ad41bbe4d12267a2f0f93abee04d347
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: 1441082fcdacd19cde66ea57d999def602f9e1fd
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: 1441082fcdacd19cde66ea57d999def602f9e1fd
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: 1441082fcdacd19cde66ea57d999def602f9e1fd
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: 1441082fcdacd19cde66ea57d999def602f9e1fd
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: 1441082fcdacd19cde66ea57d999def602f9e1fd
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
+  - path: scripts/demo_runner.py
+    family: O
+    content_sha1: d1744e1d0a989abf3a59297349d62e48f979c0ad
+  - path: scripts/doctrine_claim_gate.py
+    family: O
+    content_sha1: ae39bc644b72198bebec4e75e6c4e1af157fccb7
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: F
+    content_sha1: 326e76c198074e404ea34fa55336d5291f4ef7a2
   - path: scripts/generate_claude_hook_capture_fixtures.py
     family: M
     content_sha1: 7c83ef86a1b5951aa50c563aa01e35e00f9e10f1
   - path: scripts/generate_claude_hook_capture_fixtures.py
     family: M
     content_sha1: bf46ef0cf78070086407a1acfadb1c5eec1f24df
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: O
+    content_sha1: 096f7152fe2150fac07c71507a2299695bb938b7
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: O
+    content_sha1: 2b76170c4c5373df39d1ada9e449c4513222130d
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: O
+    content_sha1: 2fcbc14bdb62cad819f8dd5f63425964e7673c09
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: O
+    content_sha1: 3a50ef7ec1514d5d0ecbbba6fb0dda0d1b5be07d
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: O
+    content_sha1: 3a5247526f7cd1b0782d3c9db7bb0cf75049c697
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: O
+    content_sha1: 40b63c85d916489c085988060e6809eec5fd6b1d
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: O
+    content_sha1: 8df1f6206b8813635a9c2c2b0d5b9409b733ba8b
+  - path: scripts/generate_claude_hook_capture_fixtures.py
+    family: O
+    content_sha1: 90aeab1acc67f0b92d454bde82c1404f2db59ca8
+  - path: scripts/git_source_pins.py
+    family: O
+    content_sha1: cd6fbfd5b78567da6b4ba106afb53d27b720ed51
   - path: scripts/headless-emit-wrapper.sh
     family: M
     content_sha1: d7cf448b62e6ebf1fff1c889a451826243bd2d6f
   - path: scripts/headless-emit-wrapper.sh
     family: M
     content_sha1: fa8169259c7ba1048ed25ea540785ce184eddad1
+  - path: scripts/hook_interpreter.py
+    family: F
+    content_sha1: a2675d26dab76a5ba0e11d2d3bcc2e7517d1cf4a
+  - path: scripts/hook_interpreter.py
+    family: O
+    content_sha1: 7fc3ff1b4f7cb62040ee0144e4e4ae7de0d0ac6d
+  - path: scripts/hook_process_canary.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: scripts/hook_process_canary.py
+    family: O
+    content_sha1: 67c067eb7822444395aa185087e8800aa6902bbb
+  - path: scripts/ingest_all_repositories.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: scripts/ingest_all_repositories.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: scripts/ingest_all_repositories.py
+    family: P
+    content_sha1: 5723a66f58c86d47ba4b04b920fafea469ae52ef
+  - path: scripts/install-hook-emit-drainer.sh
+    family: O
+    content_sha1: abf6b3e1472daf991ee76d4829db52ef49551ce4
+  - path: scripts/install-hook-process-canary.sh
+    family: O
+    content_sha1: 264b7c6b7f6fe230296924bd1f8116a7994d31bf
+  - path: scripts/lane_identity.py
+    family: O
+    content_sha1: 8cb4cc23f59f6aa99cedff18336a5090559d0738
+  - path: scripts/lib/file-stall-tickets.sh
+    family: G
+    content_sha1: 30e9fc41ffdfb100f2dfb64e53c084820c981593
+  - path: scripts/lib/run-unstick-queue.py
+    family: P
+    content_sha1: a6b9de1ed752ec2aaff6dc08646459a7981c8466
+  - path: scripts/lint_skill_mcp_refs.py
+    family: F
+    content_sha1: 1fb56e9e0042141cc005f932eda8f7ecff3b0c82
+  - path: scripts/nightly-merge-sweep.sh
+    family: O
+    content_sha1: cf57a0b83cba3e7821904bbee2475518d6bdc603
+  - path: scripts/observability/test_agent_execution.sh
+    family: O
+    content_sha1: 6ce123f119a75bb1e60c17301420b3e82e00e501
+  - path: scripts/observability/test_agent_execution.sh
+    family: O
+    content_sha1: ce01b18bf29cc6ab2d6424adba5b4eb3b6eaf43b
+  - path: scripts/omnidash-lab-dev-tick.sh
+    family: O
+    content_sha1: aeb22b5620847955519c7893e747c0ee07fe9983
+  - path: scripts/private_repo_runner_placement_gate.py
+    family: O
+    content_sha1: 21fd9338cd40a474e6a1c2dc8ce2ee29312e6fe5
+  - path: scripts/private_repo_runner_placement_gate.py
+    family: O
+    content_sha1: 21fd9338cd40a474e6a1c2dc8ce2ee29312e6fe5
+  - path: scripts/private_repo_runner_placement_gate.py
+    family: O
+    content_sha1: 3660ea6a6ef18ca5451248191ed19b8ade62ef89
+  - path: scripts/private_repo_runner_placement_gate.py
+    family: O
+    content_sha1: 3a3f0d39564682101c87c64cf8a4789c35363ad4
+  - path: scripts/public_repo_hygiene_gate.py
+    family: F
+    content_sha1: 1c136f50720fa89a9dca79d01399c986febd2242
+  - path: scripts/public_repo_hygiene_gate.py
+    family: O
+    content_sha1: 3c410d49a5fe746df896b9e3a395259112dd1f14
+  - path: scripts/public_repo_hygiene_gate.py
+    family: S
+    content_sha1: b4f74c1954ae9b47cdb11afe8f73751482c7c45f
   - path: scripts/publish_provider_selection.py
     family: M
     content_sha1: 22c84ec3c967af86622c19b28b2b6fe31a826a98
@@ -117,21 +1448,393 @@ entries:
   - path: scripts/publish_provider_selection.py
     family: M
     content_sha1: 5d35b0181597224fe6df443a37a34e215d06beea
+  - path: scripts/relock_git_sources.py
+    family: O
+    content_sha1: 21fd9338cd40a474e6a1c2dc8ce2ee29312e6fe5
+  - path: scripts/relock_git_sources.py
+    family: O
+    content_sha1: cd6fbfd5b78567da6b4ba106afb53d27b720ed51
+  - path: scripts/secrets_baseline_wiring_gate.py
+    family: F
+    content_sha1: 5515afa61f3d1f9b5a4369aa8f7586801e976795
   - path: scripts/setup-session-crons.sh
     family: M
     content_sha1: 9913d95f63432a49c93a8275fceecacc6dedc1cb
+  - path: scripts/skill_monorepo_refs.py
+    family: F
+    content_sha1: 4962f0dc1ef943fc5ca75e0977ee358f04c69c08
+  - path: scripts/skill_monorepo_refs.py
+    family: F
+    content_sha1: ee8b27a9f3ced0b91939004135edead812ab45af
+  - path: scripts/start-dashboard.sh
+    family: O
+    content_sha1: aeb22b5620847955519c7893e747c0ee07fe9983
   - path: scripts/tests/test_intelligence_functionality.sh
     family: E-LAN
     content_sha1: c8fe78d2371528521def3ba35e8d4357c3013ef5
+  - path: scripts/user-bin/gh_route.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: scripts/user-bin/gh_route.py
+    family: O
+    content_sha1: 64b972bdd380bb901ea7a55fc80a21981bb4c2ce
+  - path: scripts/user-bin/gh_route.py
+    family: O
+    content_sha1: ce38631a6d68f6409f5f382ba1ff21ffe340477c
+  - path: scripts/user-bin/gh_usage_report.py
+    family: F
+    content_sha1: af53368b1a487020da0de1e1b10ceea21b68e4d4
+  - path: scripts/user-hooks/canonical-clone-guard.py
+    family: F
+    content_sha1: aa14f50f2926e57c60380f995fc440fa413af3be
+  - path: scripts/validate-kafka-setup.sh
+    family: O
+    content_sha1: abf6b3e1472daf991ee76d4829db52ef49551ce4
+  - path: scripts/validate-kafka-setup.sh
+    family: O
+    content_sha1: abf6b3e1472daf991ee76d4829db52ef49551ce4
+  - path: scripts/validate_pattern_integration.py
+    family: O
+    content_sha1: b3a723e7c60f1cbb06ec8ad2423b2c88d9127bb5
+  - path: scripts/validation/check_registry_consistency.py
+    family: F
+    content_sha1: dda2717507560049d66c1093afa4949c63d962e0
+  - path: scripts/validation/generate_event_registry.py
+    family: F
+    content_sha1: dda2717507560049d66c1093afa4949c63d962e0
+  - path: scripts/validation/validate_full_market_skill_inventory.py
+    family: F
+    content_sha1: 124bef6ea1b833415413e0921f5b5b53c4c736c4
+  - path: scripts/validation/validate_hook_edge_lane.py
+    family: F
+    content_sha1: d3f62e881d33b392105fb11a9410abcd5081c3f7
+  - path: scripts/validation/validate_no_duplicate_models.py
+    family: F
+    content_sha1: 37ca1496a05b5267f4505f4190c700a1a1889d95
+  - path: scripts/validation/validate_plugin_version_bump.py
+    family: F
+    content_sha1: 70d030380b7b0f8a9f55a30d0d918b72794d9012
+  - path: scripts/validation/validate_precommit_fail_loud.py
+    family: F
+    content_sha1: dda2717507560049d66c1093afa4949c63d962e0
+  - path: scripts/validation/validate_precommit_pin_parity.py
+    family: F
+    content_sha1: dda2717507560049d66c1093afa4949c63d962e0
+  - path: scripts/validation/validate_precommit_pin_parity.py
+    family: G
+    content_sha1: d826d622cd9831cfdde7bd000bd82a7ad233e8b0
+  - path: scripts/validation/validate_runtime_backed_skill_paths.py
+    family: F
+    content_sha1: 124bef6ea1b833415413e0921f5b5b53c4c736c4
+  - path: scripts/validation/validate_topic_naming.py
+    family: P
+    content_sha1: 338373b9482dcb949082c7702d520ad8846174a2
+  - path: scripts/watchdog_reducer_cli.py
+    family: F
+    content_sha1: 8a867992de8b79f41354046471db6d7c895b02f5
+  - path: scripts/worktree_auto_prune.py
+    family: F
+    content_sha1: 0d57f6345ba9c34c64c7f90775aba05cbcfed91d
+  - path: scripts/worktree_auto_prune.py
+    family: O
+    content_sha1: 2d4d7a5d452a4936220911a6b65f7b9bcd4cb76e
+  - path: scripts/worktree_auto_prune.py
+    family: O
+    content_sha1: 83c38d58b467ff5e6a45abea4d7646408d1fec13
+  - path: scripts/worktree_auto_prune.py
+    family: O
+    content_sha1: 9b13d987cd3c8371d220170bd0594e9837ccb968
+  - path: scripts/worktree_auto_prune.py
+    family: O
+    content_sha1: eefb2bac9f03f9824302ee05ab1bb3c3792b404e
+  - path: scripts/worktree_reaper.py
+    family: O
+    content_sha1: 83593063a8a1631428973cae27ca9553b487457b
+  - path: scripts/worktree_reaper.py
+    family: O
+    content_sha1: 83593063a8a1631428973cae27ca9553b487457b
+  - path: scripts/worktree_removal_snapshot.py
+    family: O
+    content_sha1: 586a9576d299af0852f2fbb9b57a970cacd66639
+  - path: src/omniclaude/contracts/contract_endpoint_policy.yaml
+    family: G
+    content_sha1: 3b0e46b979922a44b7ab213f26dd38db1cc1b6d4
+  - path: src/omniclaude/contracts/contract_omniclaude_lib_timeouts.yaml
+    family: O
+    content_sha1: 56c02668cc5930b172f7b42cd45b2b21d597766e
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 0e061ed73d9f69a45fcb0d10dd666ac9c9adfe43
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 1e4c7958ebccd8a6ed58af60236a0449d226252a
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 39b79ee586b9ac90c8305dcbe29c2f13a903548b
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 3ef6d02078ed994666c42b475e894364b043217a
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 4939c83213c570ba3ba7dd2bdd52d9476cd0e03f
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 4eb49f5b8720cf0405ddcfb86eedd6eaf3df9fc1
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 5269fd55cb264d4b932662b649dcf4bced7d3916
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 7178ecfeacc4555120d2282905c2eadfa3b1ffc5
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 78c87e544c97178cf56114d501769d996d7a4838
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: 95931273ef818bbaa4ec51070ae1ae5610d67812
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: a3dfd35175c0d8ff51cd8b31204d70cc7cd1af55
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: a93ab8da7eaf9a70d152591bdc4b21b5437e267e
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: c7a7c370233a87564ab03279e28bed174cfa458e
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: ce61eb9f52a7ce910099a1a64f1e5486093bedc9
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: dd8154c3ea750bb099a81149b8ee1f15461cd9c4
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: e225d1e0ae981484b857754a4c18ddff9d5f5504
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: ef22e80ce3c333d848adfd038555c1587fa927ad
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: f980fc7cae197aa4ddb4485fcaf0873c8373113f
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: fb0b8b7bd6fa878c497b6814b3fe5bb5e8831895
+  - path: src/omniclaude/contracts/contract_omniclaude_runtime.yaml
+    family: O
+    content_sha1: fb9630b90bfb4d5dd8a9a8e56e3305b0d7b6333f
+  - path: src/omniclaude/coverage/scanner.py
+    family: P
+    content_sha1: 1de24a75c040f6a89645d41c2b13ef54ac038f84
+  - path: src/omniclaude/delegation/runner.py
+    family: F
+    content_sha1: b8731d1159d79c9eea5c83fc7d0d386392cecc7e
+  - path: src/omniclaude/delegation/runner.py
+    family: O
+    content_sha1: 4bdf7220650c68fdaf3ce4007c8a6631cf47d06c
+  - path: src/omniclaude/delegation/sqlite_adapter.py
+    family: F
+    content_sha1: 7d445ac6da3a8b867e961cfd3af1a10a5469dda6
+  - path: src/omniclaude/delegation/sqlite_adapter.py
+    family: O
+    content_sha1: 705c62a703771ea8c1fd82a497dc95b52c8ce6f2
+  - path: src/omniclaude/delegation/sqlite_adapter.py
+    family: O
+    content_sha1: 705c62a703771ea8c1fd82a497dc95b52c8ce6f2
+  - path: src/omniclaude/handlers/handler_hook_local_bus_publish.py
+    family: F
+    content_sha1: 988a93499a1f3edbe4f8aedc415867692ccd724b
+  - path: src/omniclaude/handlers/handler_internal_sibling_pins.py
+    family: S
+    content_sha1: 5c5b4de54c1ee67af1bdd44a068007caa6f3b282
+  - path: src/omniclaude/handlers/handler_internal_sibling_pins.py
+    family: S
+    content_sha1: dc0c57c6db798e939b3c7379b2c1ec8294e75c55
+  - path: src/omniclaude/handlers/handler_internal_sibling_pins.py
+    family: S
+    content_sha1: e10bfb443cb08a35d089070c087a30344d641ab7
+  - path: src/omniclaude/handlers/lab_host_work.py
+    family: F
+    content_sha1: 91b1935fd31fd0ed6a0ffdbe279fa9e723cfea78
+  - path: src/omniclaude/handlers/lab_host_work.py
+    family: F
+    content_sha1: a04fcae60a2a8d7fae9f8ae22340c782aca580bd
+  - path: src/omniclaude/handlers/web_fetch_agent_exemption.py
+    family: F
+    content_sha1: 744ecce5ce6421627f6e7ba2cc99286b7f20d2e7
+  - path: src/omniclaude/hook_runtime/server.py
+    family: F
+    content_sha1: dc17c7d292ae1f559ec6d9cbda816a646e95a658
+  - path: src/omniclaude/hook_runtime/server.py
+    family: O
+    content_sha1: 65a7b783359d6fffc3a87f39927e3228befff8e6
   - path: src/omniclaude/hooks/alert_channel.py
     family: E
     content_sha1: a3d1864a6af2ec5673af8c02b71284e326d46a5e
+  - path: src/omniclaude/hooks/alert_channel.py
+    family: F
+    content_sha1: 662c28f4486116ddf0b4fb30bd32d24858b4e4a0
+  - path: src/omniclaude/hooks/alert_channel.py
+    family: F
+    content_sha1: 88ae256f44288955d9683581660cadf2b91ae401
+  - path: src/omniclaude/hooks/alert_channel.py
+    family: O
+    content_sha1: 6710d778a96f008ded6dc156c249c5d6ade78c66
+  - path: src/omniclaude/hooks/alert_channel.py
+    family: O
+    content_sha1: a5a703a75001bd59c349c96081fab4d45f2ddd83
+  - path: src/omniclaude/hooks/alert_channel.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: src/omniclaude/hooks/alert_channel.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: src/omniclaude/hooks/cli_emit.py
+    family: O
+    content_sha1: edd2d2c5b558dfebdf3b5a6f43eadd04e019a6d4
+  - path: src/omniclaude/hooks/codex_emitter.py
+    family: F
+    content_sha1: 6f55f4a54c30dd9a758594303767631345fe1db4
+  - path: src/omniclaude/hooks/codex_emitter.py
+    family: F
+    content_sha1: b4f5f4904f9ef57349ff0f44b88f4d4f8e11c811
+  - path: src/omniclaude/hooks/contracts/__init__.py
+    family: F
+    content_sha1: 72a7b0a1bed5c8c63864c02ee30e2a784096e2e9
+  - path: src/omniclaude/hooks/handler_context_injection.py
+    family: O
+    content_sha1: 0baf68e2cf90477214a118f8dfc7973de492e98c
+  - path: src/omniclaude/hooks/handler_context_injection.py
+    family: O
+    content_sha1: a43bd65a806903821cedc648347142700e35345a
+  - path: src/omniclaude/hooks/handler_event_emitter.py
+    family: O
+    content_sha1: 0f38bdb58ef64c513b3081c06c328491b3241447
+  - path: src/omniclaude/hooks/handler_event_emitter.py
+    family: O
+    content_sha1: cb37773da49bc100c650ec1eca89a23cc8af61a7
+  - path: src/omniclaude/hooks/handlers/handler_session_limit_transfer.py
+    family: T
+    content_sha1: a6e9f133282a16fac659a2bf9636460a10a0ff77
+  - path: src/omniclaude/hooks/lib/code_context_resolver.py
+    family: O
+    content_sha1: 98e251966a9af238e9ff58f3d12acb8787b578f6
+  - path: src/omniclaude/hooks/lib/code_context_sync.py
+    family: O
+    content_sha1: 48df0bae5469783b0f708bcd7ae0f9a451609e65
+  - path: src/omniclaude/hooks/lib/code_context_sync.py
+    family: O
+    content_sha1: c05fb462711defb8f890b578a49d39ed271992e7
+  - path: src/omniclaude/hooks/lib/compliance_result_subscriber.py
+    family: O
+    content_sha1: ab65da8afab4661637e39d4b360487bc9d586f64
+  - path: src/omniclaude/hooks/lib/compliance_result_subscriber.py
+    family: O
+    content_sha1: fadf8a850029168e7106b828c6eac4901c77d611
+  - path: src/omniclaude/hooks/lib/decision_record_subscriber.py
+    family: O
+    content_sha1: ab65da8afab4661637e39d4b360487bc9d586f64
+  - path: src/omniclaude/hooks/lib/decision_record_subscriber.py
+    family: O
+    content_sha1: fadf8a850029168e7106b828c6eac4901c77d611
+  - path: src/omniclaude/hooks/lib/skill_execution_log_subscriber.py
+    family: O
+    content_sha1: 181855aef1c969b651e2a90bef53fb77f1384418
+  - path: src/omniclaude/hooks/lib/skill_execution_log_subscriber.py
+    family: O
+    content_sha1: 95bb2584170a4502fd46717344be9ec3f119e09f
+  - path: src/omniclaude/hooks/lib/skill_execution_log_subscriber.py
+    family: O
+    content_sha1: ab65da8afab4661637e39d4b360487bc9d586f64
+  - path: src/omniclaude/hooks/lib/skill_execution_log_subscriber.py
+    family: O
+    content_sha1: fadf8a850029168e7106b828c6eac4901c77d611
+  - path: src/omniclaude/hooks/pipeline_checkpoint.py
+    family: F
+    content_sha1: c251e135465507dbf59b9f2c9303aee7b4b29dae
+  - path: src/omniclaude/hooks/pre_tool_use_dispatch_mode_guardrail.py
+    family: F
+    content_sha1: 3897c010bb446d79f1debe9d3c0bf0e4ba3ef0eb
+  - path: src/omniclaude/hooks/pre_tool_use_dispatch_mode_guardrail.py
+    family: P
+    content_sha1: 60ba4b2daa4ed4d070fec06687e249e0e6f9ee45
+  - path: src/omniclaude/hooks/pre_tool_use_workflow_guard.py
+    family: F
+    content_sha1: 4eaaef292947b3dc0fe42d5bf370a12bdab9ac63
+  - path: src/omniclaude/hooks/pre_tool_use_workflow_guard.py
+    family: O
+    content_sha1: 7381026d03c3b61c9edc7e9749fa72d7e44056be
+  - path: src/omniclaude/hooks/pre_tool_use_workflow_guard.py
+    family: P
+    content_sha1: 3481be653a42d4ee36fee613f0f0cf3d527e39dc
   - path: src/omniclaude/hooks/schemas.py
     family: M
     content_sha1: 9782c9f87842c9365666cdd3aa6fea7ebd4f8edb
   - path: src/omniclaude/hooks/schemas.py
     family: M
     content_sha1: c7e91de0fe25139180ace008e4d6f5591857af95
+  - path: src/omniclaude/hooks/self_healing_orchestrator.py
+    family: F
+    content_sha1: a84105d71398feb67f198eec2c39288c4eba2af5
+  - path: src/omniclaude/hooks/self_healing_orchestrator.py
+    family: P
+    content_sha1: 60ba4b2daa4ed4d070fec06687e249e0e6f9ee45
+  - path: src/omniclaude/hooks/session_checkpoint_writer.py
+    family: F
+    content_sha1: c251e135465507dbf59b9f2c9303aee7b4b29dae
+  - path: src/omniclaude/hooks/session_phase_enforcement.py
+    family: F
+    content_sha1: 29fe7c51e207b83004b7e5559593e6517d735995
+  - path: src/omniclaude/hooks/session_phase_enforcement.py
+    family: F
+    content_sha1: c251e135465507dbf59b9f2c9303aee7b4b29dae
+  - path: src/omniclaude/hooks/spool_drain.py
+    family: O
+    content_sha1: 332cef1f28036a8ba1e7c27bc543113820d7c2db
+  - path: src/omniclaude/hooks/spool_drain.py
+    family: O
+    content_sha1: 9dfc275478ef8f05a297255908bedf06f93429fb
+  - path: src/omniclaude/hooks/spool_drain.py
+    family: O
+    content_sha1: fcb4c554e705a848088a681df248a634314d4387
+  - path: src/omniclaude/lib/contract_change_detector.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: src/omniclaude/lib/contract_change_detector.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: src/omniclaude/lib/contract_change_detector.py
+    family: O
+    content_sha1: 98dcf908ae4dc997ea61a084a877f58bcef75ce1
+  - path: src/omniclaude/lib/core/action_event_publisher.py
+    family: O
+    content_sha1: 1f88597d3a0582100a5b3d865f563c8c19a72b95
+  - path: src/omniclaude/lib/core/action_event_publisher.py
+    family: O
+    content_sha1: 424ecc1404ffcade9141c7d6b34a59bd867c67c5
+  - path: src/omniclaude/lib/core/action_event_publisher.py
+    family: O
+    content_sha1: 890c0575addc425a0446d498ab1b2cd7416933be
+  - path: src/omniclaude/lib/core/action_event_publisher.py
+    family: O
+    content_sha1: e6827560ac5ef9d5b0b5937f675eaabf87d09950
+  - path: src/omniclaude/lib/core/action_logger.py
+    family: O
+    content_sha1: 2b76170c4c5373df39d1ada9e449c4513222130d
+  - path: src/omniclaude/lib/core/action_logger.py
+    family: O
+    content_sha1: 3b7c8fc170bed770deadfdedbdda84f86ebbeef2
+  - path: src/omniclaude/lib/core/action_logger.py
+    family: O
+    content_sha1: 3f9a46de0ba04588c4114d0b36c1991f1e57fc8e
+  - path: src/omniclaude/lib/core/action_logger.py
+    family: O
+    content_sha1: 97ee5c8f35f90a2988181b153351aa743a3b5a58
+  - path: src/omniclaude/lib/core/intelligence_event_client.py
+    family: O
+    content_sha1: 13f004a350090b25a3fc8fadec850202ba307d28
+  - path: src/omniclaude/lib/core/intelligence_event_client.py
+    family: O
+    content_sha1: 13f004a350090b25a3fc8fadec850202ba307d28
   - path: src/omniclaude/lib/core/manifest_injector.py
     family: M
     content_sha1: 29d1c152c208d195550e03b16ac4a28700994556
@@ -150,30 +1853,1167 @@ entries:
   - path: src/omniclaude/lib/core/manifest_injector.py
     family: M
     content_sha1: f42b3b978e80aa3c1e950a8f2d2416f44bfd7e90
+  - path: src/omniclaude/lib/core/manifest_injector.py
+    family: O
+    content_sha1: 0fa16961fceab7127fc5e4328081964923a31257
+  - path: src/omniclaude/lib/core/manifest_injector.py
+    family: O
+    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
+  - path: src/omniclaude/lib/core/manifest_injector.py
+    family: O
+    content_sha1: 607567ac7efcd537ac6d05d357b3e39c6885d19f
+  - path: src/omniclaude/lib/core/manifest_injector.py
+    family: O
+    content_sha1: 7d9725c3acfa64d0e4b48b30f0508bc1ced1f74b
+  - path: src/omniclaude/lib/core/manifest_injector.py
+    family: O
+    content_sha1: a58d8b97a286b9f3e04c53ce7449f9ad78db72dd
+  - path: src/omniclaude/lib/core/manifest_injector.py
+    family: O
+    content_sha1: d045611b37d6986e4db5b0a907f574b01be40dd8
+  - path: src/omniclaude/lib/core/routing_event_client.py
+    family: O
+    content_sha1: 13f004a350090b25a3fc8fadec850202ba307d28
+  - path: src/omniclaude/lib/core/routing_event_client.py
+    family: O
+    content_sha1: a76cb5215d60e90cae546917b8fdd31b526cc4f6
+  - path: src/omniclaude/lib/core/routing_event_client.py
+    family: O
+    content_sha1: f124dbd51a45bad0fdb1289caa00752766292f0e
+  - path: src/omniclaude/lib/kafka_publisher_base.py
+    family: O
+    content_sha1: 4c83479ece4ec0121b73462962694463f31babe3
+  - path: src/omniclaude/lib/kafka_publisher_base.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
+  - path: src/omniclaude/lib/kafka_publisher_base.py
+    family: O
+    content_sha1: c5667080fd36b302ef8157f44a75e1abafa3a0e8
+  - path: src/omniclaude/lib/manifest_injection_event_publisher.py
+    family: O
+    content_sha1: c81afa5b007786764dd1ed3b11ae8b9b38bb1aca
+  - path: src/omniclaude/lib/transformation_event_publisher.py
+    family: O
+    content_sha1: abe0f53bcf5c7c387e2cc0fb9ee0685f4f9147c7
+  - path: src/omniclaude/lib/utils/consensus/quorum.py
+    family: O
+    content_sha1: 2db13c16c34590e91fccc9bf6cdc40438a78ed9d
+  - path: src/omniclaude/lib/utils/correction/generator.py
+    family: O
+    content_sha1: afb3a9304d90d6ead2c722a0f0ce3059160f0379
+  - path: src/omniclaude/lib/utils/correction/generator.py
+    family: O
+    content_sha1: afb3a9304d90d6ead2c722a0f0ce3059160f0379
+  - path: src/omniclaude/lib/utils/correction/generator.py
+    family: O
+    content_sha1: c86f1f2dad9f2829d98cc242c1e2e3a0c0f7288f
+  - path: src/omniclaude/lib/utils/diagnostics.py
+    family: F
+    content_sha1: f86cbf1e9204d625fed47c8418bf190e86af601c
+  - path: src/omniclaude/lib/utils/pattern_tracker.py
+    family: O
+    content_sha1: de05a818034fc71853fbe47a72f2f0ef4795dc57
+  - path: src/omniclaude/lib/utils/pattern_tracker_sync.py
+    family: O
+    content_sha1: 04dbcfa72f493f5b7a464baf8518fded260606d1
+  - path: src/omniclaude/lib/utils/pattern_tracker_sync.py
+    family: O
+    content_sha1: cb80f7ae6a0950f814c5369b98e609c1bd3184b2
+  - path: src/omniclaude/lib/utils/pattern_tracker_sync.py
+    family: O
+    content_sha1: f6d196e7acdc7e4bd35e66c1ce49481e0e1ad3b9
+  - path: src/omniclaude/lib/utils/validator_quality.py
+    family: F
+    content_sha1: 04a6f78e519f6cf85900e352ed7b208a69e34c2a
+  - path: src/omniclaude/lib/utils/validator_quality.py
+    family: F
+    content_sha1: 48649196b0048d77e92dcadc20276aca02896b9f
+  - path: src/omniclaude/nodes/node_agent_routing_compute/handler_routing_llm.py
+    family: O
+    content_sha1: 53bc2d6a0ebc599aa082f0c65ce9b8457610d226
+  - path: src/omniclaude/nodes/node_dev_head_monitor_effect/handlers/handler_gh_cli.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: src/omniclaude/nodes/node_dev_head_monitor_effect/models/model_dev_head_types.py
+    family: F
+    content_sha1: ec20ddb8b9b683889bd56ecd4545584568ed0834
+  - path: src/omniclaude/nodes/node_dev_head_monitor_effect/models/model_dev_head_types.py
+    family: O
+    content_sha1: 7e8e61ca16ac8d9329af5517a1a20bc2e0c7f0d2
+  - path: src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py
+    family: F
+    content_sha1: 4c40f334fd6d636580b6eb1e65079d526cf15fff
+  - path: src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py
+    family: F
+    content_sha1: aa14f50f2926e57c60380f995fc440fa413af3be
+  - path: src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py
+    family: F
+    content_sha1: f7d2393e4bb1cfa467b859f518ffab65967d5602
+  - path: src/omniclaude/nodes/node_git_effect/handlers/handler_shell_words.py
+    family: F
+    content_sha1: 5a45b73efa7e1342f31ea371a00946e9290c7f05
+  - path: src/omniclaude/nodes/node_golden_chain_payload_compute/node.py
+    family: O
+    content_sha1: beffcbfc96850b4eb05ac2b0f986dde29bedbb30
+  - path: src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_hook_refusal_lane.py
+    family: O
+    content_sha1: 83500b2161058d35c887bfcab97a8dc9a1423f8e
+  - path: src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_hook_refusal_record.py
+    family: O
+    content_sha1: a4b3ab28b60e62f8166a30610fcddd5157240875
+  - path: src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_subagent_lane_resolve.py
+    family: F
+    content_sha1: 480469bc7365cdc74a4997e8ae82c81e1bb38c7b
+  - path: src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_lane_github_read_guard.py
+    family: S
+    content_sha1: 9409a7f3c71317035c2964550f262522811cdab2
+  - path: src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_lane_github_read_guard.py
+    family: S
+    content_sha1: f8ce7692dec4bd2733467670ccc8b936f7438046
+  - path: src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_runner_placement_snapshot_policy.py
+    family: F
+    content_sha1: 7eb586eb433440be730b865bd680b9a90b611b20
+  - path: src/omniclaude/nodes/node_linear_effect/handlers/handler_local_pr_state.py
+    family: O
+    content_sha1: 5e3ccd0645272afaa7b1fdd516136c017a83a47a
+  - path: src/omniclaude/nodes/node_personality_logging_effect/sinks/sink_slack.py
+    family: O
+    content_sha1: 3e68959c612ac4ba8c991724f51c96e9822ab68c
+  - path: src/omniclaude/nodes/node_skill_comment_sweep_orchestrator/handler_comment_sweep_skill.py
+    family: O
+    content_sha1: edbedb57958612dd5a74ae3f424ecc8eb76b0344
+  - path: src/omniclaude/nodes/node_skill_docs_dirty_alert_orchestrator/check.py
+    family: O
+    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
+  - path: src/omniclaude/nodes/node_skill_omninode_dev_setup_orchestrator/handler_native_delegation.py
+    family: F
+    content_sha1: 644ac81211c0c8fe05c68a078922b1cc5710e429
+  - path: src/omniclaude/nodes/node_skill_omninode_dev_setup_orchestrator/handler_native_delegation.py
+    family: F
+    content_sha1: 6e10cb331c457e80ed365384cf8c082fbcef201d
+  - path: src/omniclaude/nodes/node_skill_omninode_dev_setup_orchestrator/handler_native_delegation.py
+    family: O
+    content_sha1: 38d2b7c964b563bd5574a5d6d454f51eeb25c594
+  - path: src/omniclaude/runtime/__main__.py
+    family: O
+    content_sha1: e55bfe758c69ee769c80d0103a6f4a3a73f72105
+  - path: src/omniclaude/runtime/lifecycle.py
+    family: F
+    content_sha1: 1e4face18aec529a7a263ab852801c0c7d5605db
+  - path: src/omniclaude/runtime/lifecycle.py
+    family: F
+    content_sha1: 9a2a80daa75bfcb8336b88450aeace6451ef048e
+  - path: src/omniclaude/services/ci_relay/app.py
+    family: O
+    content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
+  - path: src/omniclaude/services/ci_relay/publisher.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
+  - path: src/omniclaude/services/linear_relay/publisher.py
+    family: O
+    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
   - path: src/omniclaude/shared/models/model_team_events.py
     family: M
     content_sha1: e3031328cc54637269dd22463b55cff9c0b065b7
+  - path: src/omniclaude/validation/checker_capture_routes_full_payload.py
+    family: F
+    content_sha1: fb3ea5882eacfbfa7a04afad55806c8171319d4a
+  - path: tests/constants.py
+    family: M
+    content_sha1: 32bdba149dd3f9b242d3ac85ab36f3025aa33647
+  - path: tests/constants.py
+    family: M
+    content_sha1: 8902f28c99d5f18ea84628237a5093d89013f30c
+  - path: tests/constants.py
+    family: M
+    content_sha1: a58e7365b1412c9cdfa4c811b493ad16d088d4f8
+  - path: tests/constants.py
+    family: M
+    content_sha1: b77e5f716855abd5e5eff14d25dca36394da62af
+  - path: tests/constants.py
+    family: M
+    content_sha1: c90f3906af3431a9e8b7d8f49eba7e4123b7ecf4
+  - path: tests/constants.py
+    family: M
+    content_sha1: d426a660e1de0d7893fc9a0752a33f24ae7465b8
+  - path: tests/constants.py
+    family: M
+    content_sha1: f55b5438a996ac50c85619ade7cb625d4a0476f7
+  - path: tests/delegation/test_compliance_migration.py
+    family: M
+    content_sha1: 080441b777f4da85ffad7259f3c0719cfe2cbb03
+  - path: tests/delegation/test_evidence_bundle.py
+    family: M
+    content_sha1: 08671489e04c0e1e56e6cd8f617af92bac5aba18
+  - path: tests/delegation/test_evidence_bundle.py
+    family: M
+    content_sha1: 253c82a54aa1035796ec327cd529695f30fe33fe
+  - path: tests/delegation/test_evidence_bundle.py
+    family: M
+    content_sha1: 48667213e71b0450255c7387b3b19a981b2d1d6f
   - path: tests/delegation/test_runner.py
     family: E-LAN
     content_sha1: ac1b6ef974cf6c535edd31f1ca51cbfc99cadc4a
+  - path: tests/delegation/test_runner.py
+    family: M
+    content_sha1: 5346d06398034fecf30a46f8168d533de1759e8b
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 34561e8524bd6f06fb5d2fa86d3406a5552ed150
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 360fec6a587782ddb99becc9b2a007a7d6dbed01
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 561e26f9ff0320ba959bb71bd670cf1c3ff4c5a5
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 561e26f9ff0320ba959bb71bd670cf1c3ff4c5a5
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 561e26f9ff0320ba959bb71bd670cf1c3ff4c5a5
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 561e26f9ff0320ba959bb71bd670cf1c3ff4c5a5
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 561e26f9ff0320ba959bb71bd670cf1c3ff4c5a5
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 561e26f9ff0320ba959bb71bd670cf1c3ff4c5a5
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 561e26f9ff0320ba959bb71bd670cf1c3ff4c5a5
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 561e26f9ff0320ba959bb71bd670cf1c3ff4c5a5
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 579e57924b0190117f82fde99a3693603e3917e4
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: 65cffc7b250865300ca6f9594bc230fe59e688a3
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: c28972b766e2e00cbd1dec0fa6051bfb7ff91a7c
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: db0885580d89ea328f88087dbcdc692895f09b06
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: ef2bc6cd6e3f3550d400ae2bce3fda7f728997b7
+  - path: tests/delegation/test_savings.py
+    family: M
+    content_sha1: f69438fbc4b63561404a20c26f7c9e5ff866692b
+  - path: tests/fixtures/golden_chain/vllm_chat_text.json
+    family: M
+    content_sha1: 409c51b01902228cf29343ffed8be917802c0a2e
+  - path: tests/fixtures/golden_chain/vllm_chat_text.json
+    family: M
+    content_sha1: 4f0c1f026d51c0edd1d198ada35331f25adf9393
+  - path: tests/fixtures/golden_chain/vllm_chat_tool_call.json
+    family: M
+    content_sha1: 409c51b01902228cf29343ffed8be917802c0a2e
+  - path: tests/fixtures/golden_chain/vllm_chat_tool_call.json
+    family: M
+    content_sha1: 4f0c1f026d51c0edd1d198ada35331f25adf9393
+  - path: tests/fixtures/hooks/claude_hook_capture/events/SessionStart.json
+    family: M
+    content_sha1: 7c83ef86a1b5951aa50c563aa01e35e00f9e10f1
+  - path: tests/fixtures/hooks/claude_hook_capture/stdin/SessionStart.json
+    family: M
+    content_sha1: 7c83ef86a1b5951aa50c563aa01e35e00f9e10f1
+  - path: tests/fixtures/hooks/post_tool_use/bash_onex_receipt_large.json
+    family: M
+    content_sha1: 57a64f2d68a71ae546fe05657c9dfc5e65c5f40c
+  - path: tests/fixtures/integration_act_lane_2026_11_24/recorded.json
+    family: M
+    content_sha1: 1183da16fc9238f277fcec07cd305b57e3555b1c
+  - path: tests/fixtures/integration_act_lane_2026_11_24/recorded.json
+    family: M
+    content_sha1: a79b3ec2c3167ca8446ba30abcd4d2d31a07b325
+  - path: tests/fixtures/session_cost/session_end_accumulator.json
+    family: M
+    content_sha1: 295b976ec8206e9d97bf59da356b7810e827e7b2
+  - path: tests/fixtures/session_cost/session_end_context_window.json
+    family: M
+    content_sha1: 7982987845be08b7baf59119397e35312962982f
+  - path: tests/hooks/native_delegation_probe.py
+    family: M
+    content_sha1: 29e646a5d6d4a93205c7d4a42c8234d7f5396f50
+  - path: tests/hooks/test_actor_line_guard.py
+    family: M
+    content_sha1: 0f7a5f5ca2bee7916c807f7f0374040881748824
+  - path: tests/hooks/test_actor_line_guard.py
+    family: M
+    content_sha1: 6c198d4c15eed3c1e4d6a3386d452209d4204165
+  - path: tests/hooks/test_actor_line_guard.py
+    family: M
+    content_sha1: b7b932f18e3f10533ed3f80f4009fcef729c383a
+  - path: tests/hooks/test_actor_line_guard.py
+    family: M
+    content_sha1: b8f0dbd3eaf4f2aa573316616b719534b55be209
+  - path: tests/hooks/test_actor_line_guard.py
+    family: M
+    content_sha1: c210c1717edb77272079e695b95cb9caa071a4a4
+  - path: tests/hooks/test_actor_line_guard.py
+    family: M
+    content_sha1: ffe3519ceddb53ea06ef0415710cfce1e266d13b
+  - path: tests/hooks/test_agent_contract_model.py
+    family: M
+    content_sha1: 4ab1568f27cedcee37522b770957cc56607a0980
   - path: tests/hooks/test_context_config.py
     family: E-LAN
     content_sha1: a7fec91da1e160147ab6b9f2a47a1b66f34199c4
   - path: tests/hooks/test_context_config.py
     family: E-LAN
     content_sha1: b625daffa4103f06c3c9ab20d7aeffc6132a44e1
+  - path: tests/hooks/test_decision_record_subscriber.py
+    family: M
+    content_sha1: 3f258704539f2b6f7a61cfef29e9d8ecd6e0a696
+  - path: tests/hooks/test_decision_record_subscriber.py
+    family: M
+    content_sha1: e828deae25499ba4796b9da634f00361f145fb95
+  - path: tests/hooks/test_delegation_hook_runner.py
+    family: M
+    content_sha1: 3f2acc8ff0ac3415fa865cd7ff6e13f763c528cb
+  - path: tests/hooks/test_delegation_hook_runner.py
+    family: M
+    content_sha1: 3f2acc8ff0ac3415fa865cd7ff6e13f763c528cb
+  - path: tests/hooks/test_delegation_hook_runner.py
+    family: M
+    content_sha1: 3f2acc8ff0ac3415fa865cd7ff6e13f763c528cb
+  - path: tests/hooks/test_delegation_hook_runner.py
+    family: M
+    content_sha1: 74f1be11405a2b6932457e5f86d7d2c693e95573
+  - path: tests/hooks/test_delegation_hook_runner.py
+    family: M
+    content_sha1: 74f1be11405a2b6932457e5f86d7d2c693e95573
+  - path: tests/hooks/test_delegation_hook_runner.py
+    family: M
+    content_sha1: 74f1be11405a2b6932457e5f86d7d2c693e95573
+  - path: tests/hooks/test_delegation_hook_runner.py
+    family: M
+    content_sha1: ea7893948075f336e0780e005ab9d81a0f7c0e7e
+  - path: tests/hooks/test_delegation_hook_runner_telemetry.py
+    family: M
+    content_sha1: 9f32dee87e68ad719d85f056d584287e2ddb195a
+  - path: tests/hooks/test_delegation_hook_runner_telemetry.py
+    family: M
+    content_sha1: c5efac7591486134e176441b3d404962e23f38d6
+  - path: tests/hooks/test_delegation_hook_runner_telemetry.py
+    family: M
+    content_sha1: df5016fdedf6861f41d34cb86d8bcdf5da2f2244
+  - path: tests/hooks/test_event_registry.py
+    family: M
+    content_sha1: 6a15144893564fe0d4f6d136729541012799d548
+  - path: tests/hooks/test_hook_delegation_telemetry.py
+    family: M
+    content_sha1: f41d4676f58b828db151bb34b77a8d1d529e0131
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: 205d6233fa02ab2d080cf799c78dd7c5f1681078
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: 35051d8a31e53e09e5f10962571f74982fdf5abc
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: 682b6646ee943f7492bb20db69457acf026e953c
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: 7dbf63d0fd32d4af672f292c9dbaeb8787454376
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: 810a01cdd62e45b3a7804b5cf9b386fcaab70e53
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: ccf5995870cf4d729e805551e5e44a72e3f32a94
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: d9f079b523b305f8e2d6fb6110ef6bd5ccd0b935
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: efb0bf18fcdcae85932f1b003aadc25ec2604053
+  - path: tests/hooks/test_hostile_reviewer_workflow.py
+    family: M
+    content_sha1: f529d7e29f2b20e3ec1332535218b380fa792a44
+  - path: tests/hooks/test_phase_instrumentation.py
+    family: E-LAN
+    content_sha1: fe05a271a3f98906a72cc778c3ffadbbfb2479e5
+  - path: tests/hooks/test_session_outcome_enrichment.py
+    family: M
+    content_sha1: 2711c9db3bc29b86514b1790d6921c712d7edb56
+  - path: tests/hooks/test_session_outcome_enrichment.py
+    family: M
+    content_sha1: a8d545ec87a48a5b14ec62471c4e6b958c75d50f
+  - path: tests/hooks/test_session_outcome_enrichment.py
+    family: M
+    content_sha1: eef22f555f267382fc9cdbe883fb8f347403d4fb
+  - path: tests/hooks/test_session_outcome_enrichment.py
+    family: M
+    content_sha1: eef22f555f267382fc9cdbe883fb8f347403d4fb
+  - path: tests/hooks/test_statusline_deploy.sh
+    family: M
+    content_sha1: f980fb047e5fa6c2860e12a2c3e7b1f2581459ea
+  - path: tests/hooks/test_statusline_shim.sh
+    family: M
+    content_sha1: f980fb047e5fa6c2860e12a2c3e7b1f2581459ea
+  - path: tests/hooks/test_statusline_shim_resolves.py
+    family: M
+    content_sha1: 8c39901ce8855473521db0a98e6e1b83250d8482
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: 5989907f4d5776c76bbff059670c4e37faa72b23
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: 5e5b5c96136935a2a7675d333d96347394035410
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: 7949b6a9891758e12076526c989059974a9e6212
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: a0d1f20971b11df1b8c9537ec21708dd5754df83
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: b7a3e09b7958d38beec9206ab9a475a42f81c9ad
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: b96efdfd1a4100a18569be1d56dacecbfe9be6e3
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: b96efdfd1a4100a18569be1d56dacecbfe9be6e3
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: b96efdfd1a4100a18569be1d56dacecbfe9be6e3
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: b96efdfd1a4100a18569be1d56dacecbfe9be6e3
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: ced98775f96fe04fa8b2222945420400b1673a43
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: deae391315f3e820ad2e9bc3be7123edf412bfee
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: e1dc311c0efe4df0cefbf23b15ebe1eb4342fcf0
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: f4800f24315251a7b4388f56d7d82f0b7abaed33
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: f6c6f7a8981f99c72ab2d0b47ef5eb215695aae2
+  - path: tests/hooks/test_workflow_model_guard.py
+    family: M
+    content_sha1: fbc64acb9a41384d6a7c93eb37c5159391547f83
+  - path: tests/integration/hooks/test_opencode_session_emission.py
+    family: M
+    content_sha1: ba9255559bc8a554b57f94efba8e94b56b82b390
   - path: tests/integration/test_skill_orchestrator_proof_of_life.py
     family: E-LAN
     content_sha1: f6ee9f2ae6747c653e6ba27f8319f024950c1c7f
+  - path: tests/lib/config/test_intelligence_config.py
+    family: E-LAN
+    content_sha1: 1a4c977e0fe13c505066d3eea6db4b683da04298
+  - path: tests/lib/config/test_intelligence_config.py
+    family: E-LAN
+    content_sha1: 6dc1d78eb176c6ba924e3a055fcd8af996e0643c
   - path: tests/nodes/test_node_transition_selector_effect/test_node_logic.py
     family: E-LAN
     content_sha1: cfbdfc3387e1fca44277105175ec7aa15fd1d2b9
+  - path: tests/nodes/test_node_transition_selector_effect/test_node_logic.py
+    family: M
+    content_sha1: c09e7df2910182809e268f51ee622fcbd4d29d90
+  - path: tests/nodes/test_node_transition_selector_effect/test_unit.py
+    family: M
+    content_sha1: 98942dc3bbf79e2fbb0b14e7329c4ce56a99f84c
+  - path: tests/routing/test_handler_routing_llm.py
+    family: M
+    content_sha1: a147f94937abe7c6b3fe5aa28ed20d74f62dbb32
+  - path: tests/routing/test_handler_routing_llm.py
+    family: M
+    content_sha1: c0e12f2f83b4437f222edcae430495fdebca6302
+  - path: tests/scripts/test_install_delegation.sh
+    family: M
+    content_sha1: 28025e344a3a3405f8f0091ac6196d95adca0e4c
+  - path: tests/scripts/test_install_delegation.sh
+    family: M
+    content_sha1: 47c841edc0071aaa17ac2e2d0a4d45b0c3e54707
   - path: tests/scripts/test_public_repo_hygiene_gate.py
     family: E-LAN
     content_sha1: 0727effd520f2d15ee551052440648a6c2db527a
   - path: tests/scripts/test_public_skill_hygiene_scope.py
     family: E-LAN
     content_sha1: 0727effd520f2d15ee551052440648a6c2db527a
+  - path: tests/skills/test_demo_skill.py
+    family: M
+    content_sha1: 0dbab0d6e0da1487607304f353f730e35e560159
+  - path: tests/skills/test_demo_skill.py
+    family: M
+    content_sha1: 0dbab0d6e0da1487607304f353f730e35e560159
+  - path: tests/skills/test_demo_skill.py
+    family: M
+    content_sha1: d7e122da73e768ff3d399d726d443154d3b1d5fc
+  - path: tests/skills/test_lab_onboarding_byok_tier_omn21377.py
+    family: M
+    content_sha1: 144a8b84e34fd481310c98414cea4ca560355491
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 07c13da5cca663a5a588d60fe966e213b18832ec
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 0bbc46dae574cf7db50754c8bdf641249fe4104a
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 1b8b54dc0e8d946247eff3e8fd393ee48aee9580
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 20ef5fa924b25e6e6118f033eff99ae2755b8179
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 272cc967b2b7fc6f9f4c835f61f8d0c022c38d73
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 29754ac07daf1f7961377d7cd6fb5bc87fcd1547
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 29f358f4782bcfa50e1a6027432e84f571534584
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 331b959c2adbd09974ae1bdcfa924d939b7f305e
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 3b9c7fbae60dcc918193166498fdabcdc21eaff6
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 48741be0dd688559205eddfca959981086a9dd55
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 4a805097f55f2017e12312b0bcc994bd14eafbdd
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 4c8095cfd6f0e42cf4f7c59676032a98db39ecff
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 514e40ff9d64050da3e3fedf62dd03314c05da0a
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 54a2d41598c81646e84c4be6c02f147eafdfc84d
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 5b06c0b83734239ec5f3e24795411e4d60497cde
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 5e17246ef9a90c6f3c3c0b4517a08e28c22cb64a
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 6973b093c3a333ee0c0c30205cf704aa2e78c8d9
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 6b6222874c64477e8c2c742ded209164ef831ab5
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 72e3dcdf134202ad0a0c5deabaacd617fd9a7c71
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 7d5d12fb2c92e74ec511bafbed926cd23dab4041
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 8464f1b12abaf681e7d2e198230a8400cfc2f60f
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 84696e0d5a7a58fe05c86b8ac5e24eba1b4533f4
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: 8e5eb9ec8dba19c200ce4ce48f4a544c2bc44bae
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: a1b38f0e4ec0f70bd588a44b54d0942cf87d6e41
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: a2a195507430ea8480d427a5d3e32e81d6cde4b1
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: a6222a3ede2d4810b08afe6f88d9de59c97be735
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: a77a6adad3faabeb7f34d4d2cdc62d68a013bb29
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: a94a419e2642e9de438cb63dd469ca657371c613
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: aa724e4d4d722009fdcdead3250e4a1746d0c98c
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: af2ef7835f38f36e0655e42ac4ca7260c2ee6a0c
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: b1543ceb81fb84f53d41d331aec09383e6b281b5
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: b70ed30c9e44f3860fab4b7371b93ec36746c4c5
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: b7e329efebc712828550d1dff1c348ab1d0c3fe5
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: b9b0951c3d4f12481222784d2c6bb3de8f334462
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: c1a9c0003d6d9075283a93576204b002797cfa0a
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: d8a85baa93122b6fa3e55e2f5527eb9a742ab768
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: d8de7f14ec2ebbe18e6ed2c471e410c8ceddb6ef
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: e6397bbc9b58d88ee1b1a1b7ba2d80d7c3c72f79
+  - path: tests/skills/test_lab_onboarding_script_omn20150.py
+    family: M
+    content_sha1: f1bdaa73e661f1779a3491a161a7bccb17b630bf
+  - path: tests/skills/test_onboarding_ladder_omn23168.py
+    family: M
+    content_sha1: 473b2268573e0c702bececc5aca7752d2e438ec6
+  - path: tests/skills/test_onboarding_model_config_outside_clone_omn22477.py
+    family: M
+    content_sha1: 70335069cbf5584c697e1ac6b8cbf666e82a0b78
+  - path: tests/skills/test_onboarding_model_config_outside_clone_omn22477.py
+    family: M
+    content_sha1: 73001ea3937ab3b2c25875e70cbc6aadb9e1b810
+  - path: tests/skills/test_onboarding_model_config_outside_clone_omn22477.py
+    family: M
+    content_sha1: 88dc4784bb0a74909b063c009b8a73c975858c8b
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 038ef599e8e885f48d9e16d29d5274663dd8977a
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 0436748af2831ddb742b54c7569c9dbfdbc47f3b
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 135bd849df12508b0d6ab0cb5c4c517f9a899724
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 42d05cec634f3a1fb7e5d9362e46d71f4560a0fc
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 490af446128f2f52a21a1e344e38571c22dd072f
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 6dddae8030b4b280111276971ae4f53f00ef8508
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 6dddae8030b4b280111276971ae4f53f00ef8508
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 740156d512d9ef188a6999a01178e005c4d0de95
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 8f7ff34413a81744566371fede273394ae763b47
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: 9b08f92d291baeb0f73746b28cbef5237d7fae8e
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: a32d9b010ea5328b5e2b3ccdba6f2adbb25496cd
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: b02c5680830491b0a9b491c762ee412068e0136f
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: c8bc286210b8b024fccfabf98ca3a728c985a0da
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: df3e27be3efa5b49a9bc083c310e2f99db3f9aec
+  - path: tests/skills/test_onboarding_model_menu_omn21484.py
+    family: M
+    content_sha1: f63e3bcad6302c10e5cd474cc631609a678ea577
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 07a894ff4d7be26179c3e5f172ae2b219eea0369
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 148f2ac6233aa442d8a307f5b054996e0be41785
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 2732e9b3e01dbb4c2c62488ea6314118a6a295df
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 490af446128f2f52a21a1e344e38571c22dd072f
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 51179ded4a80c2af015e2cddc743ccf96cde3e27
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 5170a324eb2e7bf6810534b9c8340fe3fb00d8bb
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 5baa01b4c70f307e3a83fb59387871fbf3069e16
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 5e46e49e3e0ff351d91109f40813d3e0f6f258c0
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 6dddae8030b4b280111276971ae4f53f00ef8508
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 726b0d4e771ee43bc3ef4f1739443c4197aef839
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 740156d512d9ef188a6999a01178e005c4d0de95
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 773554e1fc980c22eb157151cb3824e9dcce7c1c
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 7e5f7e7fd54724a2ae63b488318e32fd954b4c14
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 822cb466782847c889ab9540e9a289d4a2c6b228
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 8f7ff34413a81744566371fede273394ae763b47
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: 9e93ed825a35436004df5acdf8a7bb718502eba9
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: abfadf596dcd09c426033ee610c3e9102e3ffd75
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: c59c1f3eab5bd67440af4686a78efef0a61d351b
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: c8bc286210b8b024fccfabf98ca3a728c985a0da
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: e933cc2ec0b6a65f4c353b4a2545c6fc9e823be0
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: f1d23bad5c8cb81a96a0792b2b070fbc5a6f3bc4
+  - path: tests/skills/test_onboarding_model_probe_omn21465.py
+    family: M
+    content_sha1: fa35144b6cff522f2e0f6aaf2841d54637ff3c48
+  - path: tests/skills/test_onboarding_ollama_config_fault_omn22477.py
+    family: M
+    content_sha1: 97e1a28472b7aaf841208bd77ab1ea4f2eb635d7
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 0ea0058df939426826b8bd9cdf0a971feaed2cc2
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 3c7a7abb50312c4a908e03b26954a7e90bc5eed5
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 6019182a39a83d88a637686da1dcc03c820b8e00
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 7ed596673f6d9ac31bd41d6a202a30160a776ad6
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 8f0cfdcf8ccde92410f336fc99dccf84489215b2
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 8f0cfdcf8ccde92410f336fc99dccf84489215b2
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 8f0cfdcf8ccde92410f336fc99dccf84489215b2
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 8f0cfdcf8ccde92410f336fc99dccf84489215b2
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: 9353b1e96c42e27d24c8f51e3fd777d2fb2c4212
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: e149e4767e610d1222817c51b8acd949c06b53f0
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: e149e4767e610d1222817c51b8acd949c06b53f0
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: ed01e2d939fe0fa574b402bdae56184c00c5d60e
+  - path: tests/skills/test_onboarding_throttled_order_omn21480.py
+    family: M
+    content_sha1: f1d23bad5c8cb81a96a0792b2b070fbc5a6f3bc4
+  - path: tests/unit/delegation/test_emitter.py
+    family: M
+    content_sha1: 5ceb1ce0387a9b5e28d147710af13434a43219ac
+  - path: tests/unit/delegation/test_emitter.py
+    family: M
+    content_sha1: 80b51030ca1c3a0804c60fbf47473894d04bac3f
+  - path: tests/unit/delegation/test_emitter.py
+    family: M
+    content_sha1: 8e9d138796ba16566072cd3d99d1ae767af13b1f
+  - path: tests/unit/delegation/test_emitter.py
+    family: M
+    content_sha1: 8e9d138796ba16566072cd3d99d1ae767af13b1f
+  - path: tests/unit/delegation/test_emitter.py
+    family: M
+    content_sha1: 8e9d138796ba16566072cd3d99d1ae767af13b1f
+  - path: tests/unit/delegation/test_emitter.py
+    family: M
+    content_sha1: fd634230b52cccbe85d3ebb9833c948829dead7e
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 094f8846f841cb0e892a451c786f69ac82ad78a6
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 2a40c8b70d3474c57795c649cbd4c8480c8a55a0
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 3dd62477ea527b45cb6e48edf637589fbc88d054
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 4c7f75365222313d7b0b3da44b430e4c78bac788
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 5da7828e8c570f43458c57e89b997d428d41274f
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 8e9d138796ba16566072cd3d99d1ae767af13b1f
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 8e9d138796ba16566072cd3d99d1ae767af13b1f
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 8e9d138796ba16566072cd3d99d1ae767af13b1f
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 8e9d138796ba16566072cd3d99d1ae767af13b1f
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 8e9d138796ba16566072cd3d99d1ae767af13b1f
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 902cf70a9bb7dc8acb8f82eeb4122419c0f00d07
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: 92a86d765a0e9f523a874a2db4b48326896fb984
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: b8a2816f8df853da8ae6e10f2ca500bc43e7ded7
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: b8a2816f8df853da8ae6e10f2ca500bc43e7ded7
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: b8a2816f8df853da8ae6e10f2ca500bc43e7ded7
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: b8a2816f8df853da8ae6e10f2ca500bc43e7ded7
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: b8a2816f8df853da8ae6e10f2ca500bc43e7ded7
+  - path: tests/unit/delegation/test_event_to_projection.py
+    family: M
+    content_sha1: fd634230b52cccbe85d3ebb9833c948829dead7e
+  - path: tests/unit/delegation/test_registry_driven_model_names.py
+    family: M
+    content_sha1: cc091735e10ea092174623a2e6fe79a390c9f5b2
+  - path: tests/unit/delegation/test_registry_driven_model_names.py
+    family: M
+    content_sha1: e31713a5b13f088d08309c6a929804efe97ce076
+  - path: tests/unit/delegation/test_sqlite_adapter.py
+    family: M
+    content_sha1: 0d43c19efcb53a8919abc3b6bfc878df5ce96a16
+  - path: tests/unit/delegation/test_sqlite_adapter.py
+    family: M
+    content_sha1: 5792eea2d0541c9b4f90dcf0665e558011317500
+  - path: tests/unit/delegation/test_sqlite_adapter.py
+    family: M
+    content_sha1: 644e6a283a5fbe0469f16aae57274a310a0de5b7
+  - path: tests/unit/delegation/test_sqlite_adapter.py
+    family: M
+    content_sha1: 931b6a337127ca7b61ab4d218536e23fd07a409d
+  - path: tests/unit/delegation/test_sqlite_adapter.py
+    family: M
+    content_sha1: a98ca31cbd49569c01c56ddb7f2e1d00a82e8319
+  - path: tests/unit/delegation/test_sqlite_adapter.py
+    family: M
+    content_sha1: f41d4676f58b828db151bb34b77a8d1d529e0131
+  - path: tests/unit/delegation/test_sqlite_adapter.py
+    family: M
+    content_sha1: fb562ea4ca3d8b8ce2f35de20fd901c17c950185
+  - path: tests/unit/handlers/test_ruling_reread_queued_ack_omn19998.py
+    family: M
+    content_sha1: 269e037614bea197fb063f35f1d26e9bb9a2741a
+  - path: tests/unit/hook_runtime/test_server.py
+    family: M
+    content_sha1: 0d43c19efcb53a8919abc3b6bfc878df5ce96a16
+  - path: tests/unit/hook_runtime/test_server.py
+    family: M
+    content_sha1: f41d4676f58b828db151bb34b77a8d1d529e0131
+  - path: tests/unit/hook_runtime/test_server.py
+    family: M
+    content_sha1: fb562ea4ca3d8b8ce2f35de20fd901c17c950185
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: 048360db828d332d798ff6723cd7b56daf18fb8e
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: 048360db828d332d798ff6723cd7b56daf18fb8e
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: 241f333c92f7952463f8ec0ba5873445a846b85a
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: 48bd0e8c9dca62260b0eb30240a0ef2e9d7d32db
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: 54cfd6026973a8aa132653722b31fc8e6804eb06
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: 6f7e4cc519a53443103bb6c665c537cf2f6d6483
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: 97ab2f153527313dce3edd674df4fde8220839fd
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: b3e4229745ad38e6c5c683f617fdde4f51d7f2a2
+  - path: tests/unit/hooks/lib/test_cost_accounting.py
+    family: M
+    content_sha1: bca8e7bd1abb977339fe1ad263e7a4e91dce3358
+  - path: tests/unit/hooks/lib/test_cost_accounting_manifest_omn20833.py
+    family: M
+    content_sha1: 6e2bb8f3dbc2d857c1aed08a8f375a910f075bbd
+  - path: tests/unit/hooks/lib/test_cost_accounting_manifest_omn20833.py
+    family: M
+    content_sha1: c250ab563950968b7072a0530b738335110d9a2d
+  - path: tests/unit/hooks/lib/test_delegation_rule_loader.py
+    family: M
+    content_sha1: 0566424bf2a052505aa067f28113def8ed254794
+  - path: tests/unit/hooks/lib/test_delegation_rule_loader.py
+    family: M
+    content_sha1: 0bfb40568d0808277015a206f877d6e7fad3f311
+  - path: tests/unit/hooks/lib/test_delegation_rule_loader.py
+    family: M
+    content_sha1: 8983b2c163a517dbb275f1d2b7496d8f642caa98
+  - path: tests/unit/hooks/lib/test_emitter_sentinel_validation.py
+    family: M
+    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
+  - path: tests/unit/hooks/lib/test_emitter_sentinel_validation.py
+    family: M
+    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
+  - path: tests/unit/hooks/lib/test_enrichment_observability_emitter.py
+    family: M
+    content_sha1: 842165ce593825a7d80ddb61fbebd7b8daab8206
+  - path: tests/unit/hooks/lib/test_enrichment_observability_emitter.py
+    family: M
+    content_sha1: b23d1e9bf800bb750926b9a8a9a7a8072057dbb4
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: 27eb2e47ffde3eaad1d677e2eed8451d9738765c
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: 486a5960e6f1062fbffba3e7eaf2ea180a012874
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: 486a5960e6f1062fbffba3e7eaf2ea180a012874
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: 486a5960e6f1062fbffba3e7eaf2ea180a012874
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: 5b40ea0ee1905175eee58ad1492c0ee702e2765c
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: cd66760e0e426e4c164ac32df294ed30c7012b26
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: cd66760e0e426e4c164ac32df294ed30c7012b26
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: cd66760e0e426e4c164ac32df294ed30c7012b26
+  - path: tests/unit/hooks/lib/test_llm_routing_observability.py
+    family: M
+    content_sha1: cd66760e0e426e4c164ac32df294ed30c7012b26
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 230b5f733de81cff754581cdc090dd3585f6282f
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 639d83537be5854010a0de7fbd1acaaf875d092f
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 65f234c9d330c8c6cba659e4b75aabbe65b2aa00
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 7548951eaaba9b1cc0aa842e6460c03a29f44200
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 8dc6b1c8d40d6a561f1f343ed452a553219bba2a
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: c6f9af2339c952a3c5291bc9c9b6d09d47ef51f1
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: d7385154ba465f7ac8bdc19f32378989263540ad
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
+  - path: tests/unit/hooks/lib/test_shadow_validation.py
+    family: M
+    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
+  - path: tests/unit/hooks/scripts/test_delegation_hook_answers_omn23413.py
+    family: M
+    content_sha1: 12b4ed44c50e6723cf3d82b7f0b15d746935a1b9
+  - path: tests/unit/hooks/scripts/test_delegation_hook_answers_omn23413.py
+    family: M
+    content_sha1: 1e4c9243190a7a12cec1458ce990dbd50e18099b
+  - path: tests/unit/hooks/scripts/test_delegation_subagent_answer_omn26688.py
+    family: M
+    content_sha1: 001fd2df57e3f8641df7601d7784e293a4a39bd2
+  - path: tests/unit/hooks/scripts/test_delegation_subagent_answer_omn26688.py
+    family: M
+    content_sha1: 158a886c6c4b83d44d5bcdb40c516dd74a8d7401
+  - path: tests/unit/hooks/scripts/test_delegation_subagent_answer_omn26688.py
+    family: M
+    content_sha1: a561626fa5a50ecb298f54e414f98dc4ebb9cdde
+  - path: tests/unit/hooks/scripts/test_prompt_delegation_ac33_omn23413.py
+    family: M
+    content_sha1: 4bc91a7d51e39a955e80f4c571d527d205e738fe
+  - path: tests/unit/hooks/scripts/test_prompt_delegation_ac33_omn23413.py
+    family: M
+    content_sha1: a9d5f92ebbf7244139daaa7f1586da9a49d55980
+  - path: tests/unit/hooks/test_claude_hook_capture_contract.py
+    family: M
+    content_sha1: cf06a3e260649e2fb2537bbe67ee0a0f4721689b
+  - path: tests/unit/hooks/test_hook_claude_capture_omn19513.py
+    family: M
+    content_sha1: 7c83ef86a1b5951aa50c563aa01e35e00f9e10f1
+  - path: tests/unit/hooks/test_model_router_hook.py
+    family: M
+    content_sha1: 23240b8a82b064449918a4901c4f88f0ac6620a6
+  - path: tests/unit/hooks/test_model_router_hook.py
+    family: M
+    content_sha1: f014da549bf33a200dd8546960f5486ef198be8e
+  - path: tests/unit/hooks/test_opencode_emitter.py
+    family: M
+    content_sha1: b7835a315ab0f3b1f1a9d9ab8e8e3dce141e7a21
+  - path: tests/unit/hooks/test_opencode_emitter.py
+    family: M
+    content_sha1: f26b98a5ec55c0713122c37ffb69ce6ea16d2585
+  - path: tests/unit/hooks/test_postcompact_context_tokens_omn22004.py
+    family: M
+    content_sha1: 8db80f5c1f9bb2ab3253245abd6b44a2ff8a4d9e
+  - path: tests/unit/hooks/test_schemas_task_id.py
+    family: M
+    content_sha1: 92a86d765a0e9f523a874a2db4b48326896fb984
+  - path: tests/unit/hooks/test_session_cost_common.py
+    family: M
+    content_sha1: ee03cca4bb6ed632f3593ed8396bb79d7bdc4c07
+  - path: tests/unit/hooks/test_session_cost_common.py
+    family: M
+    content_sha1: fa3adc8221e06f80f8e397527c4932714507792e
+  - path: tests/unit/hooks/test_session_cost_common.py
+    family: M
+    content_sha1: fa3adc8221e06f80f8e397527c4932714507792e
+  - path: tests/unit/hooks/test_session_cost_common.py
+    family: M
+    content_sha1: fa3adc8221e06f80f8e397527c4932714507792e
+  - path: tests/unit/nodes/node_local_llm_inference_effect/test_backend_vllm_tools.py
+    family: M
+    content_sha1: d9e03bcfdbea8466cddf632357246f48b2f2e4af
+  - path: tests/unit/routing/test_routing_recorder.py
+    family: M
+    content_sha1: 143f3608a269b5ffcad9b933bc7d367d05b7529d
+  - path: tests/unit/routing/test_routing_recorder.py
+    family: M
+    content_sha1: 8651edb18ea29a3129c5d9d13c241b2ab62db8d7
+  - path: tests/unit/routing/test_routing_recorder.py
+    family: M
+    content_sha1: 8651edb18ea29a3129c5d9d13c241b2ab62db8d7
+  - path: tests/unit/routing/test_routing_recorder.py
+    family: M
+    content_sha1: ac2e04ca5709ae3d2ae2431b1afb8223e49129dc
+  - path: tests/unit/routing/test_routing_recorder.py
+    family: M
+    content_sha1: ac2e04ca5709ae3d2ae2431b1afb8223e49129dc
+  - path: tests/unit/routing/test_routing_recorder.py
+    family: M
+    content_sha1: ac2e04ca5709ae3d2ae2431b1afb8223e49129dc
+  - path: tests/unit/shared/models/test_model_team_events.py
+    family: M
+    content_sha1: ac2e04ca5709ae3d2ae2431b1afb8223e49129dc
+  - path: tests/unit/shared/models/test_model_team_events.py
+    family: M
+    content_sha1: ac2e04ca5709ae3d2ae2431b1afb8223e49129dc
+  - path: tests/unit/shared/models/test_model_team_events.py
+    family: M
+    content_sha1: ac2e04ca5709ae3d2ae2431b1afb8223e49129dc
+  - path: tests/unit/shared/models/test_model_team_events.py
+    family: M
+    content_sha1: ac2e04ca5709ae3d2ae2431b1afb8223e49129dc
+  - path: tests/unit/test_enrichment_prompt_parsing.py
+    family: M
+    content_sha1: a94339ff3f969fcbaf0706910ec0e8e31ac0010b
+  - path: tests/unit/test_enrichment_prompt_parsing.py
+    family: M
+    content_sha1: aabe7ea72686b3f320a9ad44a6262bdfd89ac477
+  - path: tests/unit/test_routing_prompt_parsing.py
+    family: M
+    content_sha1: 0ba55031107a18d407a5f358200091eb14214429
+  - path: tests/unit/test_routing_prompt_parsing.py
+    family: M
+    content_sha1: 3737f7c7b911814524ab62f7c9dfdd6935317849
+  - path: tests/unit/trace/test_db_schema.py
+    family: M
+    content_sha1: bffb235d6599cf59030d4de407d60d7c68a82ab7
+  - path: tests/unit/trace/test_fix_transition.py
+    family: M
+    content_sha1: 324ebd2493e4ada9824ffdca0159b1d303fd8c20
+  - path: tests/unit/trace/test_frame_assembler.py
+    family: M
+    content_sha1: bffb235d6599cf59030d4de407d60d7c68a82ab7
+  - path: tests/unit/trace/test_models.py
+    family: M
+    content_sha1: 2527a4ec84554de61fba43152793eac6cc9d9803
+  - path: tests/unit/trace/test_replay_engine.py
+    family: M
+    content_sha1: 324ebd2493e4ada9824ffdca0159b1d303fd8c20
+  - path: tests/unit/trace/test_replay_engine.py
+    family: M
+    content_sha1: 324ebd2493e4ada9824ffdca0159b1d303fd8c20
+  - path: tests/unit/trace/test_trace_cli.py
+    family: M
+    content_sha1: 324ebd2493e4ada9824ffdca0159b1d303fd8c20
   - path: tests/workflows/test_ban_hardcoded_runner_ip_scope.py
     family: E-LAN
     content_sha1: 39e9c4c50facc7c6f7c1ddb5180dedbde9e05cd5

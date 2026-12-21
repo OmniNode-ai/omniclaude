@@ -22,4 +22,4 @@ jobs:
   hardcoded-model-config:
     uses: OmniNode-ai/omniclaude/.github/workflows/hardcoded-model-config-reusable.yml@dev-20261023162355-3e657bae8f91
     with:
-      core_ref: 70f7ceda44af968ccf26264ecd429cfd27503971  # pragma: allowlist secret
+      core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278  # pragma: allowlist secret

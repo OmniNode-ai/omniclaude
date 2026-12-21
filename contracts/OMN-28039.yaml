@@ -1,0 +1,115 @@
+schema_version: "1.0.0"
+ticket_id: OMN-28039
+title: omniclaude runs the O and B hard-coded parameter families as a shrink-only ratchet
+summary: >-
+  omniclaude pinned the hard-coded model config check at core v0.47.43, from before the operational-literal families O
+  (timeouts, millisecond values, attempts, retries, sleeps) and B (budget, limit, max and cap constants) existed, so no
+  such literal was checked. The hook rev and the workflow core_ref now name one core revision that carries them, the
+  baseline holds the findings at that revision and only shrinks, and the first values (the work-ledger reader call
+  bound, the agent router count, two duplicate publish timeout constants) are read from contracts.
+delivers:
+  - AC1
+  - AC2
+  - AC3
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn28039-parameter-ratchet
+    statement: A new hard-coded operational literal in omniclaude fails the whole-tree check, and the committed baseline passes it.
+    acceptance:
+      - id: AC1
+        statement: >-
+          AC1: the hook rev and the hardcoded-model-config workflow core_ref both move to a core revision that carries
+          families O and B, and config/hardcoded_model_config_baseline.yaml holds every O and B finding at that
+          revision -- falsifier: uv run pytest tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py -q -k
+          pin_parity fails at the merge base and passes on the change
+      - id: AC2
+        statement: >-
+          AC2: a new numeric timeout literal in a source file fails the whole-tree check and the committed baseline
+          passes it -- falsifier: uv run pytest tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py -q -k
+          new_literal_fails_baseline_passes fails at the merge base and passes on the change
+      - id: AC3
+        statement: >-
+          AC3: the moved values (the work-ledger reader call bound, max_recommendations) are read from the contract
+          default and the baseline holds fewer entries than the adopted count -- falsifier: uv run pytest
+          tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py -q -k moved_values fails at the merge base and
+          passes on the change
+      - id: AC4
+        statement: >-
+          AC4: integrated: on the pull request head, the CI Summary context of omniclaude reads success and the
+          pre-commit job log of that run carries the check-hardcoded-model-config-compute hook line with the new rev --
+          falsifier: a read-back of that run's job log through onex scm job-log that lacks the hook line or shows the
+          old v0.47.43 rev
+evidence_requirements:
+  - kind: tests
+    description: The ratchet tests pass at the head; the pin parity and moved-value tests fail at the merge base.
+    command: uv run pytest tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py -q
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn28039-ac1-pin-parity
+    description: >-
+      The pre-commit hook rev is a core dev-merge tag whose commit is the workflow core_ref.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py -k pin_parity -q
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn28039-ac2-new-literal-fails-baseline-passes
+    description: >-
+      A scratch repository with one new timeout literal fails against an empty baseline, passes against the baseline
+      written from it, and a second new literal fails again.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py -k new_literal_fails_baseline_passes -q
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn28039-ac3-moved-values-read-contract
+    description: >-
+      The reader bound resolves from the caller, then the overlay, then the contract; the agent router count equals
+      the lib timeouts contract value; the moved modules no longer spell the literal; the baseline is below the adopted
+      count.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC3
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py -k "moved_values or reader_bound or agent_router_count or below_the_adopted" -q
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn28039-ac4-hook-rev-at-head
+    description: >-
+      Deploy probe: a gh api content read of the pull request branch shows the hook rev; origin/dev's file before the merge carries v0.47.43. The CI Summary
+      context and the pre-commit job log of the pull request head are read back through onex scm and recorded on the
+      ticket.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC4
+    checks:
+      - check_type: command
+        check_value: >-
+          grep -qF -e "rev: dev-20261221092308-c0b38edbe005" .pre-commit-config.yaml && gh api "repos/OmniNode-ai/omniclaude/contents/.pre-commit-config.yaml?ref=OMN-28039-hardcoded-param-ratchet" --jq .content | base64 -d | grep -F -e "rev: dev-20261221092308-c0b38edbe005"
+        cwd: .
+  - id: dod-omn28039-deploy-workflow-core-ref
+    description: >-
+      Deploy probe: the hardcoded-model-config workflow at the checked-out head passes the new core_ref; the same grep
+      exits 1 at the merge base, whose workflow carries the old core_ref, so the probe goes red without the change.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: command
+        check_value: >-
+          grep -qF "core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278" .github/workflows/hardcoded-model-config.yml && gh api "repos/OmniNode-ai/omniclaude/contents/.github/workflows/hardcoded-model-config.yml?ref=OMN-28039-hardcoded-param-ratchet" --jq .content | base64 -d | grep -F "core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278"
+        cwd: .
