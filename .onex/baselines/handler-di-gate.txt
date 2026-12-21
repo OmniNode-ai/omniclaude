@@ -19,8 +19,6 @@ src/omniclaude/nodes/node_agent_inbox_effect/handler_kafka_inbox.py 1
 src/omniclaude/nodes/node_agent_inbox_effect/handler_standalone_inbox.py 3
 src/omniclaude/nodes/node_agent_router/handlers/handler_agent_router.py 2
 src/omniclaude/nodes/node_agent_routing_compute/handler_routing_llm.py 4
-src/omniclaude/nodes/node_dev_head_monitor_effect/handlers/handler_dev_head_monitor.py 3
-src/omniclaude/nodes/node_dev_head_monitor_effect/models/model_dev_head_types.py 1
 src/omniclaude/nodes/node_evidence_bundle/enums/enum_execution_outcome.py 1
 src/omniclaude/nodes/node_evidence_bundle/handler_evidence_bundle_default.py 1
 src/omniclaude/nodes/node_friction_observer_compute/handlers/handler_friction_observer.py 3

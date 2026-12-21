@@ -14,7 +14,6 @@ src/omniclaude/nodes/node_channel_reply_dispatcher
 src/omniclaude/nodes/node_channel_slack_adapter
 src/omniclaude/nodes/node_channel_sms_adapter
 src/omniclaude/nodes/node_channel_telegram_adapter
-src/omniclaude/nodes/node_dev_head_monitor_effect
 src/omniclaude/nodes/node_evidence_bundle
 src/omniclaude/nodes/node_friction_observer_compute
 src/omniclaude/nodes/node_git_effect

@@ -76,8 +76,11 @@ FINDING_KEYS = (
 # OMN-26353 added the typed parse result to handler_routing_llm.py, so its dead raw_http_inference
 # row moved from line 423 to 438 and its two hardcoded_config rows from 633 and 634 to 662 and 663;
 # no finding was added or dropped.
+# OMN-28141 retired node_dev_head_monitor_effect, so its two dead-handler non_live_violations
+# rows (handler_gh_cli and handler_linear_api, missing_handler_routing) left; the other
+# 10 non_live_violations and the 29 non_live_freestanding_violations rows are unchanged.
 RECORDED_OCC_FINDING_DIGEST = (
-    "51033d45ee6b10a76601ddeab77636a1cb7893f088ae6ac78ecf2855f5ca502f"
+    "db803e36da168f19863da03cacff65181d2855c11e9343d0138d1e308f343494"
 )
 
 

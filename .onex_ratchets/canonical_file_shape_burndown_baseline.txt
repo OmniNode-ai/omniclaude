@@ -36,8 +36,6 @@ src/omniclaude/nodes/node_agent_inbox_effect/handler_standalone_inbox.py
 src/omniclaude/nodes/node_agent_routing_compute/handler_routing_default.py
 src/omniclaude/nodes/node_agent_routing_compute/handler_routing_llm.py
 src/omniclaude/nodes/node_ambiguity_gate/handler_ambiguity_gate_default.py
-src/omniclaude/nodes/node_dev_head_monitor_effect/handlers/handler_gh_cli.py
-src/omniclaude/nodes/node_dev_head_monitor_effect/handlers/handler_linear_api.py
 src/omniclaude/nodes/node_evidence_bundle/handler_evidence_bundle_default.py
 src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py
 src/omniclaude/nodes/node_git_effect/handlers/handler_git_subprocess.py
