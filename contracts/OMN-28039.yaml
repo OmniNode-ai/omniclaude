@@ -82,3 +82,18 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py -k "moved_values or reader_bound or agent_router_count or below_the_adopted" -q
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn28039-ac4-hook-rev-at-head
+    description: >-
+      Deploy probe: the hook block of check-hardcoded-model-config-compute at the checked-out head carries the new core
+      rev; the same grep exits 1 on origin/dev's file before the merge, which carries v0.47.43. The CI Summary
+      context and the pre-commit job log of the pull request head are read back through onex scm and recorded on the
+      ticket.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC4
+    checks:
+      - check_type: command
+        check_value: >-
+          git show HEAD:.pre-commit-config.yaml | grep -F -e "rev: dev-20261221092308-c0b38edbe005"
+        cwd: ${OMNI_HOME}/omniclaude
