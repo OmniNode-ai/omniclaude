@@ -101,11 +101,10 @@ dod_evidence:
         check_value: >-
           git show HEAD:.pre-commit-config.yaml | grep -F -e "rev: dev-20261221092308-c0b38edbe005"
         cwd: ${OMNI_HOME}/omniclaude
-  - id: dod-omn28039-deploy-hook-rev-on-branch
+  - id: dod-omn28039-deploy-workflow-core-ref
     description: >-
-      Deploy probe: a read of the pull request branch on GitHub through the REST contents API shows the
-      check-hardcoded-model-config-compute hook pinned at the new core rev; the same read of dev before the merge
-      does not carry that rev, so the probe goes red without the change.
+      Deploy probe: the hardcoded-model-config workflow at the checked-out head passes the new core_ref; the same grep
+      exits 1 at the merge base, whose workflow carries the old core_ref, so the probe goes red without the change.
     source: manual
     execution_scope: hosted_and_local
     binds_ac:
@@ -113,6 +112,5 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: >-
-          gh api "repos/OmniNode-ai/omniclaude/contents/.pre-commit-config.yaml?ref=OMN-28039-hardcoded-param-ratchet"
-          --jq .content | base64 -d | grep -F "rev: dev-20261221092308-c0b38edbe005"
+          grep -F "core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278" .github/workflows/hardcoded-model-config.yml
         cwd: ${OMNI_HOME}/omniclaude
