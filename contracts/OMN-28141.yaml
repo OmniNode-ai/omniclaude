@@ -45,5 +45,6 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest -q --no-cov tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py
-          tests/ci/test_public_runner_placement_omn19998.py"
+          tests/ci/test_public_runner_placement_omn19998.py tests/unit/test_topic_governance.py
+          tests/ci/test_repo_evidence_caller_workflow.py"
         cwd: "${OMNI_HOME}/omniclaude"
