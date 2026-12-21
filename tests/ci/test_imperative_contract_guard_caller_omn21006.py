@@ -78,8 +78,11 @@ FINDING_KEYS = (
 # no finding was added or dropped.
 # OMN-28039 removed the duplicated publish-timeout constant from action_event_publisher.py, so its
 # dead-module rows moved up by three lines; no finding was added or dropped.
+# OMN-28141 retired node_dev_head_monitor_effect, so its two dead-handler non_live_violations
+# rows (handler_gh_cli and handler_linear_api, missing_handler_routing) left; the other
+# 10 non_live_violations and the 29 non_live_freestanding_violations rows are unchanged.
 RECORDED_OCC_FINDING_DIGEST = (
-    "30396bb4488cc1d69f6a20f141a1f06744ccfacb93df8670b116a0cd615efa81"
+    "19fe6fb4d34f5b5b37717ae96ba555659922eb862d179ac3dc6fecce0600e0b3"
 )
 
 
