@@ -98,7 +98,7 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: >-
-          gh api "repos/OmniNode-ai/omniclaude/contents/.pre-commit-config.yaml?ref=OMN-28039-hardcoded-param-ratchet" --jq .content | base64 -d | grep -F -e "rev: dev-20261221092308-c0b38edbe005"
+          grep -qF -e "rev: dev-20261221092308-c0b38edbe005" .pre-commit-config.yaml && gh api "repos/OmniNode-ai/omniclaude/contents/.pre-commit-config.yaml?ref=OMN-28039-hardcoded-param-ratchet" --jq .content | base64 -d | grep -F -e "rev: dev-20261221092308-c0b38edbe005"
         cwd: .
   - id: dod-omn28039-deploy-workflow-core-ref
     description: >-
@@ -111,5 +111,5 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: >-
-          gh api "repos/OmniNode-ai/omniclaude/contents/.github/workflows/hardcoded-model-config.yml?ref=OMN-28039-hardcoded-param-ratchet" --jq .content | base64 -d | grep -F "core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278"
+          grep -qF "core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278" .github/workflows/hardcoded-model-config.yml && gh api "repos/OmniNode-ai/omniclaude/contents/.github/workflows/hardcoded-model-config.yml?ref=OMN-28039-hardcoded-param-ratchet" --jq .content | base64 -d | grep -F "core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278"
         cwd: .
