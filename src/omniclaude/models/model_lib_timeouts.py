@@ -26,6 +26,7 @@ class ModelLibTimeouts(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     agent_router_route_timeout_ms: int = Field(gt=0, strict=True)
+    agent_router_max_recommendations: int = Field(gt=0, strict=True)
     demo_sleep_seconds: float = Field(gt=0)
     cache_ttl_seconds: int = Field(gt=0, strict=True)
     demo_ttl_seconds: int = Field(gt=0, strict=True)

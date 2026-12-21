@@ -47,6 +47,7 @@ from uuid import UUID, uuid4
 # Configuration (settings provides fallback for bootstrap servers)
 from omniclaude.config import settings
 from omniclaude.hooks.topics import TopicBase, build_topic
+from omniclaude.lib.kafka_publisher_base import KAFKA_PUBLISH_TIMEOUT_SECONDS
 
 # Import Prometheus metrics (optional integration)
 try:
@@ -63,10 +64,6 @@ except ImportError:  # nosec B110 - Optional dependency, graceful degradation
 
 logger = logging.getLogger(__name__)
 
-
-# Kafka publish timeout (10 seconds)
-# Prevents indefinite blocking if broker is slow/unresponsive
-KAFKA_PUBLISH_TIMEOUT_SECONDS = 10.0
 
 # Lazy-loaded Kafka producer (singleton)
 _kafka_producer: Any | None = (
