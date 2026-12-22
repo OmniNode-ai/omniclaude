@@ -1423,9 +1423,6 @@ entries:
     content_sha1: 21fd9338cd40a474e6a1c2dc8ce2ee29312e6fe5
   - path: scripts/private_repo_runner_placement_gate.py
     family: O
-    content_sha1: 3660ea6a6ef18ca5451248191ed19b8ade62ef89
-  - path: scripts/private_repo_runner_placement_gate.py
-    family: O
     content_sha1: 3a3f0d39564682101c87c64cf8a4789c35363ad4
   - path: scripts/public_repo_hygiene_gate.py
     family: F

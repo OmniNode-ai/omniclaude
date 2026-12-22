@@ -1,0 +1,32 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-28080
+title: A stalled GitHub read no longer crashes the runner-placement gate
+summary: The private-repo-runner-placement gate gave one gh read 30 seconds and let the timeout escape as a traceback,
+  which turned a required check red on pull requests of a calling repository, one of them the pull request for this ticket.
+  The read is retried a bounded number of times and a read that still stalls is a failed read, so the gate keeps refusing.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+# The ticket's criterion is proved in the calling repository, not here.
+delivers: []
+requirements:
+  - id: req-omn28080-gate-timeout
+    statement: A stalled gh read in the placement gate is retried and, if it keeps stalling, is treated as a failed read.
+evidence_requirements:
+  - kind: tests
+    description: The stalled-read test and the existing placement gate tests pass.
+    command: "uv run pytest tests/scripts/test_private_repo_runner_placement_gh_timeout_omn28080.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn28080-gate-timeout
+    description: A stalled gh read is retried and a persistently stalled read refuses.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest -q --no-cov tests/scripts/test_private_repo_runner_placement_gh_timeout_omn28080.py
+          tests/scripts/test_private_repo_runner_placement_gate.py"
+        cwd: "${OMNI_HOME}/omniclaude"

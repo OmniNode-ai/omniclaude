@@ -179,6 +179,9 @@ from urllib.parse import quote
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from omniclaude.nodes.node_lane_github_read_guard_effect.handlers.handler_runner_placement_gh_read import (
+    run_gh_read,
+)
 from omniclaude.nodes.node_lane_github_read_guard_effect.handlers.handler_runner_placement_snapshot_policy import (
     LANE_ENV_MARKERS,
     LANE_SKIPPED_LIVE,
@@ -801,9 +804,7 @@ def _gh(
     token = os.environ.get(env_name)
     if token:
         env["GH_TOKEN"] = token
-    return subprocess.run(
-        ["gh", *args], check=False, capture_output=True, text=True, timeout=30, env=env
-    )
+    return run_gh_read(args, env)
 
 
 SNAPSHOT_SCHEMA = 1

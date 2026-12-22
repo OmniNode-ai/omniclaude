@@ -67,6 +67,12 @@ handler_routing:
         name: ModelRunnerPlacementSnapshotRequest
         module: omniclaude.models.model_runner_placement_snapshot_request
 
+# One GitHub read of the runner-placement gate (handler_runner_placement_gh_read,
+# OMN-28080): seconds allowed per attempt, and attempts before it is a failed read.
+runner_placement_gh_read:
+  timeout_seconds: 30
+  attempts: 3
+
 descriptor:
   node_archetype: effect
   purity: effectful
