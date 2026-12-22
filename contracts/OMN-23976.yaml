@@ -35,3 +35,12 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_acl_refusal_omn23976.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn23976-integration-proof
+    description: "On a lab host running the merged drainer, its loss log holds a record it dead-lettered on the broker's own refusal."
+    source: manual
+    execution_scope: local_done_gate
+    binds_ac: [AC4]
+    checks:
+      - check_type: command
+        check_value: systemctl --user is-active ai.omninode.hook-emit-drainer.service && grep -c '"detail":.*broker_refused' "${ONEX_STATE_DIR}/hook_emit_journal_losses.jsonl"
+        cwd: ${OMNI_HOME}/omniclaude
