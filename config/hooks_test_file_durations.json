@@ -129,6 +129,7 @@
   "tests/hooks/test_lane_termination_guard.py": 0.64,
   "tests/hooks/test_ledger_ruling_reread.py": 3.74,
   "tests/hooks/test_linear_done_verify.py": 1.38,
+  "tests/hooks/test_linear_worker_write_guard_omn27989.py": 10.0,
   "tests/hooks/test_metrics_aggregator.py": 0.26,
   "tests/hooks/test_models_spool_drain.py": 0.09,
   "tests/hooks/test_native_user_state_dir_omn16632.py": 2.05,

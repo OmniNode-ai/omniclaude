@@ -43,3 +43,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_linear_worker_write_guard_omn27989.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27989-deploy-content
+    description: The deploy check for the changed node contract - the pushed revision carries the lane write guard handler.
+      It reads file content only; the installed hook read-back is the ticket's AC4.
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_linear_effect/handlers/handler_lane_linear_write_guard.py?ref=e0512ca39aa3d8192cd5de9ed36a04ea6c58de50' --jq .content | base64 -d | grep -q '^class HandlerLaneLinearWriteGuard'"
+        cwd: "."
