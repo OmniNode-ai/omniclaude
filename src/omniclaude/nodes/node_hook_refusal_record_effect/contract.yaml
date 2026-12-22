@@ -85,6 +85,14 @@ handler_routing:
       event_model:
         name: ModelJournalDeadLetterRequest
         module: omniclaude.nodes.node_hook_refusal_record_effect.models
+    # OMN-23976: the drainer installer's unit render, optionally at a pushed
+    # revision. Called by scripts/install-hook-emit-drainer.sh.
+    - handler:
+        name: HandlerDrainerUnitRender
+        module: omniclaude.nodes.node_hook_refusal_record_effect.handlers.handler_drainer_unit_render
+      event_model:
+        name: ModelDrainerUnitRenderRequest
+        module: omniclaude.nodes.node_hook_refusal_record_effect.models
 
 descriptor:
   node_archetype: effect
