@@ -56,6 +56,8 @@ jobs:
     # seam; this workflow never writes a routing variable.
     runs-on: >-
       ${{
+        (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        && 'ubuntu-latest' ||
         (github.event_name == 'pull_request' &&
          github.event.pull_request.head.repo.full_name != github.repository)
         && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')

@@ -29,13 +29,9 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         github.event.pull_request.head.repo.full_name != github.repository)
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22949: a public repository. Its runs are schedule and dispatch only, so
+    # the hosted label is written here and no runner variable is read.
+    runs-on: ubuntu-latest
     steps:
       - name: Enqueue stale CLEAN+armed PRs
         env:

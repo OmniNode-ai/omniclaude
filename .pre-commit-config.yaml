@@ -1131,6 +1131,16 @@ repos:
         files: '^(scripts/user-bin/gh|tests/scripts/test_gh_(lane_fallback|lane_read_fallback|lane_read_guard|lane_write_guard|shim_refusal_row_omn21020|pr_state_read_guard)\.py|\.pre-commit-config\.yaml)$'
         stages: [pre-commit]
 
+      # OMN-22949: a scheduled or dispatched run reads no runner variable. CI runs
+      # the same test in the test suite.
+      - id: scheduled-runs-are-hosted
+        name: Scheduled workflows run on a hosted runner (OMN-22949)
+        entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_scheduled_public_self_hosted_omn22949.py -q --no-cov
+        language: system
+        pass_filenames: false
+        files: '^(\.github/workflows/.*\.ya?ml|tests/ci/test_scheduled_public_self_hosted_omn22949\.py|\.pre-commit-config\.yaml)$'
+        stages: [pre-commit]
+
       - id: ledger-ruling-reread-regression
         name: Ledger ruling re-read before publishing (OMN-18645)
         entry: bash scripts/uv-run-worktree-safe.sh pytest tests/hooks/test_ledger_ruling_reread.py -q --no-cov

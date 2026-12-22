@@ -36,7 +36,8 @@ concurrency:
 jobs:
   plugin-version-bump:
     name: plugin-version-bump
-    runs-on: ${{ fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]') }}
+    # OMN-22949: a public repository, so the scheduled run reads no runner variable.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       BUMP_BRANCH: automation/omn-20710-plugin-version-bump
