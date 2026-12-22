@@ -185,6 +185,7 @@ from omniclaude.nodes.node_lane_github_read_guard_effect.handlers.handler_runner
     lane_reads_snapshot_only,
     parse_variables,
     published_snapshot_path,
+    run_gh_read,
     variables_read_command,
 )
 
@@ -231,6 +232,8 @@ ELIGIBLE_FILE = Path(".github") / "hosted-eligible-jobs.yaml"
 DEFAULT_HOSTED_RULINGS = (
     Path(__file__).resolve().parents[1] / "config" / "private_repo_hosted_rulings.yaml"
 )
+NODE_DIR = "src/omniclaude/nodes/node_lane_github_read_guard_effect"
+GH_READ_CONTRACT = Path(__file__).resolve().parents[1] / NODE_DIR / "contract.yaml"
 RULING_TS = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
@@ -790,20 +793,15 @@ def _gh(
 ) -> subprocess.CompletedProcess[str]:
     """Run `gh`, optionally under a different token than the job token.
 
-    The job token can read its own repository and nothing above it. Reading
-    Actions VARIABLES, at either scope, needs the Variables permission, which a
-    workflow cannot grant itself. That read is therefore made under
-    `GH_TOKEN_VARIABLES` when a caller supplies one and under the job token
-    otherwise -- which is the case that 403s, and is handled by failing closed
-    at the point a value is actually needed rather than at startup.
+    Actions VARIABLES need the Variables permission, which the job token cannot
+    hold, so they are read under `GH_TOKEN_VARIABLES` when a caller supplies it,
+    and otherwise fail closed at the point a value is needed.
     """
     env = os.environ.copy()
     token = os.environ.get(env_name)
     if token:
         env["GH_TOKEN"] = token
-    return subprocess.run(
-        ["gh", *args], check=False, capture_output=True, text=True, timeout=30, env=env
-    )
+    return run_gh_read(args, env, GH_READ_CONTRACT)
 
 
 SNAPSHOT_SCHEMA = 1
