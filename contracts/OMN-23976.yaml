@@ -39,7 +39,6 @@ dod_evidence:
     description: "On the placed lab host, the merged drainer's loss log holds a record it dead-lettered on the broker's own refusal."
     source: manual
     execution_scope: local_done_gate
-    binds_ac: [AC4]
     checks:
       - check_type: command
         check_value: >-
