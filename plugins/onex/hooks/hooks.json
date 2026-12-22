@@ -18,7 +18,7 @@
         ]
       },
       {
-        "matcher": "^(Bash|mcp__.*[Gg]it[Hh]ub.*)$",
+        "matcher": "^(Bash|mcp__.*[Gg]it[Hh]ub.*|mcp__linear-server__(save|create|update|delete|archive|unarchive|remove)_.*)$",
         "hooks": [
           {
             "type": "command",
