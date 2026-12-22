@@ -41,12 +41,10 @@ dod_evidence:
         cwd: "${OMNI_HOME}/omniclaude"
   - id: dod-omn22949-ac4-ticket-falsifier
     description: >-
-      The ticket's own falsifier, run in omnimarket. It selects no test today, so AC4 stays unproven until the
-      omnimarket share is delivered.
+      The ticket's own falsifier, run in omnimarket. It selects no test today, so the local Done gate fails until
+      the omnimarket share of AC4 is delivered. Unbound, because the hosted gate refuses a bound check it does not run.
     source: manual
     execution_scope: local_done_gate
-    binds_ac:
-      - AC4
     checks:
       - check_type: command
         check_value: "env PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest tests/nodes/node_workflow_routing_scan_compute -q -n 0 --no-cov -k scheduled_public_self_hosted"
