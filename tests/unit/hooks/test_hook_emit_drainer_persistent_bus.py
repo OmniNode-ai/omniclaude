@@ -204,7 +204,7 @@ def test_an_oversized_payload_keeps_the_bus_and_is_not_retried(
     try:
         assert emitter.publish(_record(0)) is True
         fake_bus.plan = [_too_large()]
-        assert emitter.publish(_record(1)) is False, "the record is still unsent"
+        assert emitter.publish(_record(1)) is drainer.BROKER_REFUSED, "unsent"
         assert fake_bus.starts == 1, (
             f"{fake_bus.starts} bus starts: a deterministic size refusal must "
             "not discard the bus or be retried on a fresh one"

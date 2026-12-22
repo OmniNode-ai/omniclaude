@@ -110,7 +110,6 @@ import argparse
 import fcntl
 import importlib
 import importlib.metadata
-import json
 import logging
 import logging.handlers
 import os
@@ -119,7 +118,6 @@ import stat
 import sys
 import time
 from collections.abc import Callable, Collection
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -201,14 +199,6 @@ RELOAD_EXIT_CODE = 75
 # one. What actually distinguishes "this record is poison" from "the broker is
 # down" is _broker_answers_behind_the_head, which measures rather than guesses.
 DEFAULT_QUARANTINE_AFTER_FAILURES = 5
-
-_QUARANTINE_DIRNAME = "quarantine"
-
-#: Written beside a dead-lettered journal record, in the shape
-#: node_event_emit_effect's own ModelQuarantineReason uses, so one reconcile can
-#: read both dead-letters. Kept as a plain dict because this module is
-#: stdlib-only by contract and must not import a Pydantic model to write a file.
-_QUARANTINE_REASON_SCHEMA_VERSION = 1
 
 _shutdown = False
 
@@ -464,8 +454,8 @@ class _Emitter:
         except Exception as exc:  # noqa: BLE001 -- shutdown must not raise
             logger.warning("closing the persistent emit bus failed: %s", exc)
 
-    def publish(self, record: journal.JournalRecord) -> bool | None:
-        """Publish one event: True acked, False refused, None timed out (transient)."""
+    def publish(self, record: journal.JournalRecord) -> bool | _BrokerRefused | None:
+        """True acked, False failed, None timed out, BROKER_REFUSED by ACL."""
         if not self._load():
             return False
         assert self._handler is not None and self._request_cls is not None
@@ -495,6 +485,10 @@ class _Emitter:
         except Exception as exc:  # noqa: BLE001 -- a refusal; the record stays journalled
             logger.warning("publish refused for %s: %s", record.event_id, exc)
             return False
+        # OMN-23976: the node counts a record the broker refused; an unreachable
+        # broker counts none. Folding both into False held the whole spool.
+        if not result.published and getattr(result, "quarantined_count", 0):
+            return BROKER_REFUSED
         return bool(result.published)
 
 
@@ -603,10 +597,19 @@ def _legacy_topic_to_semantic_event() -> dict[str, str] | None:
     }
 
 
-_MIGRATION_HANDLER = (
-    "omniclaude.nodes.node_hook_refusal_record_effect.handlers"
-    ".handler_journal_legacy_migration"
-)
+_NODE_HANDLERS = "omniclaude.nodes.node_hook_refusal_record_effect.handlers"
+_MIGRATION_HANDLER = f"{_NODE_HANDLERS}.handler_journal_legacy_migration"
+_DEAD_LETTER_HANDLER = f"{_NODE_HANDLERS}.handler_journal_dead_letter"
+
+
+class _BrokerRefused:
+    """Publish verdict: the broker refused the record itself. Falsy, never acked."""
+
+    def __bool__(self) -> bool:
+        return False
+
+
+BROKER_REFUSED = _BrokerRefused()
 
 
 def migrate_legacy_journal(
@@ -619,138 +622,6 @@ def migrate_legacy_journal(
     """
     h = importlib.import_module(_MIGRATION_HANDLER)
     return h.migrate(journal_dir, limit, journal, _legacy_topic_to_semantic_event)
-
-
-def _overtaken_by_phrase(overtaken_by: journal.JournalEntry | None) -> str:
-    """Name the record that published first, or say plainly that it is unknown.
-
-    Never a bare "records behind this one": that states a consequence the
-    reader cannot inspect. When the caller has the entry -- which it does on
-    the only path that reaches the dead-letter -- the operator gets an id they
-    can go and look at. When it does not, saying so is better than implying a
-    precision that is absent.
-    """
-    if overtaken_by is None:
-        return "a record queued behind this one (its id was not recorded)"
-    return (
-        f"record {overtaken_by.record.event_id} "
-        f"({overtaken_by.record.event_type}), which was queued behind this one,"
-    )
-
-
-def quarantine_record(
-    journal_dir: Path,
-    entry: journal.JournalEntry,
-    *,
-    failures: int,
-    overtaken_by: journal.JournalEntry | None = None,
-    reason_kind: str = "consecutive_failures",
-    proven_by: str | None = None,
-) -> Path | None:
-    """Move one unpublishable record into the journal's dead-letter.
-
-    A MOVE, never a delete, for the reason ``SpoolOutbox.quarantine`` gives one
-    layer down: the record is unpublishable against today's broker state, which
-    is a statement about a grant and not about the record. Provision the grant,
-    move the file back, and the drainer publishes it on its next cycle. That
-    replay was proven by hand on 2026-09-21 -- four records took their topic's
-    high watermark from 0 to 4 with no duplication.
-
-    REPLAY DOES NOT PRESERVE ORDER, and both surfaces below say so (OMN-19118).
-    By the time a record is dead-lettered the stand-down probe has already
-    published the record that sat BEHIND it, so those two have gone out in the
-    opposite order from the journal. Moving the head back later re-introduces
-    it into a stream that has already moved past it. Nothing about that is
-    fixable here -- a record the broker refuses cannot publish in position
-    under any quarantining design -- but the operator holding the grant is the
-    one who should decide whether it matters, and they can only decide it if
-    the instruction telling them to replay also tells them what replay costs.
-    Found in countersign, not by the author: the text was written for someone
-    else to follow and read as complete to the person who wrote it.
-
-    ``overtaken_by`` NAMES the record that went out first, and the boundary it
-    sits on is the useful part. Saying "records behind this one have already
-    published" without saying WHICH one hands the operator a consequence they
-    cannot inspect; the probe entry is in the caller's hand at that moment, so
-    withholding it is throwing away information this process already has. What
-    is deliberately NOT written here is any advice on whether the inversion
-    matters. That depends on what consumes the topic and whether it is
-    order-sensitive, which the drainer cannot know, and a sentence restating
-    the operator's own problem back at them adds length without information.
-    Name the pair; do not judge it. (Second-actor finding, omniclaude#2304.)
-
-    The reason is written FIRST and the record moved second, the same ordering
-    and for the same reason: a crash between the two then leaves an orphan
-    reason beside a still-pending record, which is inert and self-correcting,
-    rather than a quarantined record with no reason, which reads exactly like a
-    lost one.
-    """
-    quarantine = journal_dir / _QUARANTINE_DIRNAME
-    reason = {
-        "schema_version": _QUARANTINE_REASON_SCHEMA_VERSION,
-        "quarantined_at": datetime.now(UTC).isoformat(),
-        "reason_code": "publish_failed_repeatedly",
-        "reason_kind": reason_kind,
-        "detail": (
-            f"{failures} consecutive publish failures at the journal head"
-            + (
-                f" of an event class already proven refused by {proven_by}"
-                if proven_by is not None
-                else ""
-            )
-            + f", and "
-            f"the record behind it published on the same cycle, so the broker "
-            f"is reachable and this record is not. To replay: provision the "
-            f"grant, then move this file back into the journal directory. "
-            f"REPLAY DOES NOT PRESERVE ORDER -- {_overtaken_by_phrase(overtaken_by)} "
-            f"already published, so on replay downstream receives this record "
-            f"after it, not before."
-        ),
-        "overtaken_by_event_id": (
-            None if overtaken_by is None else overtaken_by.record.event_id
-        ),
-        "overtaken_by_event_type": (
-            None if overtaken_by is None else overtaken_by.record.event_type
-        ),
-        "event_id": entry.record.event_id,
-        "event_type": entry.record.event_type,
-        "queued_at": entry.record.queued_at.isoformat(),
-        "consecutive_failures": failures,
-    }
-    if proven_by is not None:
-        reason["proven_by"] = proven_by
-    try:
-        quarantine.mkdir(parents=True, exist_ok=True)
-        reason_path = quarantine / f"{entry.path.stem}.reason.json"
-        tmp = reason_path.with_suffix(f".tmp.{os.getpid()}")
-        tmp.write_text(json.dumps(reason, indent=2, sort_keys=True), encoding="utf-8")
-        tmp.replace(reason_path)
-        target: Path = quarantine / entry.path.name
-        entry.path.replace(target)
-    except OSError as exc:
-        # Never fatal. Failing to dead-letter leaves the record queued, which
-        # is the pre-OMN-19074 behaviour, and that is strictly better than
-        # losing it.
-        logger.error("cannot quarantine journal record %s: %s", entry.path, exc)
-        return None
-    journal.record_loss(
-        journal_dir,
-        disposition="dead-lettered",
-        record=entry.record,
-        journal_file=target.name,
-        detail=f"{reason_kind}: {failures} consecutive publish failures at the head",
-    )
-    logger.warning(
-        "dead-lettered journal record %s (%s) after %d consecutive failures; "
-        "it is MOVED, not deleted -- provision the grant and move it back to "
-        "replay it, but note REPLAY DOES NOT PRESERVE ORDER: %s already "
-        "published",
-        entry.record.event_id,
-        entry.record.event_type,
-        failures,
-        _overtaken_by_phrase(overtaken_by),
-    )
-    return target
 
 
 def _broker_answers_behind_the_head(
@@ -866,17 +737,34 @@ def drain_once(
             bounded.close_episode,
         )
     pending = journal.list_pending(journal_dir, limit=batch_limit)
-    published = 0
+    published = dead = 0
     for index, entry in enumerate(pending):
         if _shutdown:
             break
         accepted = emitter.publish(entry.record)
         if accepted is None:  # a timeout is never a refusal: nothing is counted
-            return published, len(pending) - published, 0
+            return published, len(pending) - published - dead, dead
+        marker = drop_episode_marker(Path(journal_dir))
+        dlq = importlib.import_module(_DEAD_LETTER_HANDLER)
+        event_type = entry.record.event_type
         if accepted:
             journal.ack(entry)
             counts.pop(entry.path.name, None)
+            bounded.close_episode(dlq.refusal_alarm_marker(marker, event_type))
             published += 1
+            continue
+        if accepted is BROKER_REFUSED:
+            # The broker answered, so no probe is owed and order owes it nothing.
+            if not dlq.dead_letter(
+                journal_dir, entry, journal, failures=1, reason_kind=dlq.BROKER_REFUSED
+            ):
+                return published, len(pending) - published - dead, dead
+            dlq.alarm_refused_class(
+                event_type, Path(journal_dir), marker, bounded.raise_alarm_once
+            )
+            refused.setdefault(event_type, entry.path.name)
+            counts.pop(entry.path.name, None)
+            dead += 1
             continue
 
         key = entry.path.name
@@ -894,18 +782,21 @@ def drain_once(
         # or dropped here. Reaching it means the records ahead of it published,
         # which is progress run() owes no backoff for, and once they are acked
         # it is the head, where the probe below sets it aside.
-        if index > 0 and proven_by is not None:
+        if index > dead and proven_by is not None:
             continue
-        if index == 0 and (proven_by is not None or failures >= quarantine_after):
-            probe = _broker_answers_behind_the_head(pending, emitter, tuple(refused))
+        if index == dead and (proven_by is not None or failures >= quarantine_after):
+            probe = _broker_answers_behind_the_head(
+                pending[index:], emitter, tuple(refused)
+            )
             if probe is not None:
                 journal.ack(probe)
                 counts.pop(probe.path.name, None)
                 published += 1
                 if (
-                    quarantine_record(
+                    dlq.dead_letter(
                         journal_dir,
                         entry,
+                        journal,
                         failures=failures,
                         overtaken_by=probe,
                         reason_kind=(
@@ -930,7 +821,7 @@ def drain_once(
                     # Re-list rather than continuing over a stale `pending`:
                     # two entries left it just now. Removing the head is
                     # progress, so run() owes no error backoff for this cycle.
-                    return published, max(0, len(pending) - published - 1), 1
+                    return published, len(pending) - published - dead - 1, dead + 1
             else:
                 logger.warning(
                     "head record %s has failed %d times, but the record behind "
@@ -939,8 +830,8 @@ def drain_once(
                     entry.record.event_id,
                     failures,
                 )
-        return published, len(pending) - published, 0
-    return published, 0, 0
+        return published, len(pending) - published - dead, dead
+    return published, 0, dead
 
 
 def run(
