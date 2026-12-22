@@ -1931,15 +1931,6 @@ entries:
   - path: src/omniclaude/nodes/node_agent_routing_compute/handler_routing_llm.py
     family: O
     content_sha1: 53bc2d6a0ebc599aa082f0c65ce9b8457610d226
-  - path: src/omniclaude/nodes/node_dev_head_monitor_effect/handlers/handler_gh_cli.py
-    family: O
-    content_sha1: 66f2e1903b354e1a03f32d65243a3c2b402bea7a
-  - path: src/omniclaude/nodes/node_dev_head_monitor_effect/models/model_dev_head_types.py
-    family: F
-    content_sha1: ec20ddb8b9b683889bd56ecd4545584568ed0834
-  - path: src/omniclaude/nodes/node_dev_head_monitor_effect/models/model_dev_head_types.py
-    family: O
-    content_sha1: 7e8e61ca16ac8d9329af5517a1a20bc2e0c7f0d2
   - path: src/omniclaude/nodes/node_git_effect/handlers/handler_git_admission.py
     family: F
     content_sha1: 4c40f334fd6d636580b6eb1e65079d526cf15fff
