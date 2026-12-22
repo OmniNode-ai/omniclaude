@@ -26,6 +26,8 @@ jobs:
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
+        (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        && 'ubuntu-latest' ||
         github.event_name == 'pull_request'
         && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
         || fromJSON(vars.OMNI_SECURITY_SCAN_RUNS_ON_JSON || vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
@@ -125,6 +127,8 @@ jobs:
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
+        (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        && 'ubuntu-latest' ||
         github.event_name == 'pull_request'
         && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
         || fromJSON(vars.OMNI_SECURITY_SCAN_RUNS_ON_JSON || vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
@@ -168,6 +172,8 @@ jobs:
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
+        (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        && 'ubuntu-latest' ||
         github.event_name == 'pull_request'
         && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
         || fromJSON(vars.OMNI_SECURITY_SCAN_RUNS_ON_JSON || vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
@@ -286,6 +292,8 @@ jobs:
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
+        (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        && 'ubuntu-latest' ||
         github.event_name == 'pull_request'
         && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
         || fromJSON(vars.OMNI_SECURITY_SCAN_RUNS_ON_JSON || vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
