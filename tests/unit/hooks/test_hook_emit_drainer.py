@@ -38,6 +38,12 @@ pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("hook_lane_overlay")]
 _REPO_ROOT = Path(__file__).parent.parent.parent.parent
 _LIB_DIR = _REPO_ROOT / "plugins" / "onex" / "hooks" / "lib"
 
+_DEAD_LETTER_HANDLER = (
+    _REPO_ROOT
+    / "src/omniclaude/nodes/node_hook_refusal_record_effect/handlers"
+    / "handler_journal_dead_letter.py"
+)
+
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
@@ -1217,7 +1223,7 @@ def test_the_dead_letter_log_line_carries_the_same_caveat() -> None:
     Asserted against the source of the call rather than by capturing logging,
     because the point is that the two strings agree, not that one was emitted.
     """
-    source = (_LIB_DIR / "hook_emit_drainer.py").read_text(encoding="utf-8")
+    source = _DEAD_LETTER_HANDLER.read_text(encoding="utf-8")
     _, _, after_instruction = source.partition("provision the grant and move it back")
     assert "REPLAY DOES NOT PRESERVE ORDER" in after_instruction[:400], (
         "the log line instructs a replay without the ordering caveat the "

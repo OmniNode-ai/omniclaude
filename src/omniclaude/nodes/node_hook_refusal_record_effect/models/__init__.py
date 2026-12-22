@@ -11,6 +11,8 @@ from .model_hook_refusal_record_result import (
     EnumHookRefusalRecordStatus,
     ModelHookRefusalRecordResult,
 )
+from .model_journal_dead_letter_request import ModelJournalDeadLetterRequest
+from .model_journal_dead_letter_result import ModelJournalDeadLetterResult
 from .model_journal_legacy_migration_request import ModelJournalLegacyMigrationRequest
 from .model_journal_legacy_migration_result import ModelJournalLegacyMigrationResult
 from .model_subagent_lane_request import ModelSubagentLaneRequest
@@ -22,6 +24,8 @@ __all__ = [
     "ModelHookRefusalFallbackRequest",
     "ModelHookRefusalRecordRequest",
     "ModelHookRefusalRecordResult",
+    "ModelJournalDeadLetterRequest",
+    "ModelJournalDeadLetterResult",
     "ModelJournalLegacyMigrationRequest",
     "ModelJournalLegacyMigrationResult",
     "ModelSubagentLaneRequest",
