@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+schema_version: "1.0.0"
+ticket_id: OMN-28150
+title: "The credential guard refuses a command that would store a lone dash as a GitHub secret"
+summary: >-
+  gh secret set with --body - stores the one character -, because gh reads stdin only when --body is absent. The
+  credential rotation guard now refuses that spelling, and a stdin that is only a dash, with or without a consent
+  citation, in a command and in an inline shell script. A script file run later is not read.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers: [AC5]
+requirements:
+  - id: req-omn28150-lone-dash-refused
+    statement: "A command or inline script that would store a lone dash as a GitHub secret is refused before it runs."
+    acceptance:
+      - id: "AC5"
+        statement: |-
+          AC5: a command or a script that would store a lone dash as a GitHub secret is refused before it runs -- falsifier: uv run pytest of the credential rotation guard tests fails at the merge base
+evidence_requirements:
+  - kind: tests
+    description: "The credential rotation guard tests pass on the branch and fail at the merge base."
+    command: uv run pytest tests/hooks/test_credential_rotation_guard.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn28150-lone-dash-refused
+    description: "The credential rotation guard tests, including the lone-dash refusals and the registered shell hook, pass."
+    source: manual
+    binds_ac: [AC5]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_credential_rotation_guard.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude

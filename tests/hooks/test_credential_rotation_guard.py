@@ -1358,3 +1358,96 @@ def test_the_citation_grammar_takes_its_surface_from_the_policy(policy: Policy) 
     )
     reason = render_block_reason(findings, other)
     assert reason.count("ROTATION-CONSENT: docs/x.md@<row timestamp>") == 2
+
+
+# --------------------------------------------------------------------------
+# OMN-28150: a lone dash is never stored as a GitHub secret
+# --------------------------------------------------------------------------
+
+_SET = "gh secret set SLACK_BOT_TOKEN"
+
+LONE_DASH_WRITES = [
+    f"{_SET} --body -",
+    f"{_SET} --body=-",
+    f"{_SET} --body '-' --repo OmniNode-ai/omniclaude",
+    f"{_SET} -b -",
+    f"{_SET} -b-",
+    f"{_SET} -b=-",
+    f"printf '%s' \"$VALUE\" | {_SET} --body -",
+    f"echo - | {_SET}",
+    f"echo -n - | {_SET}",
+    f"printf '%s' - | {_SET}",
+    f"{_SET} <<< -",
+    f"{_SET} <<EOF\n-\nEOF",
+    f"bash -c '{_SET} --body -'",
+    f"ssh build-host '{_SET} --body -'",
+    f"bash <<'EOF'\nset -e\n{_SET} --body -\nEOF",
+    f"for r in a b; do {_SET} --body - --repo $r; done",
+    f"if true; then {_SET} -b -; fi",
+    f"( {_SET} --body - )",
+]
+
+
+@pytest.mark.parametrize("command", LONE_DASH_WRITES)
+def test_a_lone_dash_secret_is_refused(
+    command: str, policy: Policy, ledger: Path
+) -> None:
+    findings = check_bash_command(command, policy, ledger)
+    assert "secret_value_is_lone_dash" in codes(findings), command
+    reason = render_block_reason(findings, policy)
+    assert "on stdin with no --body" in reason
+
+
+def test_consent_does_not_admit_a_lone_dash(policy: Policy, ledger: Path) -> None:
+    row = GOOD_ROW.replace(
+        "rotate the Infisical operator-k8s client secret", "set SLACK_BOT_TOKEN"
+    )
+    _serve(ledger, [row])
+    command = f"{_SET} --body - {_cite(1)}"
+    assert codes(check_bash_command(command, policy, ledger)) == {
+        "secret_value_is_lone_dash"
+    }
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"printf '%s' \"$VALUE\" | {_SET}",
+        f'{_SET} --body "$VALUE"',
+        f"{_SET} < value.txt",
+        f"echo -; printf '%s' \"$VALUE\" | {_SET}",
+        f"echo - | cat; {_SET} < value.txt",
+    ],
+)
+def test_a_real_value_form_gets_no_lone_dash_finding(
+    command: str, policy: Policy, ledger: Path
+) -> None:
+    found = codes(check_bash_command(command, policy, ledger))
+    assert found == {"rotation_without_consent"}, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"echo '{_SET} --body -'",
+        f"cat > notes.md <<'EOF'\n{_SET} --body -\nEOF",
+        "gh secret list --repo OmniNode-ai/omniclaude",
+    ],
+)
+def test_text_about_a_lone_dash_is_not_refused(
+    command: str, policy: Policy, ledger: Path
+) -> None:
+    assert check_bash_command(command, policy, ledger) == []
+
+
+def test_hook_script_blocks_a_lone_dash_secret(tmp_path: Path, ledger: Path) -> None:
+    result = _run_hook(
+        {"tool_name": "Bash", "tool_input": {"command": f"{_SET} --body -"}},
+        {
+            "OMNI_HOME": str(ledger),
+            "CLAUDE_PROJECT_DIR": str(REPO_ROOT),
+            "ONEX_HOOK_LOG": str(tmp_path / "hooks.log"),
+        },
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "secret_value_is_lone_dash" in json.loads(result.stdout)["reason"]
