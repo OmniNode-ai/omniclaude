@@ -343,7 +343,10 @@ def _write_record(
     tmp = directory / f".{name}.tmp"
     try:
         directory.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(blob)
+        with tmp.open("w", encoding="utf-8") as handle:
+            handle.write(blob)
+            handle.flush()
+            os.fsync(handle.fileno())  # or an abrupt stop leaves it zero bytes
         tmp.replace(target)
     except OSError as exc:
         raise JournalWriteError(
@@ -486,18 +489,6 @@ def _read_for_eviction(
     return record, detail
 
 
-def _record_eviction(
-    journal_dir: Path, name: str, record: JournalRecord | None, detail: str
-) -> None:
-    record_loss(
-        journal_dir,
-        disposition="dropped-over-bound",
-        record=record,
-        journal_file=name,
-        detail=detail,
-    )
-
-
 def _sorted_record_names(journal_dir: Path) -> list[str]:
     return sorted(
         e.name
@@ -563,7 +554,13 @@ def enforce_bound(
             record, detail = _read_for_eviction(journal_dir, name)
             if record is not None and is_ledger_event_type(record.event_type):
                 continue
-            _record_eviction(journal_dir, name, record, detail)
+            record_loss(
+                journal_dir,
+                disposition="dropped-over-bound",
+                record=record,
+                journal_file=name,
+                detail=detail,
+            )
             try:
                 (journal_dir / name).unlink()
                 dropped += 1
