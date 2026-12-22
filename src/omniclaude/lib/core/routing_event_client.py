@@ -32,6 +32,7 @@ from omnibase_infra.runtime import RequestResponseWiring
 from omniclaude.config import settings
 from omniclaude.hooks.topics import TopicBase
 from omniclaude.lib.errors import EnumCoreErrorCode, OnexError
+from omniclaude.models.model_lib_timeouts import lib_timeouts
 
 logger = logging.getLogger(__name__)
 _ROUTING_INSTANCE_NAME = "routing"
@@ -43,7 +44,7 @@ class RoutingEventClient:
     def __init__(
         self,
         bootstrap_servers: str | None = None,
-        request_timeout_ms: int = 5000,
+        request_timeout_ms: int | None = None,
     ) -> None:
         self.bootstrap_servers = (
             bootstrap_servers or settings.get_effective_kafka_bootstrap_servers()
@@ -54,7 +55,7 @@ class RoutingEventClient:
                 message="bootstrap_servers required (set KAFKA_BOOTSTRAP_SERVERS)",
                 details={"component": "RoutingEventClient"},
             )
-        self.request_timeout_ms = request_timeout_ms
+        self.request_timeout_ms = request_timeout_ms or settings.request_timeout_ms
         self._event_bus: EventBusKafka | None = None
         self._wiring: RequestResponseWiring | None = None
         self._started = False
@@ -126,7 +127,7 @@ class RoutingEventClient:
         self,
         user_request: str,
         context: dict[str, Any] | None = None,
-        max_recommendations: int = 5,
+        max_recommendations: int = lib_timeouts().agent_router_max_recommendations,
         min_confidence: float = 0.6,
         routing_strategy: str = "enhanced_fuzzy_matching",
         timeout_ms: int | None = None,
@@ -140,7 +141,6 @@ class RoutingEventClient:
             )
 
         correlation_id = str(uuid4())
-        timeout_sec = (timeout_ms or self.request_timeout_ms) // 1000
         payload: dict[str, object] = {
             "correlation_id": correlation_id,
             "event_type": TopicBase.ROUTING_REQUESTED,
@@ -159,7 +159,7 @@ class RoutingEventClient:
             response = await self._wiring.send_request(
                 instance_name=_ROUTING_INSTANCE_NAME,
                 payload=payload,
-                timeout_seconds=timeout_sec,
+                timeout_seconds=(timeout_ms or self.request_timeout_ms) // 1000,
             )
             return cast(
                 "list[dict[str, Any]]",
@@ -182,7 +182,7 @@ class RoutingEventClientContext:
     """Context manager for automatic client lifecycle management."""
 
     def __init__(
-        self, bootstrap_servers: str | None = None, request_timeout_ms: int = 5000
+        self, bootstrap_servers: str | None = None, request_timeout_ms: int | None = None
     ):
         self.client = RoutingEventClient(
             bootstrap_servers=bootstrap_servers, request_timeout_ms=request_timeout_ms
@@ -226,7 +226,7 @@ def _format_recommendations(recommendations: list[Any]) -> list[dict[str, Any]]:
 async def route_via_events(
     user_request: str,
     context: dict[str, Any] | None = None,
-    max_recommendations: int = 5,
+    max_recommendations: int = lib_timeouts().agent_router_max_recommendations,
     min_confidence: float = 0.6,
     timeout_ms: int = 5000,
     fallback_to_local: bool = True,

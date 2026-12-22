@@ -16,6 +16,7 @@ import logging
 import os
 from typing import Any  # any-ok: external API boundary
 
+from omniclaude.models.model_lib_timeouts import kafka_request_timeout_ms
 from omniclaude.services.ci_relay.models import PRStatusEvent
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ async def _get_producer() -> (
                 bootstrap_servers=_get_bootstrap_servers(),
                 value_serializer=lambda v: json.dumps(v).encode("utf-8"),
                 key_serializer=lambda k: k.encode("utf-8") if k else None,
-                request_timeout_ms=5000,
+                request_timeout_ms=kafka_request_timeout_ms(),
                 acks="all",
             )
             await _producer.start()
@@ -85,18 +86,17 @@ async def publish_event(topic: str, event: PRStatusEvent) -> None:
     """
     producer = await _get_producer()
     # Partition by repo for ordering guarantees per-repo
-    partition_key = event.repo
     value = event.model_dump(mode="json")
 
     await producer.send_and_wait(
         topic,
         value=value,
-        key=partition_key,
+        key=event.repo,
     )
     logger.debug(
         "Published to %s: key=%s message_id=%s",
         topic,
-        partition_key,
+        event.repo,
         event.message_id,
     )
 

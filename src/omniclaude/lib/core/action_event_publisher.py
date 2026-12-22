@@ -44,10 +44,11 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-# Configuration (settings provides fallback for bootstrap servers)
 from omniclaude.config import settings
 from omniclaude.hooks.topics import TopicBase, build_topic
 from omniclaude.lib.kafka_publisher_base import KAFKA_PUBLISH_TIMEOUT_SECONDS
+
+# Configuration (settings provides fallback for bootstrap servers)
 
 # Import Prometheus metrics (optional integration)
 try:
@@ -162,7 +163,7 @@ async def _get_kafka_producer() -> (
                 linger_ms=10,  # Batch for 10ms
                 acks=1,  # Leader acknowledgment (balance speed/reliability)
                 max_batch_size=16384,  # 16KB batches
-                request_timeout_ms=5000,  # 5 second timeout
+                request_timeout_ms=settings.request_timeout_ms,
             )
 
             await producer.start()
