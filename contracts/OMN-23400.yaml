@@ -39,6 +39,8 @@ dod_evidence:
       - label: "AC4"
         criterion_hash: "sha256:02789ebbba57d962334f5bf901160f5e6632572dbc1ace4fc8142b370ab77130"
         proposed_by: "lane=q-5wgatetimeout-0050c"
+        accepted_by: "lane=q-res23400-0640c"
+        accepted_at: "2026-12-22T07:02:08Z"
   - id: dod-omn23400-deploy
     description: The pushed handler holds the retried gh read, in the checkout and on the pull request branch.
     source: manual
