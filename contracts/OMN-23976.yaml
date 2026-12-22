@@ -10,7 +10,7 @@ summary: >-
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
-delivers: [AC4, AC5]
+delivers: [AC4, AC5, AC6]
 requirements:
   - id: req-omn23976-broker-refusal-does-not-hold-the-spool
     statement: "A record the broker refuses by ACL is dead-lettered and alarmed once, and the records behind it publish."
@@ -24,6 +24,12 @@ requirements:
       - id: "AC5"
         statement: |-
           AC5: the hook-emit drainer installer installs a pushed branch and records its revision, so a drainer change is installed and read before it merges -- falsifier: uv run pytest tests -q -k drainer_install_branch fails at the merge base and passes on the change
+  - id: req-omn23976-unreadable-record-is-a-loss
+    statement: "An unreadable journal record is one loss and moved aside, and the writer fsyncs before the rename."
+    acceptance:
+      - id: "AC6"
+        statement: |-
+          AC6: an empty or unreadable journal record is recorded as one loss and moved aside, and the writer fsyncs before the rename -- falsifier: uv run pytest tests/hooks/test_hook_journal_unreadable_record_omn23976.py -q fails at the merge base and passes on the change
 evidence_requirements:
   - kind: tests
     description: "The ACL refusal tests pass on the branch and fail at the merge base."
@@ -48,6 +54,14 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/scripts/test_drainer_install_branch.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn23976-unreadable-journal-record
+    description: "Unreadable records are one loss each, moved aside and alarmed once; the writer fsyncs first."
+    source: manual
+    binds_ac: [AC6]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_hook_journal_unreadable_record_omn23976.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn23976-integration-proof
     description: "On the placed lab host, the merged drainer's loss log holds a record it dead-lettered on the broker's own refusal."

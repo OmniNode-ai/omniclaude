@@ -616,12 +616,12 @@ def migrate_legacy_journal(
     journal_dir: Path, *, limit: int | None = None
 ) -> tuple[int, int]:
     """Convert known FQ journal records once and quarantine the rest (streamed).
-
     The handler is imported at call time: the plugin venv carries omniclaude, and
     this module must still load under a bare interpreter.
     """
     h = importlib.import_module(_MIGRATION_HANDLER)
-    return h.migrate(journal_dir, limit, journal, _legacy_topic_to_semantic_event)
+    resolve = _legacy_topic_to_semantic_event
+    return h.migrate(journal_dir, limit, journal, resolve, bounded=bounded)
 
 
 def _broker_answers_behind_the_head(
@@ -956,9 +956,7 @@ def run(
                 published_total += published
                 last_publish_at = time.time()
             _record_cycle()
-            if once:
-                return 0
-            if _shutdown:
+            if once or _shutdown:
                 return 0
             if failed and not dead_lettered:
                 logger.warning(
