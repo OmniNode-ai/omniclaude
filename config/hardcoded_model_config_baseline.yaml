@@ -974,9 +974,6 @@ entries:
   - path: plugins/onex/skills/_lib/request_agent_routing/execute_kafka.py
     family: O
     content_sha1: 4e5ee52645ef523663d6a8b31148fc0673180709
-  - path: plugins/onex/skills/_lib/request_agent_routing/execute_kafka.py
-    family: O
-    content_sha1: 9e6cd433d927582d851eaf1f601da29186e31af4
   - path: plugins/onex/skills/_lib/request_intelligence/execute.py
     family: F
     content_sha1: 882be0ebee6f5d1a04d0c5d2d7bfb1984f86b559
@@ -1298,24 +1295,6 @@ entries:
   - path: scripts/demo_runner.py
     family: O
     content_sha1: 1441082fcdacd19cde66ea57d999def602f9e1fd
-  - path: scripts/demo_runner.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
-  - path: scripts/demo_runner.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
-  - path: scripts/demo_runner.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
-  - path: scripts/demo_runner.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
-  - path: scripts/demo_runner.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
-  - path: scripts/demo_runner.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
   - path: scripts/demo_runner.py
     family: O
     content_sha1: d1744e1d0a989abf3a59297349d62e48f979c0ad
@@ -1807,9 +1786,6 @@ entries:
     content_sha1: 1f88597d3a0582100a5b3d865f563c8c19a72b95
   - path: src/omniclaude/lib/core/action_event_publisher.py
     family: O
-    content_sha1: 424ecc1404ffcade9141c7d6b34a59bd867c67c5
-  - path: src/omniclaude/lib/core/action_event_publisher.py
-    family: O
     content_sha1: 890c0575addc425a0446d498ab1b2cd7416933be
   - path: src/omniclaude/lib/core/action_event_publisher.py
     family: O
@@ -1826,12 +1802,6 @@ entries:
   - path: src/omniclaude/lib/core/action_logger.py
     family: O
     content_sha1: 97ee5c8f35f90a2988181b153351aa743a3b5a58
-  - path: src/omniclaude/lib/core/intelligence_event_client.py
-    family: O
-    content_sha1: 13f004a350090b25a3fc8fadec850202ba307d28
-  - path: src/omniclaude/lib/core/intelligence_event_client.py
-    family: O
-    content_sha1: 13f004a350090b25a3fc8fadec850202ba307d28
   - path: src/omniclaude/lib/core/manifest_injector.py
     family: M
     content_sha1: 29d1c152c208d195550e03b16ac4a28700994556
@@ -1870,19 +1840,10 @@ entries:
     content_sha1: d045611b37d6986e4db5b0a907f574b01be40dd8
   - path: src/omniclaude/lib/core/routing_event_client.py
     family: O
-    content_sha1: 13f004a350090b25a3fc8fadec850202ba307d28
-  - path: src/omniclaude/lib/core/routing_event_client.py
-    family: O
     content_sha1: a76cb5215d60e90cae546917b8fdd31b526cc4f6
-  - path: src/omniclaude/lib/core/routing_event_client.py
-    family: O
-    content_sha1: f124dbd51a45bad0fdb1289caa00752766292f0e
   - path: src/omniclaude/lib/kafka_publisher_base.py
     family: O
     content_sha1: 4c83479ece4ec0121b73462962694463f31babe3
-  - path: src/omniclaude/lib/kafka_publisher_base.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
   - path: src/omniclaude/lib/kafka_publisher_base.py
     family: O
     content_sha1: c5667080fd36b302ef8157f44a75e1abafa3a0e8
@@ -1994,12 +1955,6 @@ entries:
   - path: src/omniclaude/services/ci_relay/app.py
     family: O
     content_sha1: de1ec7cbd9c294e9b9b4ddced19b9f613a18f896
-  - path: src/omniclaude/services/ci_relay/publisher.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
-  - path: src/omniclaude/services/linear_relay/publisher.py
-    family: O
-    content_sha1: bb2cfe09846122781fea09514f0bd09591c545c5
   - path: src/omniclaude/shared/models/model_team_events.py
     family: M
     content_sha1: e3031328cc54637269dd22463b55cff9c0b065b7

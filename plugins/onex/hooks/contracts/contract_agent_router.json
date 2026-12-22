@@ -1,0 +1,9 @@
+{
+  "name": "onex_hook_agent_router",
+  "contract_name": "onex_hook_agent_router",
+  "node_type": "SERVICE",
+  "description": "Defaults of the hook-side agent router (OMN-28039). JSON because the hook runtime reads it with the standard library only and cannot import the package.",
+  "router": {
+    "max_recommendations": 5
+  }
+}
