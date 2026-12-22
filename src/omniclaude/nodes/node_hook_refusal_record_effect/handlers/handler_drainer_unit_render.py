@@ -58,7 +58,7 @@ def _export(repo: Path, sha: str, checkout: Path) -> None:
         raise ValueError(f"git archive {sha} failed: {archive.stderr.decode()}")
     partial = checkout.with_name(f"{sha}.partial.{os.getpid()}")
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-        tar.extractall(partial, filter="tar")
+        tar.extractall(partial, filter="data")
     partial.rename(checkout)
 
 
