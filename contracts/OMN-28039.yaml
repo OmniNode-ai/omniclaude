@@ -136,6 +136,6 @@ dod_evidence:
       - check_type: command
         cwd: "."
         check_value: >-
-          onex lab-work run --repo OmniNode-ai/omniclaude --sha "$(git rev-parse HEAD)" --lane dod-integration-proof-28039 --kind test --
+          onex lab-work run --bus-lane dev --repo OmniNode-ai/omniclaude --sha "$(git rev-parse HEAD)" --lane dod-integration-proof-28039 --kind test --
           uv run pytest tests/unit/validation/test_hardcoded_param_ratchet_omn28030.py
           tests/lib/core/test_routing_event_client.py tests/lib/core/test_intelligence_event_client.py -q --no-cov
