@@ -201,10 +201,10 @@ requirements:
       - id: AC47
         statement: "a manifest change that names no context outside the dev contexts snapshot and drops no context it records needs no snapshot refresh; an added context outside the snapshot or a dropped context the snapshot records still needs the fixture in the same change -- falsifier: uv run pytest tests/ci/test_ci_summary_gate.py -q --no-cov -k 'manifest_change or manifest_required_pair or refresh_trigger_controls or required_checks_change_needs' fails over the merge base, which has none of the manifest_change tests"
   - id: req-dev-head-monitor-provisions-its-topics
-    statement: The dev-head monitor job provisions its own contract topics on the dev CI bus before RuntimeLocal subscribes, so Record red dev heads no longer fails on a missing command topic.
+    statement: Retired by OMN-28141. The dev-head monitor job and its node are removed, so there is no job left to provision topics for.
     acceptance:
       - id: AC51
-        statement: "the dev-head-red-alert step calls TopicProvisioner.ensure_topic_exists for the contract's subscribe and publish topics after the KAFKA_* environment is set and before run_monitor_tick.run(), and fails the job naming any topic the broker does not confirm ready -- falsifier: uv run pytest tests/ci/test_dev_head_monitor_omn18836.py -q -p no:randomly --no-cov -k 'provisions_its_contract_topics or locked_infra_provisioner' fails over the merge base, whose step subscribes with no provisioning"
+        statement: "retired by OMN-28141: the dev-head-red-alert job, whose topic provisioning this criterion required, is no longer in the poller workflow -- falsifier: uv run pytest tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py -q --no-cov fails when the job is put back"
   - id: req-dependabot-skips-hand-pinned-core-refs
     statement: Dependabot does not bump the three omnibase_core refs omniclaude re-pins by hand and asserts in tests/ci, so its actions-group pull request is not red on those assertions.
     acceptance:
@@ -1051,16 +1051,16 @@ dod_evidence:
     binds_ac:
       - AC48
   - id: dod-dev-head-monitor-provisions-topics-ac51
-    description: The monitor provisions its contract topics before subscribing and calls the locked infra provisioner's supported interface.
+    description: Retired by OMN-28141. A test reads the poller workflow and checks that the monitor job is gone.
     source: manual
     status: verified
     checks:
       - check_type: test_passes
-        check_value: "uv run pytest tests/ci/test_dev_head_monitor_omn18836.py -q -p no:randomly --no-cov"
+        check_value: "uv run pytest tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py -q --no-cov"
     binds_ac:
       - AC51
   - id: dod-deploy-dev-head-monitor-provisions-topics-ac51
-    description: A hosted runner uses only Python's standard library to check that the monitor step provisions the contract topics before the run.
+    description: Retired by OMN-28141. A hosted runner uses only Python's standard library to check that the poller workflow no longer holds the monitor job.
     source: manual
     status: verified
     checks:
@@ -1069,9 +1069,9 @@ dod_evidence:
           python3 -c '
           from pathlib import Path
           text = Path(".github/workflows/auto-merge-stale-poller.yml").read_text()
-          assert "ensure_topic_exists" in text
-          assert text.index("ensure_topic_exists") < text.index("run_monitor_tick.run()")
-          print("PASS: monitor provisions contract topics before the run")
+          assert "dev-head-red-alert" not in text
+          assert not Path("src/omniclaude/nodes/node_dev_head_monitor_effect/contract.yaml").exists()
+          print("PASS: the retired dev-head monitor job and its node are absent")
           '
     binds_ac:
       - AC51

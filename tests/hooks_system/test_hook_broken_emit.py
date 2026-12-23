@@ -9,17 +9,18 @@ bound lock that another process held, taken by a detached, disowned Python whose
 failure nobody could see, so the process waited forever and the next tool call
 started another.
 
-The operator ruling that governs this suite (2026-09-29): a failed emit fails the
-tool call loudly with an alarm, there is no silent failure and no alternate path.
-The suite states that as outcomes, not as a mechanism, so a fix may take any shape
-that keeps them. For every broken-emit condition, inside
-``BUDGET_SECONDS_BROKEN_EMIT``, the hook must:
+The operator ruling that governs this suite (2026-09-29): a failed emit is never
+silent. Telemetry capture never stops work (OMN-20110, 2026-12-19): a failed emit
+used to fail the tool call with the blocking exit, which ended workflow workers
+whose emit had stalled in disk wait. The suite states that as outcomes, not as a
+mechanism, so a fix may take any shape that keeps them. For every broken-emit
+condition, inside ``BUDGET_SECONDS_BROKEN_EMIT``, the hook must:
 
 * finish, and never be killed by the harness for hanging;
 * leave no process behind, so nothing is left waiting on the broken path;
-* never fail silently: exit 0 only when the record really landed in the journal;
-  otherwise exit non-zero with the cause on stderr (Claude Code shows a non-zero
-  hook's stderr, which is what makes it loud).
+* exit 0, so the tool call and the session it observes carry on;
+* never fail silently: when the record did not land in the journal, say so on
+  stderr, naming the emit path (the operator alarm fires once per episode).
 
 The conditions: the journal cannot be written (must fail loudly); the journal is
 at its bound with its bound lock held by another process, the exact incident
@@ -198,7 +199,7 @@ _BROKEN_SCENARIOS = [
     "journal-full-lock-held",
     "emitter-wedged",
 ]
-# These can only end one way: the record cannot land, so the hook must fail.
+# These can only end one way: the record cannot land, so the hook must say so.
 _MUST_FAIL_SCENARIOS = ["journal-path-is-a-file", "emitter-wedged"]
 
 
@@ -240,23 +241,24 @@ def test_a_broken_emit_is_never_silent(
     tool: str,
     scenario: str,
 ) -> None:
-    """Exit 0 means the record landed. Anything else exits non-zero and says why."""
+    """The hook always exits 0. A record that did not land is said on stderr."""
     obs = observe(hook_name, event, tool, scenario)
     run = obs.run
     assert not run.timed_out, (
         f"hung, so it could not have failed loudly: {run.summary()}"
     )
-    if run.returncode == 0:
-        assert scenario not in _MUST_FAIL_SCENARIOS, (
-            f"{scenario}: the emit path was broken and the hook exited 0, a silent failure. "
-            f"{run.summary()}\nhook logs:\n{obs.rig.log_tail()}"
-        )
-        assert _landed(obs.rig), (
-            f"{scenario}: the hook exited 0 and nothing reached the journal, so the "
-            f"event was lost without a word. {run.summary()}\nhook logs:\n{obs.rig.log_tail()}"
-        )
+    assert run.returncode == 0, (
+        f"{scenario}: a broken emit stopped the tool call; telemetry capture must "
+        f"never stop work. {run.summary()}\nhook logs:\n{obs.rig.log_tail()}"
+    )
+    if _landed(obs.rig):
+        assert scenario not in _MUST_FAIL_SCENARIOS, run.summary()
         return
-    assert run.stderr.strip(), "the hook failed without saying why on stderr"
+    assert run.stderr.strip(), (
+        f"{scenario}: nothing reached the journal and the hook said nothing, so the "
+        f"event was lost without a word. {run.summary()}\nhook logs:\n{obs.rig.log_tail()}"
+    )
+    assert "WARNING: hook emit" in run.stderr, run.stderr[-600:]
     assert any(word in run.stderr.lower() for word in ("journal", "lock", "emit")), (
         f"stderr does not name the failing emit path: {run.stderr[-600:]!r}"
     )
@@ -320,9 +322,9 @@ def test_unreachable_bus_is_invisible_to_the_hook(
     )
 
 
-def test_the_default_emit_budget_ends_before_the_harness_cancels_the_hook() -> None:
-    """A budget the harness outlives is a hang with extra steps: Claude Code
-    cancels a hook at 60 s and would report nothing."""
+def test_the_default_emit_budget_stays_within_the_detached_ceiling() -> None:
+    """The emit runs detached (OMN-19998), so the harness's 60 s hook cancel
+    no longer bounds it; the budget stays within the stated ceiling."""
     path = REPO_ROOT / "plugins/onex/hooks/lib/hook_emit_bounded.py"
     spec = importlib.util.spec_from_file_location("hook_emit_bounded_under_test", path)
     assert spec is not None and spec.loader is not None

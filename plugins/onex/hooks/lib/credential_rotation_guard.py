@@ -5,31 +5,11 @@ r"""Fail-closed credential-rotation admission gate (OMN-17957).
 
 Why this exists
 ---------------
-Operator ruling, 2026-09-05, firm: credential rotations keep being performed
-because an agent decided that a value it saw in its own transcript -- a value
-that never left the computer -- was a leak. That is a waste of time, and it
-caused a five-day staging outage.
-
-The measured incident. On 2026-08-30T09:52Z a lane rotated the Infisical
-``operator-k8s`` org-admin client secret. The stated cause was an internal
-least-privilege finding: a newly minted store-resolver identity could read the
-org-admin pair sitting at the same Infisical path. Nothing in that ticket or its
-comments claims the value was pushed to a remote, posted to Slack/Linear/GitHub,
-printed into CI logs, or handed outside -- the lane's own probes state no value
-was printed, logged or committed. Under the ruling that is **not exposure**.
-
-The rotation rewrote ``dev/universal-auth-credentials`` and
-``onex-dev/universal-auth-credentials``, the exact Secrets the InfisicalSecret
-operator's CRs authenticate with via ``credentialsRef``. Three application
-Deployments were restarted; the Infisical **operator** Deployment was neither
-enumerated nor restarted, and the runbook does not name it. About fourteen hours
-later all five onex-dev InfisicalSecret CRs began failing 401 ``No identity
-access token found``, and managed secret sync stayed frozen cluster-wide for
-five days.
-
-A second rotation in the same 30-day window fails the same bar: a freshly minted
-tenant API key was rotated solely because the invite's key had been echoed into
-the session's own log.
+Operator ruling, 2026-09-05, firm: agents kept rotating credentials because a
+value seen in their own transcript was taken for a leak. On 2026-08-30 such a
+rotation, with no exposure and one consumer not restarted, froze managed secret
+sync cluster-wide for five days. A command typed in a session reaches no
+pre-commit hook or CI job, so this guard REFUSES the tool call.
 
 The bar, and the approvers
 --------------------------
@@ -42,21 +22,6 @@ The bar, and the approvers
   lane or codex message is approval.
 * Every rotation enumerates and restarts/re-reads **every consumer in the same
   action**, with readback.
-
-Why a hook and not a validator
-------------------------------
-There is no mechanical control on this class today. The omniclaude hooks tree
-carries secret-leak/redaction guards only -- they detect and redact secret
-*values* in tool output. Nothing detects or refuses the mutating *command
-shapes*: ``pre_tool_use_bash_guard.sh`` has no match for ``secretsmanager``,
-``create-access-key``, ``client-secrets``, ``kcadm``, ``ALTER ROLE`` or
-``gh secret set``. There is no analog to the ``no-raw-prod-bypass`` CI gate that
-exists for prod promotion. A rotation is a command typed in a session, so no
-pre-commit hook and no repo CI job ever sees it; the tool seam is the only place
-it is observable before the credential is already gone. That is the same
-argument, and the same primitive, as ``pre_tool_use_agent_model_guard.sh``
-(OMN-17499) and ``pre_tool_use_ticket_creation_gate.sh`` (OMN-17942): it REFUSES
-the tool call.
 
 What it refuses, and what it deliberately does not
 --------------------------------------------------
@@ -72,104 +37,63 @@ Both lists are required: the OUT OF SCOPE half is the one that BOUNDS the grant,
 and a row missing it looks identical to a valid one to the next lane that cites
 it.
 
-**Reads are never gated.** They are not allowlisted -- they simply match no
-shape, because every shape lists only mutating subcommands. ``kubectl get`` /
-``describe``, ``-o name``, ``aws secretsmanager get-secret-value`` /
-``describe-secret`` / ``list-secrets``, ``gh secret list``, ``kcadm get`` and a
-``curl`` with no mutating method are outside the vocabulary entirely.
-``kubectl rollout restart`` is likewise outside it, deliberately: it is the
-consumer-restart half of the remedy the ruling requires, and a gate that made
-the correct repair harder than the mistake would be routed around.
+**Reads are never gated.** Every shape lists only mutating subcommands, so
+``get``, ``describe``, ``list`` and a ``curl`` with no mutating method match
+none. ``kubectl rollout restart`` is outside them too: it is the consumer
+restart the ruling requires.
 
 Token matching, not substring matching
 --------------------------------------
-Each shell segment is tokenised and matched by program plus tokens, never by raw
-text. ``echo 'aws secretsmanager rotate-secret'`` and a ``grep`` for the
-vocabulary are not rotations, and a raw-substring rule would refuse both -- the
-OCC#7213 shape, a gate firing on documentation about the gate (``omni_home``
-CLAUDE.md rule 15). The consent citation itself is read from the raw command
-text, because an inline environment assignment or a trailing ``#`` comment is
-exactly where a caller writes it.
+Each shell segment is matched by program plus tokens, never by raw text, so
+``echo`` or ``grep`` of the vocabulary is not a rotation (workspace
+CLAUDE.md rule 15). The consent citation is read from the raw command text,
+where an inline assignment or a trailing ``#`` comment carries it.
 
 The selection surface is the command and its arguments (OMN-18175)
 ------------------------------------------------------------------
 A heredoc **body** is data the command writes, not a command the shell runs, so
-it is removed before the command is tokenised. Two lanes were refused in four
-days for writing an ordinary file -- one a findings document, one a test fixture
--- because the body named credential vocabulary and an ordinary English
-apostrophe in the prose (``the lane's own``) read to the tokeniser as an
-unbalanced quote. The fail-closed refusal that followed was correct; the defect
-was upstream of it, in selecting the command at all. Recorded at
-``docs/tracking/ROLLING_WORK_LEDGER.md:8464`` and ``:8479``.
+it is removed before the command is tokenised: prose in a document (an ordinary
+apostrophe) once read as an unbalanced quote and refused the write.
 
-What the tokeniser now sees, stated precisely, because the safety argument is
-entirely in this list:
+What the tokeniser sees, and the safety argument is entirely in this list:
 
-* **The command line and its arguments**, byte for byte. A heredoc body starts
-  on the line AFTER the redirection, so a one-line command is never rewritten --
-  which is why every shape in the OMN-17957 sweep is unaffected.
-* **A body redirected to a program that runs it** -- ``sh``/``bash``/``zsh``/
-  ``ksh``/``dash``/``ash``, ``ssh``, ``docker``, ``podman``. That body IS a
-  command, so it is tokenised as one and matched on the same terms, and an
-  untokenisable one is refused. This is strictly MORE than the shipped guard saw:
-  it merged such a body into the redirecting segment, where the program was
-  ``bash`` and no shape could apply, so ``bash <<EOF`` + a rotation was ADMITTED.
-* **A body redirected to a credential-surface program** -- one named by a policy
-  shape, such as ``psql`` -- as a single argument of that segment, because that
-  is what it is. ``psql <<EOF ALTER ROLE ... PASSWORD ... EOF`` is now the same
-  refusal as ``psql -c "ALTER ROLE ... PASSWORD ..."``; it was admitted before.
-* **Nothing else.** A body redirected to ``cat``, ``tee`` or any other sink is
-  dropped, and the drop is recorded in the hook log with the delimiter, the byte
-  count and the receiving program -- never the content, which can hold a value.
+* **The command line and its arguments**, byte for byte.
+* **A body redirected to a program that runs it** (a shell, ``ssh``, ``docker``,
+  ``podman``) is tokenised as a command, and refused when it cannot be.
+* **A body redirected to a credential-surface program**, such as ``psql``, is one
+  argument of that segment.
+* **Nothing else.** Any other body is dropped, and the drop is logged with the
+  delimiter, byte count and program, never the content.
 
 The guard reads no file. A path named by ``--append-file``, ``--body-file`` or
 any other flag is a string in the argument list and stays one; what a lane later
 writes from that file is not this command.
 
-Two segment-boundary defects were found while making that list true, both of
-them admissions rather than refusals, and both fixed here because a heredoc
-makes multi-line commands the normal shape at this seam:
+An unquoted newline ends a segment; an escaped one (a line continuation) joins
+two lines. ``shlex`` does neither on its own, and both once admitted rotations.
 
-* An unquoted newline did not end a segment -- ``shlex`` reads it as ordinary
-  whitespace -- so every line of a multi-line command was merged into one
-  segment whose program came from line 1. ``echo hi`` followed by a rotation on
-  the next line was ADMITTED.
-* An escaped newline -- a ``\`` line continuation, which JOINS two lines -- was
-  the one newline ``shlex`` does emit, and it was being treated as a separator.
-  ``aws secretsmanager \`` + newline + ``rotate-secret --secret-id x`` split
-  into ``aws secretsmanager``, which matches no shape, and was ADMITTED.
-
-Measured across a 20-case before/after matrix, this module now refuses five
-shapes it previously admitted and admits exactly one it previously refused --
-the documentation heredoc this change exists for. No refusal was lost.
-
-Residual, stated rather than implied: a rotation written into a file and run
-later (``bash /tmp/x.sh``) is invisible here, exactly as it was before -- the
-tool seam sees one command at a time, and a command in a file is a different
-command. This change narrows nothing about that: it removes only text that the
-shipped guard could never match a shape against anyway.
+Residual: a rotation written into a file and run later (``bash /tmp/x.sh``) is
+invisible here -- the tool seam sees one command at a time.
 
 Fail-closed boundary, stated deliberately
 -----------------------------------------
-* A command carrying none of the rotation vocabulary never reaches this module
-  at all -- the shell wrapper's pre-filter drops it. A bug here can never brick
-  unrelated Bash traffic.
-* A command that DOES carry the vocabulary and cannot then be evaluated -- an
-  untokenisable segment, a non-string command, an unreadable policy, an
-  unresolvable ``$OMNI_HOME``, an unreadable ledger, a shape whose credential
-  cannot be read -- is REFUSED. An unverifiable rotation is refused, never
-  assumed clean.
+* A command with none of the rotation vocabulary never reaches this module (the
+  shell wrapper's pre-filter drops it), so a bug here cannot brick other traffic.
+* A command that carries it and cannot be evaluated (untokenisable, unreadable
+  policy or ledger, unnamed credential) is REFUSED, never assumed clean.
+
+A lone dash is never stored (OMN-28150)
+----------------------------------------
+``gh secret set --body -`` stores the one character ``-``: gh reads stdin only
+when ``--body`` is absent. That spelling, and a stdin that is only a dash, is
+refused with or without consent, in the command and in an inline script
+(``bash -c``, ``ssh``, an executed heredoc). A script FILE is not read.
 
 What this cannot do, stated rather than implied
 -----------------------------------------------
-No file can prove a human said the words. This gate does not establish operator
-authenticity; it establishes that a durable, citable, correctly shaped row
-naming the credential and an authorised approver exists in the one append-only
-coordination surface **before** the rotation runs, so the authorisation is
-resolvable after the session that granted it is gone. It converts a silent
-rotation into one that must leave an auditable artifact. That is the same
-honest limit the workspace doctrine records for the staging-namespace gate:
-what is enforced is blast radius and evidence, not authenticity.
+No file can prove a human said the words. The gate establishes that a citable
+row naming the credential and an authorised approver exists **before** the
+rotation runs: an auditable artifact, not authenticity.
 """
 
 from __future__ import annotations
@@ -182,6 +106,7 @@ import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
+from itertools import groupby, pairwise
 from pathlib import Path
 from typing import Any, Final
 
@@ -214,37 +139,18 @@ GATE_BIT_NAME: Final[str] = "PRE_TOOL_AUTHORIZATION_SHIM"
 TICKET: Final[str] = "OMN-17957"
 
 
-#: The citation, read from the raw command text. TWO FORMS (OMN-18620).
-#:
-#: ``@<row timestamp>`` is the durable one and the one to write. A line number
-#: is only true until the ledger is next rolled: a cap-crossing roll on
-#: 2026-09-17 removed 926 lines from the top of the live file, which moved the
-#: operator's qwen hold ruling from ``:4311`` to ``:3385`` and a consent row
-#: from ``:4367`` to ``:3441``. A pending rotation citing either by line would
-#: then resolve to a DIFFERENT row, and this guard would refuse a legitimate
-#: rotation while reporting a reason that describes the wrong row entirely.
-#:
-#: A row timestamp travels with the row -- into the archive when it is rolled --
-#: so the timestamp form survives any number of rolls. The consent row is read from the
-#: work-ledger reader node, which has no line numbers (OMN-26589), so a line citation still
-#: parses here and is refused with the timestamp form named, never resolved.
+#: The citation, read from the raw command text (OMN-18620). ``@<row timestamp>``
+#: travels with the row through every ledger roll. A line number does not, and the
+#: work-ledger reader has none (OMN-26589), so that form is refused, never resolved.
 _CITATION: Final[re.Pattern[str]] = re.compile(
     r"ROTATION-CONSENT:\s*(?P<path>[^\s:@'\"]+)"
     r"(?::(?P<line>\d+)|@(?P<stamp>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z))"
 )
 
-#: Shell separators that end one segment and begin another. Matched outside
-#: quotes only, which ``shlex`` handles for us by tokenising the whole command
-#: once and splitting the TOKEN stream rather than the text.
-#:
-#: A newline is deliberately NOT here. The only newline ``shlex`` ever emits as
-#: a token is an ESCAPED one -- a ``\`` line continuation, which joins two lines
-#: into one command rather than separating them. Treating it as a separator is
-#: how the shipped guard admitted
-#: ``aws secretsmanager \<newline> rotate-secret --secret-id x``: the first
-#: segment became ``aws secretsmanager`` with no mutating subcommand, and
-#: matched nothing. Real unquoted newlines are made explicit by
-#: ``split_heredocs`` before the text ever reaches ``shlex``.
+#: Shell separators that end one segment and begin another, matched on the TOKEN
+#: stream so a quoted separator is not one. A newline is deliberately NOT here:
+#: the only newline ``shlex`` emits is an escaped one, which joins two lines.
+#: Unquoted newlines are made explicit by ``split_heredocs`` beforehand.
 _SEPARATORS: Final[frozenset[str]] = frozenset({";", "&&", "||", "|", "&"})
 
 #: A line-continuation artifact in the token stream: whitespace inside one
@@ -260,17 +166,9 @@ _WRAPPERS: Final[frozenset[str]] = frozenset(
 
 _ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
-#: Programs that RUN their heredoc body as commands, so the body stays in the
-#: selection surface and is tokenised as a command in its own right. A program
-#: absent from this set and from every shape's ``programs`` receives its body as
-#: data -- ``cat``, ``tee`` and every other sink -- and the body is dropped.
-#:
-#: ``python``/``perl``/``ruby`` are deliberately absent. A body they run is
-#: their own language, not shell, so tokenising it against shell shapes would
-#: match nothing it should and could match things it should not; a rotation
-#: driven from inside an interpreted script is the same residual as a rotation
-#: written to a file and run later, and is not made smaller by pretending to
-#: read it.
+#: Programs that RUN their heredoc body as commands. Any other program that no
+#: shape names receives its body as data, and the body is dropped. Interpreters
+#: (``python``, ``perl``, ``ruby``) are absent: their body is not shell.
 _BODY_EXECUTING_PROGRAMS: Final[frozenset[str]] = frozenset(
     {"sh", "bash", "zsh", "ksh", "dash", "ash", "ssh", "docker", "podman"}
 )
@@ -682,7 +580,9 @@ def _dropped_body_note(doc: Heredoc, program: str) -> str:
     )
 
 
-def _segments(command: str) -> list[list[str]]:
+def _segments(
+    command: str, separators: frozenset[str] = _SEPARATORS
+) -> list[list[str]]:
     """Split ``command`` into shell segments, as token lists.
 
     ``shlex`` in POSIX mode resolves quoting for us, so a separator inside a
@@ -700,7 +600,7 @@ def _segments(command: str) -> list[list[str]]:
     for token in tokens:
         if token == _CONTINUATION_NEWLINE:
             continue
-        if token in _SEPARATORS:
+        if token in separators:
             out.append([])
             continue
         out[-1].append(token)
@@ -793,6 +693,81 @@ def _credential_candidates(shape: RotationShape, tokens: list[str]) -> list[str]
             continue
         out.append(token)
     return out
+
+
+# ---------------------------------------------------------------------------
+# A lone dash as a secret value (OMN-28150)
+# ---------------------------------------------------------------------------
+
+_SHELL_LEADERS: Final[frozenset[str]] = frozenset(
+    {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "("}
+)
+
+
+def _body_flag(tokens: list[str]) -> str | None:
+    """The value of ``gh secret set``'s ``-b``/``--body``, or ``None`` when absent."""
+    for index, token in enumerate(tokens):
+        if token in ("-b", "--body"):
+            return tokens[index + 1] if index + 1 < len(tokens) else None
+        if token.startswith("--body="):
+            return token.removeprefix("--body=")
+        if token.startswith("-b"):
+            return token[2:].removeprefix("=")
+    return None
+
+
+def _stores_lone_dash(command: str, depth: int = 0) -> bool:
+    """True when ``command``, or a script it carries inline, would store ``-``."""
+    visible, heredocs = split_heredocs(command)
+    for pipeline in _segments(visible, _SEPARATORS - {"|"}):
+        fed_dash = False  # the previous pipeline stage printed only a dash
+        for piped, group in groupby(pipeline, "|".__eq__):
+            if piped:
+                continue
+            words = list(group)
+            while words and words[0] in _SHELL_LEADERS:
+                words = words[1:]
+            program, tokens = _program_of(words)
+            bodies = [heredocs[t].body for t in tokens if t in heredocs]
+            if program == "gh" and "secret" in tokens and "set" in tokens:
+                value = _body_flag(tokens)
+                here = any(a == "<<<" and b == "-" for a, b in pairwise(tokens))
+                stdin = fed_dash or here or any(b.strip() == "-" for b in bodies)
+                if value == "-" or (not value and stdin):
+                    return True
+            scripts: list[str] = []
+            if program in _BODY_EXECUTING_PROGRAMS:
+                scripts = bodies + [
+                    b
+                    for a, b in pairwise(tokens)
+                    if a.startswith("-") and a.endswith("c")
+                ]
+            if program == "ssh":
+                scripts += [t for t in tokens if " " in t]
+            if depth < _MAX_BODY_DEPTH and any(
+                "secret" in text and _stores_lone_dash(text, depth + 1)
+                for text in scripts
+            ):
+                return True
+            printed = [t for t in tokens if t not in ("-n", "-e", "%s", "%s\\n")]
+            fed_dash = program in ("echo", "printf") and printed == ["-"]
+    return False
+
+
+_LONE_DASH: Final[Finding] = Finding(
+    code="secret_value_is_lone_dash",
+    shape_id="gh_secret_set",
+    credential="",
+    reason=(
+        "this would store the single character '-' as the secret: gh takes "
+        "`--body -` literally and does not read stdin for it (OMN-28150)"
+    ),
+    fix=(
+        "pipe the value on stdin with no --body, for example "
+        "`<command that prints the value> | gh secret set <NAME> --repo "
+        "<owner/repo>`. A consent citation does not admit a lone dash"
+    ),
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1148,6 +1123,7 @@ def evaluate_bash_command(command: Any, policy: Policy, omni_home: Path) -> Deci
 
     try:
         segments, notes, citation_parts = _selection_surface(command, policy)
+        dash = [_LONE_DASH] if _stores_lone_dash(command) else []
     except _Untokenisable as exc:
         return Decision(
             findings=[
@@ -1180,10 +1156,10 @@ def evaluate_bash_command(command: Any, policy: Policy, omni_home: Path) -> Deci
                 break
 
     if not hits:
-        return Decision(findings=[], notes=notes)
+        return Decision(findings=dash, notes=notes)
 
     consent = _read_consent_row("\n".join(citation_parts), policy, omni_home)
-    findings: list[Finding] = []
+    findings: list[Finding] = list(dash)
 
     if consent is None:
         for shape, credential in hits:

@@ -56,6 +56,7 @@ Performance Targets:
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import math
 import os
@@ -1074,6 +1075,23 @@ def _extract_triggers(agent_data: dict[str, Any]) -> list[str]:
     return triggers
 
 
+_ROUTER_CONTRACT_PATH = (
+    Path(__file__).resolve().parents[1] / "contracts" / "contract_agent_router.json"
+)
+
+
+def default_max_recommendations(path: Path | None = None) -> int:
+    """The count a route call returns when the caller names none, from the router contract.
+
+    A missing or non-positive value raises; no count is spelled in this module.
+    """
+    contract = json.loads((path or _ROUTER_CONTRACT_PATH).read_text(encoding="utf-8"))
+    count = contract["router"]["max_recommendations"]
+    if type(count) is not int or count <= 0:
+        raise ValueError(f"router.max_recommendations must be positive, got {count!r}")
+    return count
+
+
 class AgentRouter:
     """
     Agent routing with confidence scoring and caching.
@@ -1136,7 +1154,7 @@ class AgentRouter:
         self,
         user_request: str,
         context: dict[str, Any] | None = None,
-        max_recommendations: int = 5,
+        max_recommendations: int | None = None,
     ) -> list[AgentRecommendation]:
         """
         Route user request to best agent(s).
@@ -1146,7 +1164,8 @@ class AgentRouter:
         Args:
             user_request: User's input text
             context: Optional execution context (domain, previous agent, etc.)
-            max_recommendations: Maximum number of recommendations to return
+            max_recommendations: Maximum number of recommendations to return;
+                None takes the count declared in contract_agent_router.json
 
         Returns:
             List of agent recommendations sorted by confidence (highest first)
@@ -1157,6 +1176,8 @@ class AgentRouter:
             with self._stats_lock:
                 self.routing_stats["total_routes"] += 1
             context = context or {}
+            if max_recommendations is None:
+                max_recommendations = default_max_recommendations()
 
             logger.debug(f"Routing request: {user_request[:100]}...")
 
@@ -1407,44 +1428,3 @@ class AgentRouter:
 # =============================================================================
 # CLI Entry Point
 # =============================================================================
-
-
-if __name__ == "__main__":
-    import json
-    import sys
-
-    logging.basicConfig(level=logging.INFO)
-
-    # Accept query from command line or stdin
-    if len(sys.argv) > 1:
-        query = " ".join(sys.argv[1:])
-    else:
-        query = sys.stdin.read().strip()
-
-    if not query:
-        print(json.dumps({"error": "No query provided"}))
-        sys.exit(1)
-
-    router = AgentRouter()
-    recommendations = router.route(query, max_recommendations=3)
-
-    output = {
-        "query": query,
-        "recommendations": [
-            {
-                "agent_name": rec.agent_name,
-                "agent_title": rec.agent_title,
-                "confidence": rec.confidence.total,
-                "reason": rec.reason,
-                "explanation": rec.confidence.explanation,
-            }
-            for rec in recommendations
-        ],
-        "timing_us": (
-            router.last_routing_timing.total_routing_time_us
-            if router.last_routing_timing
-            else 0
-        ),
-    }
-
-    print(json.dumps(output, indent=2))

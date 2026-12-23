@@ -186,9 +186,11 @@ _EMIT_DISPATCH_PY="${HOOKS_LIB}/hook_emit_append.py"
 # warning (a systemMessage the person sees) here, because emitter stdout goes to the log.
 export ONEX_HOOK_NOTICE_FILE="${LOG_FILE%/*}/prompt-notice.$$"
 if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
-    # OMN-20110: foreground through the bounded runner, never disowned. A
-    # miss or failure fails the hook (blocking exit naming the cause) and
-    # alarms the operator once per episode. See hooks/lib/emit_bounded.sh.
+    # OMN-20110: through the bounded runner, detached (OMN-19998, 2026-12-20):
+    # the hook does not wait for the emit. A miss or failure writes one warning
+    # line naming the cause to the hook log, alarms the operator once per
+    # episode and never stops the hook. See
+    # hooks/lib/emit_bounded.sh.
     source "${HOOKS_LIB}/emit_bounded.sh"
     onex_emit_bounded prompt.submitted "$PYTHON_CMD" "$_EMIT_DISPATCH_PY" \
             --event-type "prompt.submitted" \
@@ -200,7 +202,7 @@ if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
             --cwd "$CWD" \
             --actor "$HOOK_ACTOR_ARG" \
             --turn-id "$TURN_ID" \
-        </dev/null || onex_emit_fail_exit "$INPUT"
+        </dev/null
         # OMN-19551: full-content capture, AFTER the metadata append above and
         # in the same backgrounded subshell, so the content record reads the
         # turn that append just stamped. The hook input goes on stdin, never on
@@ -219,8 +221,7 @@ if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
                 --session-id "$SESSION_ID" \
                 --cwd "$CWD" \
                 --actor "$HOOK_ACTOR_ARG" \
-                --turn-id "$TURN_ID" \
-                || onex_emit_fail_exit "$INPUT"
+                --turn-id "$TURN_ID"
         fi
         # OMN-19513: the lineage-carrying hook.event for this prompt, also
         # after the metadata append, so its turn id is the turn that append
@@ -232,8 +233,7 @@ if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
         if [[ -f "$_HOOK_CAPTURE_PY" ]]; then
             printf '%s' "$INPUT" | onex_emit_bounded hook.event \
                 "$PYTHON_CMD" "$_HOOK_CAPTURE_PY" \
-                --actor "$HOOK_ACTOR_ARG" \
-                || onex_emit_fail_exit "$INPUT"
+                --actor "$HOOK_ACTOR_ARG"
         fi
 fi
 [[ -f "$ONEX_HOOK_NOTICE_FILE" ]] && { cat "$ONEX_HOOK_NOTICE_FILE"; rm -f "$ONEX_HOOK_NOTICE_FILE"; }

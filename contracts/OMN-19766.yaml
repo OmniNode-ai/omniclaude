@@ -8,6 +8,20 @@ delivers:
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn19766-cell-exemption:
+      - label: AC4
+        criterion_hash: "sha256:f15d4aa7c04a6da23dedcb439e633b40a32883c27baf808d60a985f717ca7f13"
+        proposed_by: lane=landing-L69091
+        accepted_by: lane=landing-L69144
+        accepted_at: "2026-12-23T03:22:30Z"
+requirements:
+  - id: req-omn19766-cell-exemption
+    statement: "The two lab classes admit a lab node name in the two named line kinds only."
+    acceptance:
+      - id: AC4
+        statement: "AC4: the lab-config and private-network classes admit a lab node name in a fix-site line and in the quote lines directly under a ticket-criteria marker, and refuse it on every other line -- falsifier: uv run pytest tests/scripts/test_public_repo_hygiene_gate.py -q -k \"fix_site or ticket_criteria or other_line or cell_exemption\""
 evidence_requirements:
   - kind: tests
     description: The cell-exemption tests pass at the head.
@@ -22,9 +36,6 @@ dod_evidence:
     source: manual
     binds_ac:
       - AC4
-    ac_bindings:
-      - label: AC4
-        proposed_by: "lane=landing-L69091"
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/scripts/test_public_repo_hygiene_gate.py -q --no-cov -k "fix_site or ticket_criteria or other_line or cell_exemption"

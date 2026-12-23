@@ -18,7 +18,7 @@ requirements:
     statement: The dev-head monitor job loads only an omnimarket file its sparse checkout fetches at the locked sha.
     acceptance:
       - id: AC4
-        statement: "AC4: the Record red dev heads job fetches scripts/ci_bus_lanes.py, loads it, and calls no private helper of the removed publish_occ_autobind_command.py -- falsifier: uv run pytest tests/ci/test_dev_head_monitor_omn18836.py -q -k shared_lane_module fails"
+        statement: "AC4: retired by OMN-28141, the dev-head-red-alert job this criterion described is no longer in the poller workflow -- falsifier: uv run pytest tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py -q --no-cov fails when the job is put back"
 evidence_requirements:
   - kind: tests
     description: "Dev-head monitor tests pass"
@@ -29,10 +29,10 @@ emergency_bypass:
   follow_up_ticket_id: ""
 dod_evidence:
   - id: dod-omn9050-ac4-dev-head-monitor
-    description: "The monitor job's omnimarket sparse checkout is scripts/ci_bus_lanes.py, the run loads that path, and no policy._ call remains. Fails at the merge base, which fetched publish_occ_autobind_command.py."
+    description: "Retired by OMN-28141. A test reads the poller workflow and checks that the monitor job is gone."
     source: manual
     binds_ac: [AC4]
     checks:
       - check_type: test_passes
-        check_value: "uv run pytest tests/ci/test_dev_head_monitor_omn18836.py -q --no-cov -k shared_lane_module"
+        check_value: "uv run pytest tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py -q --no-cov"
         cwd: "${OMNI_HOME}/omniclaude"

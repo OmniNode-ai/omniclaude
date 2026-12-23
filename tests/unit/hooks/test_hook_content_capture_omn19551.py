@@ -461,7 +461,7 @@ _STOP_SCRIPT = (
 )
 
 
-def test_stop_content_capture_script_is_silent_and_fails_loud_on_a_missed_budget(
+def test_stop_content_capture_script_is_silent_and_warns_on_a_missed_budget(
     tmp_path: Path,
 ) -> None:
     import os
@@ -502,8 +502,9 @@ def test_stop_content_capture_script_is_silent_and_fails_loud_on_a_missed_budget
         timeout=20,
         env=env,
     )
-    assert result.returncode == 2, result.stderr
-    assert "BLOCKED: hook emit" in result.stderr
+    # OMN-20110: a missed budget warns and alarms; it never stops the session.
+    assert result.returncode == 0, result.stderr
+    assert "WARNING: hook emit" in result.stderr
     assert result.stdout == ""
     assert time.monotonic() - started < 5.0
     deadline = time.monotonic() + 3.0

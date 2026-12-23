@@ -5,17 +5,7 @@
 # =============================================================================
 # Alert channel delivery — outcome-checked, fail-loud (OMN-15600)
 # =============================================================================
-# Single sender shared by every shell alert path in the plugin. Replaces the
-# three duplicated, fire-and-forget `curl ... >/dev/null 2>&1` blocks that lived
-# in common.sh (slack_notify, notify_hook_degraded) and error-guard.sh.
-#
-# Why this file exists
-# --------------------
-# Those three call sites branched only on whether SLACK_WEBHOOK_URL was
-# non-empty and discarded the HTTP outcome. The webhook in the canonical env
-# had been revoked (Slack answers HTTP 404 / `no_service`), so every hook-health
-# alert delivered to nothing while looking identical to a healthy send. The only
-# thing that would have reported broken alerting was the alerting.
+# Single sender shared by every shell alert path in the plugin.
 #
 # Three states, not two
 # ---------------------
@@ -182,10 +172,6 @@ alert_channel_send() {
     local escaped detail=""
     escaped="$(alert_channel_json_escape "$text")"
 
-    # --- Slack Web API via bot token — the sole delivery channel --------------
-    # Webhook-independent: survives a webhook revocation, which is the exact
-    # failure OMN-15600 was filed for. SLACK_WEBHOOK_URL is retired; there is
-    # no fallback channel.
     if [[ -n "$bot_token" && -n "$channel_id" ]]; then
         local api_base resp code body compact
         api_base="${SLACK_API_BASE_URL:-https://slack.com/api}"

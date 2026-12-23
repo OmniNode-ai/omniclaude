@@ -243,9 +243,11 @@ def test_real_stop_hook_is_silent_on_success_and_logs_append_failure(
     log = (state / "hooks/logs/hook-claude-hook-capture.log").read_text()
     assert proc.stdout == ""
     if write_fails:
-        assert proc.returncode == 1
-        assert "NOT journalled" in log and "BLOCKED:" in log
-        assert "BLOCKED:" in proc.stderr
+        # A failed capture is loud (one warning line, the alarm) and never
+        # stops the session (OMN-20110, 2026-12-19).
+        assert proc.returncode == 0, proc.stderr
+        assert "NOT journalled" in log and "WARNING: hook emit" in log
+        assert "WARNING: hook emit" in proc.stderr
     else:
         assert proc.returncode == 0, proc.stderr
         assert proc.stderr == ""

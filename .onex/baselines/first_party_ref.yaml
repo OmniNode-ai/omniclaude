@@ -1100,9 +1100,6 @@ entries:
   text: 'uses: astral-sh/setup-uv@v7'
 - path: .pre-commit-config.yaml
   rule: first_party_not_dev_tag
-  text: 'rev: v0.47.43'
-- path: .pre-commit-config.yaml
-  rule: first_party_not_dev_tag
   text: 'rev: v0.47.46'
 - path: .pre-commit-config.yaml
   rule: first_party_ref_two_homes

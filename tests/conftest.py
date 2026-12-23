@@ -1163,6 +1163,10 @@ def _no_real_operator_alarm(
     """
     scratch = tmp_path_factory.mktemp("emit-alarm")
     monkeypatch.setenv("ONEX_EMIT_ALARM_CMD", "/usr/bin/true")
+    # The hooks run their emits detached (OMN-19998); a test reads the journal the
+    # moment the hook returns, so it runs them in the foreground. A test of the
+    # detached path removes this.
+    monkeypatch.setenv("ONEX_HOOK_EMIT_SYNC", "1")
     monkeypatch.setenv("ONEX_EMIT_EPISODE_MARKER", str(scratch / "episode"))
     monkeypatch.setenv("ONEX_EMIT_DROP_EPISODE_MARKER", str(scratch / "drop-episode"))
     # The alarm sender falls back to READING the operator env file for the Slack

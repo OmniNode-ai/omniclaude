@@ -99,7 +99,10 @@ _FIRST_ONEX_WITH_THE_HOOK = "0.0.3"
 # Amended 2026-12-07 (OMN-26620, onex 0.0.3 release): the follow-up named
 # above. onex 0.0.3 is the release that ships the hook, so the declared floor
 # is _FIRST_ONEX_WITH_THE_HOOK.
-_DECLARED_FLOOR = _FIRST_ONEX_WITH_THE_HOOK
+# Amended 2026-12-17 (OMN-26044, OMN-27757): the floor is 0.0.5, past the hook
+# release. Under a 0.0.3 floor pip and pipx backtracked to onex 0.0.4, whose
+# omnimarket has the sign-in gate on, so every local command refused.
+_DECLARED_FLOOR = "0.0.5"
 
 
 def _floors() -> dict[str, str]:
@@ -141,4 +144,5 @@ def test_the_declared_onex_floor_has_the_hook_command() -> None:
     # Positive control: the floor the plugin shipped with first is caught.
     assert Version("0.0.1.post2") < Version(_DECLARED_FLOOR)
     # Amended 2026-12-07 (OMN-26620): the floor has reached the hook release.
-    assert Version(_DECLARED_FLOOR) == Version(_FIRST_ONEX_WITH_THE_HOOK)
+    # Amended 2026-12-17 (OMN-26044): and moved past it to 0.0.5.
+    assert Version(_DECLARED_FLOOR) >= Version(_FIRST_ONEX_WITH_THE_HOOK)

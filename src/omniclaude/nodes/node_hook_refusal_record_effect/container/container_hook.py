@@ -12,9 +12,21 @@ if TYPE_CHECKING:
         HandlerHookRefusalRowCompute,
     )
 
+    from omniclaude.nodes.node_hook_refusal_record_effect.handlers.handler_drainer_unit_render import (
+        HandlerDrainerUnitRender,
+    )
     from omniclaude.nodes.node_hook_refusal_record_effect.handlers.handler_hook_refusal_record import (
         HandlerHookRefusalRecord,
     )
+
+
+def build_drainer_unit_render() -> HandlerDrainerUnitRender:
+    """Build the drainer unit render handler."""
+    from omniclaude.nodes.node_hook_refusal_record_effect.handlers.handler_drainer_unit_render import (
+        HandlerDrainerUnitRender,
+    )
+
+    return HandlerDrainerUnitRender()
 
 
 def build_row_compute() -> HandlerHookRefusalRowCompute:

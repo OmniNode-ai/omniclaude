@@ -1,13 +1,18 @@
 # SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
 
-"""OMN-20110 AC3-AC5: a hook emit that misses its budget fails loud and leaks nothing.
+"""OMN-20110: a hook emit that misses its budget is loud, leaks nothing, and never stops work.
 
-Operator ruling, 2026-09-29: a hook may not fail silently; an emit that
-cannot complete stops the work and raises an alarm, with no alternate path.
-These tests hold the emit path's lock, then assert the bounded runner exits
-2 inside its budget with the cause named, that nothing in the emitter's
+Operator ruling, 2026-09-29: a hook may not fail silently. These tests hold
+the emit path's lock, then assert the bounded runner returns inside its budget
+with the cause named on one warning line, that nothing in the emitter's
 process group survives, and that the operator alarm fires once per episode.
+
+Telemetry capture never stops work (OMN-20110, 2026-12-19): an emit stalled
+in disk I/O on a loaded Mac killed at its 30 s budget used to exit 2, the
+blocking exit, which ended the workflow worker whose tool call it observed.
+Every failure now exits 0: the event is journalled or dropped, the session
+continues, and the warning and the alarm are what make it loud.
 """
 
 from __future__ import annotations
@@ -118,19 +123,21 @@ def _append_cmd(tmp_path: Path) -> list[str]:
     ]
 
 
-def test_lock_held_misses_budget_exits_2_and_kills_group(
+def test_lock_held_misses_budget_warns_kills_group_and_continues(
     env: dict[str, str], tmp_path: Path, held_turn_lock: Path
 ) -> None:
     env["ONEX_HOOK_LOCK_WAIT_S"] = "60"  # the outer budget must be what fires
     t0 = time.monotonic()
     proc = _run(env, *_append_cmd(tmp_path), budget=1.0)
     elapsed = time.monotonic() - t0
-    assert proc.returncode == 2, proc.stderr
+    assert proc.returncode == 0, proc.stderr
     assert elapsed < 4.0, f"runner took {elapsed:.1f}s against a 1s budget"
     assert (
-        "BLOCKED: hook emit 'test.emit' did not complete within its 1s budget"
+        "WARNING: hook emit 'test.emit' did not complete within its 1s budget"
         in proc.stderr
     )
+    assert "BLOCKED" not in proc.stderr
+    assert "The event was DROPPED" in proc.stderr, proc.stderr
     m = re.search(r"process group (\d+) was killed", proc.stderr)
     assert m, proc.stderr
     time.sleep(0.3)
@@ -145,7 +152,7 @@ def test_lock_held_names_the_lock_as_the_cause(
 ) -> None:
     env["ONEX_HOOK_LOCK_WAIT_S"] = "0.3"
     proc = _run(env, *_append_cmd(tmp_path), budget=5.0)
-    assert proc.returncode == 2, proc.stderr
+    assert proc.returncode == 0, proc.stderr
     assert "exited 1" in proc.stderr
     assert "turn counter lock" in proc.stderr and "busy" in proc.stderr, proc.stderr
     assert "NOT journalled" in proc.stderr
@@ -158,7 +165,7 @@ def test_grandchild_is_killed_with_the_group(
     proc = _run(
         env, "/bin/bash", "-c", f"sleep 60 & echo $! > {pidfile}; wait", budget=0.5
     )
-    assert proc.returncode == 2
+    assert proc.returncode == 0
     grandchild = int(pidfile.read_text())
     time.sleep(0.3)
     state = subprocess.run(
@@ -182,7 +189,7 @@ def test_success_exits_0_and_journals(env: dict[str, str], tmp_path: Path) -> No
 
 def test_alarm_once_per_episode(env: dict[str, str]) -> None:
     for _ in range(3):
-        assert _run(env, "/usr/bin/false").returncode == 2
+        assert _run(env, "/usr/bin/false").returncode == 0
     assert len(_alarms(env)) == 1, "one alarm per failure episode, not per call"
     assert Path(env["ONEX_EMIT_EPISODE_MARKER"]).exists()
 
@@ -191,7 +198,7 @@ def test_alarm_once_per_episode(env: dict[str, str]) -> None:
         "success closes the episode"
     )
 
-    assert _run(env, "/usr/bin/false").returncode == 2
+    assert _run(env, "/usr/bin/false").returncode == 0
     alarms = _alarms(env)
     assert len(alarms) == 2, "a new episode alarms again"
     assert alarms[0].startswith("hook_emit_failed|") and "test.emit" in alarms[0]
@@ -217,27 +224,50 @@ def test_concurrent_failures_alarm_once(env: dict[str, str]) -> None:
         )
         for _ in range(8)
     ]
-    assert all(p.wait(timeout=60) == 2 for p in procs)
+    assert all(p.wait(timeout=60) == 0 for p in procs)
     assert len(_alarms(env)) == 1
 
 
-def test_fail_exit_blocks_except_on_a_stop_rerun() -> None:
+def test_a_failed_emit_never_stops_the_hook(tmp_path: Path) -> None:
+    """The shell wrapper returns success whatever the emit did, and has no
+    blocking-exit helper left for a hook to call."""
     lib = _LIB / "emit_bounded.sh"
-    for payload, expected in (
-        ('{"hook_event_name":"PreToolUse"}', 2),
-        ('{"hook_event_name":"Stop","stop_hook_active": true}', 1),
-    ):
-        rc = subprocess.run(
-            [
-                "/bin/bash",
-                "-c",
-                f'source "{lib}"; onex_emit_fail_exit "$1"',
-                "x",
-                payload,
-            ],
-            check=False,
-        ).returncode
-        assert rc == expected, payload
+    script = (
+        f'source "{lib}"\n'
+        'onex_emit_bounded x /usr/bin/false; echo "failed=$?"\n'
+        'PYTHON_CMD= onex_emit_bounded x /usr/bin/true; echo "unrunnable=$?"\n'
+        "declare -F onex_emit_fail_exit >/dev/null && echo has-fail-exit\n"
+        "echo reached-the-end\n"
+    )
+    env = {
+        **os.environ,
+        "PYTHON_CMD": sys.executable,
+        "HOOKS_LIB": str(_LIB),
+        "ONEX_STATE_DIR": str(tmp_path / "state"),
+        "ONEX_EMIT_ALARM_CMD": "/usr/bin/true",
+        "ONEX_EMIT_EPISODE_MARKER": str(tmp_path / "episode"),
+    }
+    proc = subprocess.run(
+        ["/bin/bash", "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+        stdin=subprocess.DEVNULL,
+    )
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert "failed=0" in lines and "unrunnable=0" in lines, proc.stdout
+    assert "has-fail-exit" not in lines
+    assert lines[-1] == "reached-the-end"
+    assert "WARNING: hook emit 'x' cannot run" in proc.stderr, proc.stderr
+
+
+def test_no_hook_turns_an_emit_failure_into_a_blocking_exit() -> None:
+    for path in [_LIB / "emit_bounded.sh", *(_SCRIPTS / s for s in _EMITTING_SCRIPTS)]:
+        src = path.read_text()
+        assert "onex_emit_fail_exit" not in src, path.name
 
 
 _EMIT_CALL = re.compile(
@@ -273,10 +303,10 @@ def test_runner_has_no_spool_fail_open_or_kill_switch() -> None:
         assert word not in src, word
 
 
-def test_blocked_text_names_the_elapsed_time(env: dict[str, str]) -> None:
+def test_warning_text_names_the_elapsed_time(env: dict[str, str]) -> None:
     """Titration needs the time an emit took, not only the budget it missed."""
     proc = _run(env, "/bin/sleep", "5", budget=0.5)
-    assert proc.returncode == 2
+    assert proc.returncode == 0
     assert re.search(r"killed after \d+\.\ds", proc.stderr), proc.stderr
     proc = _run(env, "/usr/bin/false")
     assert re.search(r"exited 1 after \d+\.\ds", proc.stderr), proc.stderr
@@ -362,7 +392,7 @@ def test_forked_writer_failure_is_loud(env: dict[str, str], tmp_path: Path) -> N
     journal_file.parent.mkdir(parents=True)
     journal_file.write_text("not a directory")
     proc = _run(env, *_append_cmd(tmp_path))
-    assert proc.returncode == 2
+    assert proc.returncode == 0
     assert "exited 1" in proc.stderr and "NOT journalled" in proc.stderr, proc.stderr
     assert len(_alarms(env)) == 1
 
@@ -418,13 +448,13 @@ def test_timeout_after_journalling_reports_the_record_as_journalled(
     env: dict[str, str], tmp_path: Path
 ) -> None:
     proc = _run(env, *_tail_cmd(tmp_path, finish="pass"), budget=1.5)
-    assert proc.returncode == 2, proc.stderr
+    assert proc.returncode == 0, proc.stderr
     assert "1 record(s) ARE in the journal" in proc.stderr, proc.stderr
     assert "NOT recorded" not in proc.stderr
     assert len(list((tmp_path / "journal").glob("*.json"))) == 1
 
 
-def test_failed_journal_write_still_blocks_loud(
+def test_failed_journal_write_warns_loud_and_continues(
     env: dict[str, str], tmp_path: Path
 ) -> None:
     unwritable = tmp_path / "not-a-dir"
@@ -432,8 +462,8 @@ def test_failed_journal_write_still_blocks_loud(
     cmd = _append_cmd(tmp_path)
     cmd[cmd.index("--journal-dir") + 1] = str(unwritable)
     proc = _run(env, *cmd, budget=10.0)
-    assert proc.returncode == 2, proc.stderr
-    assert "The event was NOT recorded" in proc.stderr, proc.stderr
+    assert proc.returncode == 0, proc.stderr
+    assert "The event was DROPPED" in proc.stderr, proc.stderr
     assert len(_alarms(env)) == 1
 
 
@@ -477,7 +507,8 @@ def test_hung_bus_does_not_delay_the_journalled_emit(
 def test_hung_bus_known_bad_emitter_is_cut_off_at_the_budget(
     env: dict[str, str],
 ) -> None:
-    """Known bad: an emitter that does wait on the hung bus misses and blocks."""
+    """Known bad: an emitter that does wait on the hung bus misses, warns and
+    is cut off; the hook still never stops work."""
     import socket
 
     server = socket.socket()
@@ -495,6 +526,15 @@ def test_hung_bus_known_bad_emitter_is_cut_off_at_the_budget(
         elapsed = time.monotonic() - t0
     finally:
         server.close()
-    assert proc.returncode == 2, proc.stderr
+    assert proc.returncode == 0, proc.stderr
     assert elapsed < 10.0
     assert len(_alarms(env)) == 1
+
+
+def test_a_miss_says_so_on_exactly_one_stderr_line(env: dict[str, str]) -> None:
+    proc = _run(env, "/bin/sleep", "5", budget=0.5)
+    assert proc.returncode == 0
+    warnings = [ln for ln in proc.stderr.splitlines() if "hook emit" in ln]
+    assert len(warnings) == 1, proc.stderr
+    assert warnings[0].startswith("WARNING: hook emit 'test.emit'")
+    assert "the tool call continues" in warnings[0]

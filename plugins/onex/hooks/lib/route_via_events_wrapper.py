@@ -1737,7 +1737,7 @@ def route_via_events(
 
     if router is not None:
         try:
-            recommendations = router.route(prompt, max_recommendations=5)
+            recommendations = router.route(prompt)
 
             if recommendations:
                 # Build candidates from ALL recommendations (sorted by score descending)

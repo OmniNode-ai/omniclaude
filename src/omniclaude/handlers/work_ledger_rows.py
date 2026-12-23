@@ -16,6 +16,7 @@ a missing overlay, no ``READER`` line and a ``stale`` status all raise.
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -26,6 +27,14 @@ from pathlib import Path
 from subprocess import SubprocessError, TimeoutExpired, run
 
 READER_MODULE = "omnimarket.nodes.node_work_ledger_reader_effect"
+#: The contract that declares the bound of one reader node call (OMN-28039), and the operator
+#: overlay variable that replaces it. No bound is spelled in this module.
+_READER_CONTRACT_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "contracts"
+    / "contract_work_ledger_reader.json"
+)
+READER_BOUND_OVERLAY_VARIABLE = "OMNICLAUDE_WORK_LEDGER_READER_TIMEOUT_S"
 #: The ``status`` cells of a ``READER`` line that make exit 1 an answer (anything else is not one).
 #: The node answers no window past 30 days.
 CLAIM_ROWS_CEILING_HOURS = 24 * 30
@@ -40,6 +49,36 @@ _READER_STATUS = re.compile(r"^READER reader=\S+ .*?\bstatus=(?P<status>[\w-]+)"
 
 class LedgerRowsUnavailable(OSError):
     """The work-ledger reader node did not answer the rows read."""
+
+
+def reader_timeout_s(
+    environ: Mapping[str, str] | None = None, declared: float | None = None
+) -> float:
+    """The bound in seconds of one reader node call: the caller's, the overlay's, then the contract's.
+
+    A bound that is not a positive finite number, in the overlay or the contract, raises
+    :class:`LedgerRowsUnavailable` and never falls back to a value spelled here.
+    """
+    env = os.environ if environ is None else environ
+    overlay = env.get(READER_BOUND_OVERLAY_VARIABLE, "").strip()
+    try:
+        if declared is not None:
+            bound = float(declared)
+        elif overlay:
+            bound = float(overlay)
+        else:
+            contract = json.loads(_READER_CONTRACT_PATH.read_text(encoding="utf-8"))
+            bound = float(contract["reader"]["call_timeout_seconds"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise LedgerRowsUnavailable(
+            f"the reader call bound is unreadable ({exc}); contract {_READER_CONTRACT_PATH.name}, "
+            f"overlay {READER_BOUND_OVERLAY_VARIABLE}"
+        ) from exc
+    if not math.isfinite(bound) or bound <= 0:
+        raise LedgerRowsUnavailable(
+            f"the reader call bound must be positive, got {bound!r}"
+        )
+    return bound
 
 
 def reader_answered(returncode: int, stderr: str) -> bool:
@@ -76,10 +115,11 @@ def _run_reader(
     *,
     interpreter: str,
     environ: Mapping[str, str] | None,
-    timeout_s: float,
+    timeout_s: float | None,
 ) -> list[str]:
     """The stdout lines of one reader node call; an unanswered call raises :class:`LedgerRowsUnavailable`."""
     env = dict(os.environ if environ is None else environ)
+    bound = reader_timeout_s(env, timeout_s)
     python = reader_interpreter(env, interpreter)
     if not python:
         raise LedgerRowsUnavailable("no interpreter for the work-ledger reader node")
@@ -91,12 +131,12 @@ def _run_reader(
             capture_output=True,
             text=True,
             env=env,
-            timeout=timeout_s,
+            timeout=bound,
             check=False,
         )
     except TimeoutExpired as exc:
         raise LedgerRowsUnavailable(
-            f"the reader node timed out after its {timeout_s:g} s bound"
+            f"the reader node timed out after its {bound:g} s bound"
         ) from exc
     except (OSError, SubprocessError) as exc:
         raise LedgerRowsUnavailable(f"the reader node did not answer ({exc})") from exc
@@ -116,7 +156,7 @@ def read_rows(
     *,
     interpreter: str = "",
     environ: Mapping[str, str] | None = None,
-    timeout_s: float = 150.0,
+    timeout_s: float | None = None,
     row_lanes: Sequence[str] = (),
 ) -> list[str]:
     """The ledger rows of the last ``window_hours`` hours (one ``--kind`` per entry of ``kinds``).
@@ -145,7 +185,7 @@ def read_open_claim_lines(
     *,
     interpreter: str = "",
     environ: Mapping[str, str] | None = None,
-    timeout_s: float = 150.0,
+    timeout_s: float | None = None,
 ) -> list[str]:
     """The ``OPEN-CLAIM`` lines of the work ledger's open-claims projection, claims opened in the last ``window_hours`` hours.
 
@@ -213,7 +253,7 @@ def read_open_claim_rows(
     *,
     interpreter: str = "",
     environ: Mapping[str, str] | None = None,
-    timeout_s: float = 150.0,
+    timeout_s: float | None = None,
 ) -> list[str]:
     """The open claims of the last ``window_hours`` hours as ledger-shaped ``CLAIM`` rows."""
     return open_claim_rows(
@@ -233,7 +273,7 @@ def read_claim_fence_rows(
     *,
     reader: str = "worktree-auto-prune",
     environ: Mapping[str, str] | None = None,
-    timeout_s: float = 150.0,
+    timeout_s: float | None = None,
 ) -> list[str] | None:
     """The ``CLAIM`` rows of the last ``fence_days`` days, closed claims included, up to the node's 30 day ceiling.
 

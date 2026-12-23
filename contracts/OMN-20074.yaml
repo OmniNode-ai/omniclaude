@@ -20,8 +20,7 @@ requirements:
       The dev-head monitor must survive the deletion of occ-companion-merge-heal.yml by running from a non-OCC scheduled workflow with its own cadence and grants.
     acceptance:
       - id: "AC3"
-        statement: |-
-          AC3: the dev-head-red-alert job lives in auto-merge-stale-poller.yml and not in occ-companion-merge-heal.yml, runs only on its own ten-minute schedule entry while the poller runs only on its fifteen-minute entry, and each job holds only its own grants -- falsifier: uv run pytest tests/ci/test_dev_head_monitor_omn18836.py -q --no-cov
+        statement: "AC3: retired by OMN-28141, the dev-head-red-alert job this criterion described is no longer in the poller workflow -- falsifier: uv run pytest tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py -q --no-cov fails when the job is put back"
   - id: "req-caller-contract-source"
     statement: "A cut-over caller's deploy gate reads the caller's own contracts/OMN-<n>.yaml at the pull request head."
     acceptance:
@@ -199,11 +198,11 @@ dod_evidence:
         cwd: "${OMNI_HOME}/omniclaude"
     binds_ac: ["AC1"]
   - id: "dod-omn-20074-monitor-host"
-    description: "The focused monitor test proves the job moved out of the OCC heal workflow and keeps its schedule, grants and bus wiring."
+    description: "Retired by OMN-28141. A test reads the poller workflow and checks that the monitor job is gone."
     source: "manual"
     checks:
       - check_type: "test_passes"
-        check_value: "uv run pytest tests/ci/test_dev_head_monitor_omn18836.py -q --no-cov"
+        check_value: "uv run pytest tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py -q --no-cov"
         cwd: "${OMNI_HOME}/omniclaude"
     binds_ac: ["AC3"]
   - id: dod-omn20074-caller-contract-source

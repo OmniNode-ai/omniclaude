@@ -7,7 +7,7 @@ summary: >
   canonical_clone_sync.py refresh subcommand, introduced by PR 2533, and moves the onex skill
   callers to the refresh command. The in-repo contract exists because validate-pr-contracts
   reads contracts/ in this repository and the PR edits a skill file.
-delivers: [AC2]
+delivers: [AC1, AC2, AC3, AC4]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -15,8 +15,14 @@ requirements:
   - id: req-omn20495-lane-fetch-guard
     statement: The lane git-fetch guard refuses a GitHub fetch from a lane context, and a Bash payload with a non-empty agent_id is a lane context.
     acceptance:
+      - id: AC1
+        statement: 'AC1: canonical_clone_sync.py gains a refresh subcommand (refresh <owner/repo> \[--branch B\] \[--wait\]) that fetches the clone''s tracking refs under the same per-clone lock the sync takes, and with --wait exits 0 only once each refreshed origin ref is at or past the remote head -- falsifier: uv run pytest tests/hooks/test_canonical_clone_sync_refresh.py against a fixture bare remote advanced by one commit'
       - id: AC2
         statement: 'AC2: a PreToolUse Bash guard in the onex plugin refuses git fetch, git pull, git remote update and git ls-remote against a GitHub remote when the command runs in a lane context (cwd or -C target under an omni_worktrees root or a lab-run workdir, or ONEX_LANE set), with exit 2 and a one-line reason naming the refresh command, and logs each refusal with the lane name -- falsifier: uv run pytest tests/hooks/test_git_fetch_guard.py'
+      - id: AC3
+        statement: 'AC3: the guard allows git push, fetches of non-GitHub remotes, the same commands outside a lane context, and the sync process itself -- falsifier: uv run pytest tests/hooks/test_git_fetch_guard.py allow cases'
+      - id: AC4
+        statement: 'AC4: the omni and onex skill procedures that told a lane to fetch or pull rely on the shared origin refs or the refresh command instead -- falsifier: grep of the omni and onex skill markdown for a lane-typed git fetch, pull or ls-remote against origin; any remaining hit is named in the PR body'
 evidence_requirements:
   - kind: tests
     description: "Lane git-fetch guard and refresh subcommand tests pass"
@@ -58,9 +64,59 @@ dod_evidence:
       - AC2
   - id: dod-deploy-subagent-agent-id-lane-read-live
     description: >
-      Deploy probe: the PR branch's lane-fetch refusal handler, read through gh api, defines log_fetch_refusal (fails if the change is absent).
+      Source probe at the checked-out head: the lane-fetch refusal handler defines log_fetch_refusal (fails if the change is absent).
     source: manual
     status: verified
     checks:
       - check_type: command
-        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py?ref=omn-20495-subagent-agent-id-lane' --jq .content | base64 -d | grep -q 'def log_fetch_refusal'"
+        check_value: "grep -q 'def log_fetch_refusal' src/omniclaude/nodes/node_git_effect/handlers/handler_git_refusal_advice.py"
+  - id: dod-refresh-subcommand-fixture-remote
+    description: >
+      The refresh subcommand fetches under the per-clone lock and --wait exits 0 only at or past the remote head, against a fixture bare remote advanced by one commit.
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/hooks/test_canonical_clone_sync_refresh.py -q --no-cov"
+    binds_ac:
+      - AC1
+  - id: dod-fetch-guard-allow-cases
+    description: >
+      The git-fetch guard allows push, non-GitHub remotes, non-lane fetches and the sync process.
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/hooks/test_git_fetch_guard.py -q --no-cov -k 'allow'"
+    binds_ac:
+      - AC3
+  - id: dod-skills-name-no-lane-fetch
+    description: >
+      The only onex skill markdown line naming git fetch, pull or ls-remote is a prohibition (contract_sweep says a lane never runs git fetch itself).
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: "test \"$(grep -rhE 'git (fetch|pull|ls-remote)' plugins/onex/skills --include=*.md | grep -vc 'never runs')\" = 0"
+    binds_ac:
+      - AC4
+  - id: dod-deploy-shell-guard-lane-marker-reads-agent-id
+    description: >
+      Deploy probe: the shared-tree git guard script at the head the check runs on names the agent_id lane marker in the fetch arm's comment (fails on the base guard, where the comment does not).
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: 'grep -q "or the non-empty agent_id a subagent call carries" plugins/onex/hooks/scripts/pre_tool_use_shared_tree_git_guard.sh'
+    binds_ac:
+      - AC2
+  - id: dod-fetch-arm-comment-names-agent-id-marker
+    description: >
+      The condensed comment above the guard's fetch arm names the agent_id lane marker; the test fails on the base guard, where the block does not name it.
+    source: manual
+    status: verified
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/hooks/test_git_fetch_guard.py -q --no-cov -k comment_names_agent_id"
+    binds_ac:
+      - AC2

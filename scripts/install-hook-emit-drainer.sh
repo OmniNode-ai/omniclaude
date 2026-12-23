@@ -30,6 +30,11 @@
 #   bash omniclaude/scripts/install-hook-emit-drainer.sh --uninstall
 #   bash omniclaude/scripts/install-hook-emit-drainer.sh --status
 #   bash omniclaude/scripts/install-hook-emit-drainer.sh --dry-run  # render only
+#   bash omniclaude/scripts/install-hook-emit-drainer.sh --revision <pushed branch|commit> [--dry-run]
+#     Linux only (OMN-23976): run the unit from an export of that revision and
+#     record it in the unit, so a drainer change is read before it merges. The
+#     interpreter and dependencies stay the clone's venv. A plain reinstall goes
+#     back to the clone.
 #   ONEX_HOOK_EMIT_PRESERVE_BACKLOG=1 bash omniclaude/scripts/install-hook-emit-drainer.sh
 #     Recover an overflowing queue without evicting retained events. Reinstall
 #     without this setting after the queue drains to restore the normal bound.
@@ -47,6 +52,11 @@ SRC_PLIST="${SCRIPT_DIR}/launchd/${LABEL}.plist"
 LAUNCH_AGENTS="${HOME}/Library/LaunchAgents"
 DST_PLIST="${LAUNCH_AGENTS}/${LABEL}.plist"
 UID_GUI="$(id -u)"
+REVISION=""
+if [[ "${1:-}" == "--revision" ]]; then
+  REVISION="${2:?--revision needs a pushed branch or commit}"
+  shift 2
+fi
 
 # OMN-20309: pick the supervisor by what the host has. launchctl wins, so every
 # existing macOS path (and the tests that stub launchctl) is unchanged.
@@ -84,6 +94,8 @@ check_state_dir_matches_hooks() {
   local hooks mine msg
   hooks="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ONEX_STATE_DIR[[:space:]]*=[[:space:]]*//p' "${OMNIBASE_OPERATOR_ENV_FILE:-${HOME}/.omnibase/.env}" 2>/dev/null | tail -n 1 | tr -d "'\"")" || hooks=""
   mine="${ONEX_STATE_DIR:-${OMNI_HOME_RESOLVED}/.onex_state}"
+  hooks="${hooks//\$\{OMNI_HOME\}/${OMNI_HOME_RESOLVED}}"
+  hooks="${hooks//\$OMNI_HOME/${OMNI_HOME_RESOLVED}}"
   [[ -z "${hooks}" || "${hooks%/}" == "${mine%/}" ]] && return 0
   msg="state folder mismatch: the hooks write to ${hooks} but this install would watch ${mine}; set ONEX_STATE_DIR=${hooks} and rerun."
   echo "ERROR: ${msg}" >&2
@@ -105,6 +117,8 @@ if [[ "${1:-}" != "--status" && "${1:-}" != "--uninstall" ]]; then
   # about 603k events piled up unwatched (OMN-20109).
   check_state_dir_matches_hooks
 fi
+
+[[ -z "${REVISION}" || "${SUPERVISOR}" == "systemd" ]] || fail "--revision is supported on the systemd unit only."
 
 if [[ "${SUPERVISOR}" == "systemd" ]]; then
   UNIT="${LABEL}.service"
@@ -130,6 +144,7 @@ if [[ "${SUPERVISOR}" == "systemd" ]]; then
     --status)
       echo "Unit:    ${UNIT}"
       echo "Path:    ${DST_UNIT}"
+      echo "Revision: $(sed -n 's/^Environment=ONEX_HOOK_EMIT_DRAINER_REVISION=//p' "${DST_UNIT}" 2>/dev/null | grep . || echo "none recorded (runs the clone)")"
       systemctl --user status "${UNIT}" --no-pager 2>/dev/null | sed -n '1,12p' \
         || echo "state:   NOT LOADED"
       print_backlog
@@ -145,7 +160,7 @@ if [[ "${SUPERVISOR}" == "systemd" ]]; then
       ;;
     ""|--dry-run) ;;
     *)
-      echo "Usage: $0 [--dry-run|--uninstall|--status]" >&2
+      echo "Usage: $0 [--revision <ref>] [--dry-run|--uninstall|--status]" >&2
       exit 2
       ;;
   esac
@@ -164,25 +179,10 @@ if [[ "${SUPERVISOR}" == "systemd" ]]; then
 
   RENDERED="$(mktemp)"
   trap 'rm -f "${RENDERED}"' EXIT
-  "${LINUX_PYTHON}" - "${SRC_UNIT}" "${OMNI_HOME_RESOLVED}" "${LINUX_PYTHON}" <<'PY' > "${RENDERED}"
-import os
-import sys
-from pathlib import Path
-
-source, workspace, interpreter = sys.argv[1:]
-state = os.environ.get('ONEX_STATE_DIR') or f'{workspace}/.onex_state'
-# Environment= uses systemd quoting, with literal percent specifiers escaped.
-state = state.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%')
-state = state.replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t')
-text = Path(source).read_text().replace('__STATE_DIR__', state)
-text = text.replace('__OMNI_HOME__', workspace).replace('__PYTHON__', interpreter)
-text = text.replace('__BACKLOG_ARGS__', ' --preserve-backlog' if os.environ.get('ONEX_HOOK_EMIT_PRESERVE_BACKLOG', '0') == '1' else '')
-sys.stdout.write(text)
-PY
-  if grep -q '__OMNI_HOME__\|__PYTHON__\|__STATE_DIR__\|__BACKLOG_ARGS__' "${RENDERED}"; then
-    echo "ERROR: rendered unit still contains unexpanded tokens." >&2
-    exit 1
-  fi
+  PYTHONPATH="${OMNICLAUDE_ROOT}/src" "${LINUX_PYTHON}" \
+    -m omniclaude.nodes.node_hook_refusal_record_effect.runtime_drainer_unit_render \
+    "${SRC_UNIT}" "${OMNI_HOME_RESOLVED}" "${LINUX_PYTHON}" "${ONEX_STATE_DIR:-${OMNI_HOME_RESOLVED}/.onex_state}" \
+    --revision "${REVISION}" --preserve-backlog "${ONEX_HOOK_EMIT_PRESERVE_BACKLOG:-0}" --mode="${1:-}" > "${RENDERED}"
   if command -v systemd-analyze >/dev/null 2>&1 \
     && ! systemd-analyze --user verify "${RENDERED}" >/dev/null 2>&1; then
     # verify also checks that ExecStart exists, so only a unit that systemd

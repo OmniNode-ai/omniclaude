@@ -589,3 +589,17 @@ def test_shared_clone_refusal_for_a_subagent_gets_the_lane_advice(
     assert decision.blocked
     assert "neither is `git fetch`" not in decision.reason
     assert "canonical_clone_sync.py refresh" in decision.reason
+
+
+def test_hook_fetch_arm_comment_names_agent_id_as_a_lane_marker() -> None:
+    """The comment above the fetch arm names the agent_id lane marker (OMN-20495).
+
+    The arm's comment carries the whole marker list in one block above
+    ``_stg_fetch_vocab``; a subagent's non-empty ``agent_id`` is named there, not
+    in a separate line below the vocabulary assignment.
+    """
+    text = HOOK_SCRIPT.read_text(encoding="utf-8")
+    head, sep, _rest = text.partition("_stg_fetch_vocab=")
+    assert sep, "the fetch arm's vocabulary assignment is missing"
+    block = head.rsplit("OMN-20495: the lane git-fetch arm", 1)[1]
+    assert "agent_id" in block

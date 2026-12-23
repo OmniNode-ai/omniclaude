@@ -23,6 +23,7 @@ import logging
 import os
 from typing import Any, Protocol  # any-ok: external API boundary
 
+from omniclaude.models.model_lib_timeouts import kafka_request_timeout_ms
 from omniclaude.services.linear_relay.models import LinearEpicClosedCommand
 
 logger = logging.getLogger(__name__)
@@ -101,7 +102,7 @@ async def _get_producer() -> _KafkaProducer:
                 bootstrap_servers=_get_bootstrap_servers(),
                 value_serializer=lambda v: json.dumps(v).encode("utf-8"),
                 key_serializer=lambda k: k.encode("utf-8") if k else None,
-                request_timeout_ms=5000,
+                request_timeout_ms=kafka_request_timeout_ms(),
                 acks="all",
             )
             await producer.start()
@@ -142,13 +143,12 @@ async def publish_command(command: LinearEpicClosedCommand) -> None:
     """
     producer = await _get_producer()
     # Partition by org_id for ordering guarantees per organisation
-    partition_key = command.org_id
     value = command.model_dump(mode="json")
 
     await producer.send_and_wait(
         FEATURE_DASHBOARD_TOPIC,
         value=value,
-        key=partition_key,
+        key=command.org_id,
     )
     logger.info(
         "Published LinearEpicClosedCommand: org=%s epic=%s command_id=%s message_id=%s",
