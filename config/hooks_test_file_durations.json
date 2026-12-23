@@ -139,6 +139,7 @@
   "tests/hooks/test_node_session_state_effect.py": 0.27,
   "tests/hooks/test_omn17284_hook_edge_declared_transport.py": 0.24,
   "tests/hooks/test_omn18120_hook_edge_credential_source.py": 0.55,
+  "tests/hooks/test_outbox_sender_ensure_is_registered.py": 19.47,
   "tests/hooks/test_overseer_foreground_block.py": 0.12,
   "tests/hooks/test_pattern_advisory_formatter.py": 0.18,
   "tests/hooks/test_pattern_cache.py": 0.06,

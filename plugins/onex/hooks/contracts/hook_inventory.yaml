@@ -976,7 +976,8 @@ expected_hooks:
       prompt text) to the local bus, then journals the prompt text as a
       separate content.captured record scrubbed by the capture-redaction
       contract, on the restricted cmd family (OMN-19551). Backgrounded and
-      fail-open.
+      fail-open. Also runs the omnimarket outbox sender ensure node in the
+      background (OMN-27481).
     enforcement: false
     on_failure: "open"
     lite_mode_exit: true
@@ -1124,6 +1125,8 @@ expected_hooks:
     ticket: "OMN-19513"
     owner: "omniclaude hooks lane"
     purpose: >
+      At SessionStart it also runs the omnimarket outbox sender ensure node in
+      the background (OMN-27481).
       Journals one lineage-carrying hook.event per hook call (session_id,
       agent_id, parent tool_use_id, spawn depth, workflow run id, tool_use_id,
       prompt and turn ids, correlation and causation ids), mapped through the

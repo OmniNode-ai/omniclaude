@@ -61,7 +61,6 @@ if [[ -f "$_MODE_SH" ]]; then
         exit 0
     fi
 fi
-unset _MODE_SH
 
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "${_SCRIPT_DIR}/../.." && pwd)}"
 HOOKS_DIR="${PLUGIN_ROOT}/hooks"
@@ -236,6 +235,9 @@ if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
                 --actor "$HOOK_ACTOR_ARG"
         fi
 fi
+# OMN-27481: start the journal sender with no supervisor job; the node holds the
+# single-sender lock. Background, bounded at 120 s; a host without the node logs one line.
+( [[ -n "${PYTHON_CMD:-}" ]] && perl -e 'alarm shift; exec @ARGV' 120 "$PYTHON_CMD" -m omnimarket.nodes.node_outbox_sender_ensure_effect ) </dev/null >>"$LOG_FILE" 2>&1 &
 [[ -f "$ONEX_HOOK_NOTICE_FILE" ]] && { cat "$ONEX_HOOK_NOTICE_FILE"; rm -f "$ONEX_HOOK_NOTICE_FILE"; }
 
 exit 0
