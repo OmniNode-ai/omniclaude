@@ -147,7 +147,7 @@ def test_a_failure_on_a_fresh_bus_is_reported_and_the_next_publish_rebuilds(
     emitter = drainer._Emitter()
     try:
         fake_bus.plan = [ConnectionError("broker unreachable")]
-        assert emitter.publish(_record(0)) is False, "a real failure must surface"
+        assert emitter.publish(_record(0)) is None, "a real failure must surface"
         starts_after_failure = fake_bus.starts
         assert emitter.publish(_record(1)) is True
         assert fake_bus.starts == starts_after_failure + 1, (
@@ -171,7 +171,7 @@ def test_spool_only_opt_out_still_publishes_nothing(
     monkeypatch.setenv("ONEX_EMIT_EFFECT_SPOOL_ONLY", "1")
     emitter = drainer._Emitter()
     try:
-        assert emitter.publish(_record(0)) is False
+        assert emitter.publish(_record(0)) is None
         assert fake_bus.starts == 0
     finally:
         emitter.close()
@@ -366,3 +366,41 @@ def test_a_typed_broker_refusal_at_the_head_is_still_quarantined_and_refused(
     assert not head.path.exists()
     assert list((jdir / "quarantine").iterdir()), "the head must be quarantined"
     assert "hook.event" in refused
+
+
+def test_real_handler_timeout_at_the_head_is_never_counted_or_refused(
+    fake_bus: type[FakeBus], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real handler swallows a bus ``TimeoutError`` into ``published=False``."""
+
+    async def publish(self: FakeBus, *, topic: str, **_: Any) -> None:
+        if "hook-event" in topic:
+            raise TimeoutError("publish timed out")
+        FakeBus.publishes.append(topic)
+
+    monkeypatch.setattr(fake_bus, "publish", publish)
+    jdir = tmp_path / "journal"
+    jdir.mkdir()
+    for i, event_type in enumerate(("hook.event", "tool.executed")):
+        journal.append(
+            jdir,
+            event_type=event_type,
+            payload=_record(i).payload,
+            correlation_id=_record(i).correlation_id,
+        )
+    head = journal.list_pending(jdir)[0]
+    counts = {head.path.name: drainer.DEFAULT_QUARANTINE_AFTER_FAILURES - 1}
+    refused: dict[str, str] = {}
+    emitter = drainer._Emitter()
+    try:
+        outcome = drainer.drain_once(
+            jdir, emitter, failure_counts=counts, refused_event_types=refused
+        )
+    finally:
+        emitter.close()
+
+    assert outcome == (0, 2, 0), f"{outcome=} refused={list(refused)}"
+    assert head.path.exists(), "the head must stay in the journal"
+    assert not (jdir / "quarantine").exists()
+    assert refused == {}
+    assert counts == {head.path.name: drainer.DEFAULT_QUARANTINE_AFTER_FAILURES - 1}

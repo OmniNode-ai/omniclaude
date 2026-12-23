@@ -2,7 +2,7 @@ schema_version: "1.0.0"
 ticket_id: OMN-27707
 title: The hook-emit drainer tells a publish timeout from a broker refusal, so a slow broker never marks hook.event a refused class
 summary: >-
-  _Emitter.publish re-raises a timeout instead of returning False, and drain_once treats it as a transient failure that leaves the record journalled and never counts toward quarantine or marks an event class refused. A typed broker refusal still quarantines as before.
+  _Emitter.publish reads a result with published false and quarantined_count 0 as transient, as the real emit handler reports a bus timeout, so drain_once leaves the record journalled and never counts it toward quarantine or marks an event class refused. A typed broker refusal still quarantines as before.
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -30,5 +30,5 @@ dod_evidence:
       - AC1
     checks:
       - check_type: test_passes
-        check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py -q --no-cov -k timeout
+        check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer_persistent_bus.py::test_real_handler_timeout_at_the_head_is_never_counted_or_refused -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
