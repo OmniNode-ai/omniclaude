@@ -39,9 +39,9 @@ def test_the_gate_job_is_pinned_to_the_fleet() -> None:
     job = _document()["jobs"]["private-repo-runner-placement"]
     runs_on = " ".join(job["runs-on"].split())
     assert (
-        """github.event.repository.private && (fromJSON('["self-hosted","omnibase-ci"]'))"""
-        in (runs_on)
-    ), (
+        """github.event.repository.private && (fromJSON(github.event_name == 'merge_group' """
+        """&& '["omnibase-ci-mq"]' || '["self-hosted","omnibase-ci"]'))"""
+    ) in runs_on, (
         "the job that enforces 'private repos never run hosted' must not run "
         "hosted for a private caller, and must not resolve through a routing "
         "variable either: it would share fate with the value it reads"
