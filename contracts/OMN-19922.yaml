@@ -35,7 +35,8 @@ dod_evidence:
   - id: dod-omn19922-tick-regression
     description: >-
       The shell regression checks the owned checkout, the read-only canonical clone, both restart branches, the overlay
-      restart, process-group scoping and bundle registration.
+      restart, process-group scoping and bundle registration. The same file asserts that a ci.yml step runs it,
+      which fails at the merge base.
     source: manual
     execution_scope: hosted_and_local
     binds_ac:
