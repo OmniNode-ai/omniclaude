@@ -103,7 +103,6 @@ if [[ -f "$_INTENT_SH" ]]; then
         exit 0
     fi
 fi
-unset _INTENT_SH
 
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "${_SCRIPT_DIR}/../.." && pwd)}"
 HOOKS_DIR="${PLUGIN_ROOT}/hooks"
@@ -202,6 +201,9 @@ source "${HOOKS_LIB}/emit_bounded.sh"
 printf '%s' "$INPUT" | onex_emit_bounded hook.event \
     "$PYTHON_CMD" "$_HOOK_CAPTURE_PY" --actor "$HOOK_ACTOR_ARG"
 
+# OMN-27481: start the journal sender with no supervisor job; the node holds the
+# single-sender lock. Background, bounded at 120 s; a host without the node logs one line.
+( [[ "$INPUT" =~ \"hook_event_name\"[[:space:]]*:[[:space:]]*\"SessionStart\" ]] && perl -e 'alarm shift; exec @ARGV' 120 "$PYTHON_CMD" -m omnimarket.nodes.node_outbox_sender_ensure_effect ) </dev/null >>"$LOG_FILE" 2>&1 &
 # OMN-21122 (plan task TA.20b): a PostCompact also journals the installed
 # compaction -- the newest compact_boundary record of transcript_path and every
 # record after it -- as a `compact` content item. hook_content_capture.py owns

@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+schema_version: "1.0.0"
+ticket_id: OMN-27481
+title: "The registered hooks run the outbox sender ensure node at session start and prompt submit"
+summary: >-
+  The hook journal sender had one start path, a supervisor job. claude_hook_capture.sh (SessionStart) and
+  user_prompt_submit_bus_mirror.sh now run python -m omnimarket.nodes.node_outbox_sender_ensure_effect in the
+  background with the plugin interpreter, bounded at 120 seconds. A host without the node logs one line.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers: [AC5]
+requirements:
+  - id: req-omn27481-hooks-run-sender-ensure
+    statement: "The registered hooks run the sender ensure node in the background and a missing node refuses no prompt."
+    acceptance:
+      - id: "AC5"
+        statement: |-
+          AC5: the omniclaude hook registration runs that node in the background at session start and at prompt submit, and a host where the node is not installed logs that and refuses no prompt -- falsifier: uv run pytest tests/hooks -q -k outbox_sender_ensure_is_registered fails at the merge base and passes on the change
+evidence_requirements:
+  - kind: tests
+    description: "The sender ensure hook tests pass on the branch and fail at the merge base."
+    command: uv run pytest tests/hooks/test_outbox_sender_ensure_is_registered.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn27481-hooks-run-sender-ensure
+    description: "Both registered hooks run the node, log one line when it is missing, exit 0 and do not wait for it."
+    source: manual
+    binds_ac: [AC5]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks -q --no-cov -k outbox_sender_ensure_is_registered
+        cwd: ${OMNI_HOME}/omniclaude

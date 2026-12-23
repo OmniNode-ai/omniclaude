@@ -53,6 +53,8 @@ _STDIN_PAYLOAD = json.dumps(
 _SLOW_STUB = """#!/bin/bash
 # OMN-20110: the bounded emit runner runs on the real interpreter.
 case "$1" in *hook_emit_bounded.py) exec "{py}" "$@" ;; esac
+# OMN-27481: the sender ensure call (`-m <node>`) is not one of the emits.
+[[ "$1" == -m ]] && exit 0
 # OMN-19551: the mirror now makes several calls in one background subshell --
 # the metadata append, then content capture with the hook input on stdin, then
 # (OMN-19513) the all-hooks hook.event capture, also on stdin.
@@ -70,6 +72,8 @@ exit 0
 _FAST_STUB = """#!/bin/bash
 # OMN-20110: the bounded emit runner runs on the real interpreter.
 case "$1" in *hook_emit_bounded.py) exec "{py}" "$@" ;; esac
+# OMN-27481: the sender ensure call (`-m <node>`) is not one of the emits.
+[[ "$1" == -m ]] && exit 0
 # OMN-19551: the mirror now makes several calls in one background subshell --
 # the metadata append, then content capture with the hook input on stdin, then
 # (OMN-19513) the all-hooks hook.event capture, also on stdin.
