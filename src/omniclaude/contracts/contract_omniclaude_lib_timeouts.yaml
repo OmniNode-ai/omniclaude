@@ -26,6 +26,9 @@ description: >
 lib:
   # Agent router: async routing budget in milliseconds.
   agent_router_route_timeout_ms: 5000
+  # Agent router: how many recommendations a route call returns when the caller
+  # names no count (OMN-28039).
+  agent_router_max_recommendations: 5
   # Manual demo of the action logger (__main__ block).
   demo_sleep_seconds: 0.05
   # ResultCache default lifetime.

@@ -1,0 +1,50 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-28141
+title: The dev-head job that asked a public repository for an internal runner is retired
+summary: The ten-minute job Record red dev heads asked this public repository for the internal runner label set, so 126 of
+  its runs queued from 2026-12-20 and none started. Its job, its ten-minute schedule, its node, its tests, its hook and its
+  lab runner carve-out are removed, and a test refuses a scheduled job that selects an internal runner anywhere in the
+  workflows.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC1
+  - AC2
+requirements:
+  - id: req-omn28141-retire-dev-head-job
+    statement: The poller workflow holds one job on its own fifteen-minute schedule, and no scheduled workflow job selects
+      an internal runner.
+    acceptance:
+      - id: AC1
+        statement: "AC1: the workflow no longer holds the dev-head-red-alert job, its ten-minute cron or its dry-run input,
+          and the fifteen-minute poller job still runs on its own schedule -- falsifier: uv run pytest
+          tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py -q fails at the merge base where the test file does
+          not exist and three of its cases fail on the workflow as it stood"
+      - id: AC2
+        statement: "AC2: the retired monitor node, its watch list, its acceptance tests, its hook and its lab runner
+          carve-out are removed together so nothing reads a missing job -- falsifier: uv run pytest
+          tests/ci/test_public_runner_placement_omn19998.py tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py
+          -q"
+evidence_requirements:
+  - kind: tests
+    description: The retirement test and the placement test pass.
+    command: "uv run pytest tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py
+      tests/ci/test_public_runner_placement_omn19998.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn28141-retire-dev-head-job
+    description: The poller workflow holds one job and one schedule, the monitor node is gone, and no scheduled job selects
+      an internal runner.
+    source: manual
+    binds_ac: [AC1, AC2]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest -q --no-cov tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py
+          tests/ci/test_public_runner_placement_omn19998.py tests/unit/test_topic_governance.py
+          tests/ci/test_repo_evidence_caller_workflow.py"
+        cwd: "${OMNI_HOME}/omniclaude"

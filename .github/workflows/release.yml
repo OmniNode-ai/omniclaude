@@ -20,6 +20,9 @@ concurrency:
 
 jobs:
   release:
+    permissions:
+      contents: write
+      id-token: write
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&
@@ -103,9 +106,7 @@ jobs:
       - name: Publish to PyPI
         working-directory: ${{ github.workspace }}
         run: |
-          uv publish --token "$UV_PUBLISH_TOKEN" dist/*.whl dist/*.tar.gz
-        env:
-          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
+          uv publish --trusted-publishing always dist/*.whl dist/*.tar.gz
 
       - name: Generate checksums
         working-directory: ${{ github.workspace }}

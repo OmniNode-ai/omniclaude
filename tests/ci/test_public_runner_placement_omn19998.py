@@ -6,9 +6,10 @@ RULING 2026-10-16T07:07:09Z: "Ci runners should be for private repos only."
 omniclaude is public, so:
 
 * no routing-seam fallback in a workflow names the self-hosted fleet, except
-  the lab carve-outs (the hostile reviewer calls lab models; the dev-head red
-  alert writes to the dev-lane CI bus), which stay until they move off GitHub
-  Actions;
+  the one lab carve-out left (the hostile reviewer calls lab models), which stays
+  until it moves off GitHub Actions. The dev-head red alert carve-out is gone
+  (OMN-28141): its job is retired, and a scheduled job that selects an internal
+  runner is refused by tests/ci/test_auto_merge_stale_poller_no_lab_job_omn28006.py;
 * a reusable workflow (``workflow_call``) falls back to the fleet only for a
   private caller, read from ``github.event.repository.private``, so a private
   repository calling it keeps its lab runner and a public one gets a hosted one;
@@ -33,10 +34,7 @@ CI_WORKFLOW = WORKFLOWS / "ci.yml"
 PRECOMMIT = REPO_ROOT / ".pre-commit-config.yaml"
 
 FLEET_FALLBACK = """'["self-hosted","omnibase-ci"]'"""
-LAB_CARVE_OUTS = (
-    "OMNI_HOSTILE_REVIEW_RUNS_ON_JSON",
-    "OMNI_LAB_BUS_RUNS_ON_JSON",
-)
+LAB_CARVE_OUTS = ("OMNI_HOSTILE_REVIEW_RUNS_ON_JSON",)
 PRIVATE_CALLER = "github.event.repository.private &&"
 JOB_NAME = "Public Runner Placement (OMN-19998)"
 HOOK_ID = "check-public-runner-placement"

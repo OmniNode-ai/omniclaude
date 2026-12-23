@@ -8,6 +8,12 @@ omninode-onex>=0.0.2 (or 0.0.1.post2) would accept an onex that cannot run
 them. The floor lives in six places that the session-start pin check, the
 plugin loader and the marketplace each read; a release that raises one and
 leaves another behind sends two install lines for one plugin.
+
+Amended 2026-12-17 (OMN-26044, OMN-27757): the floor is 0.0.5. With a 0.0.3
+floor an unpinned pip or pipx resolve backtracked to onex 0.0.4, whose
+omnimarket 0.4.344 has the sign-in gate on, so every local command refused
+with "Sign in first". 0.0.5 is the first release on the gate-off omnimarket
+that pip cannot step below.
 """
 
 from __future__ import annotations
@@ -22,7 +28,7 @@ import yaml
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[3]
-FLOOR = "0.0.3"
+FLOOR = "0.0.5"
 COMPAT = (
     ROOT / "plugins" / "onex" / "plugin-compat.yaml",
     ROOT / "plugins" / "onex-delegate" / "plugin-compat.yaml",
@@ -61,7 +67,7 @@ def _onex_floor(block: dict[str, object]) -> object:
     return block.get("console_script_min_version")
 
 
-def test_every_onex_cli_block_names_the_0_0_3_floor() -> None:
+def test_every_onex_cli_block_names_the_declared_floor() -> None:
     blocks = _blocks()
     assert len(blocks) >= 6, [name for name, _ in blocks]
     for name, block in blocks:
@@ -72,7 +78,7 @@ def test_every_onex_cli_block_names_the_0_0_3_floor() -> None:
 
 
 def test_no_install_line_names_an_older_onex() -> None:
-    older = re.compile(r"omninode-onex\s*>=\s*0\.0\.(?:[0-2]\b|1\.post)")
+    older = re.compile(r"omninode-onex\s*>=\s*0\.0\.(?:[0-4]\b|1\.post)")
     for path in (*COMPAT, *MANIFESTS, *SKILLS):
         hits = older.findall(path.read_text())
         assert not hits, (str(path.relative_to(ROOT)), hits)

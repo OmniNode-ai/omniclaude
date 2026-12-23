@@ -1938,8 +1938,8 @@ class TestSweepExclusions:
         for name, entry in EXTERNAL_SWEEP_EXCLUSIONS.items():
             assert entry.reason.strip(), name
             assert entry.ticket.startswith("OMN-"), name
-            assert entry.added in {"2026-09-21", "2026-10-06"}, name
-            assert entry.expires == "2026-12-20", name
+            assert entry.added == "2026-12-20", name
+            assert entry.expires == "2027-01-19", name
 
     def test_no_entry_overlaps_either_registered_set(self) -> None:
         """A name in both would be judged by L4 and never reach this layer."""

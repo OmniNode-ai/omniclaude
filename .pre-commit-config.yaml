@@ -401,13 +401,16 @@ repos:
   # .github/workflows/hardcoded-model-config.yml pins; core d7ed23f1 carries
   # the tightened model guard (OMN-21147) and reports 228 findings in this
   # tree. Move this rev with that workflow once those findings are cleared.
-  # OMN-21900: no dev-merge tag carries the validator source of 70f7ceda (the earliest
-  # tag, dev-20261018024445, is already past the tightened guard and reports 24 new
-  # findings here). Release v0.47.43 carries it byte for byte (same
-  # hardcoded_model_config tree, same hook entry), so the rev is that release and the
-  # first_party_ref baseline holds it until the findings are cleared and it moves to a tag.
+  # OMN-28039: the rev is a dev-merge tag that carries the operational-literal families
+  # (O: timeouts, millisecond values, attempts, retries, sleeps; B: budget, limit, max and
+  # cap constants; OMN-21537) and the tightened model guard (OMN-21147). The findings it
+  # reports in this tree are in config/hardcoded_model_config_baseline.yaml, which only
+  # shrinks. Move this rev together with core_ref in
+  # .github/workflows/hardcoded-model-config.yml. Only a contract default may hold a
+  # limit, timeout, retry, interval, batch size, threshold, URL, host, port or model
+  # name; the settings store overrides it and code reads it.
   - repo: https://github.com/OmniNode-ai/omnibase_core
-    rev: v0.47.43
+    rev: dev-20261221092308-c0b38edbe005
     hooks:
       - id: check-hardcoded-model-config-compute
 
@@ -1126,6 +1129,16 @@ repos:
         language: system
         pass_filenames: false
         files: '^(scripts/user-bin/gh|tests/scripts/test_gh_(lane_fallback|lane_read_fallback|lane_read_guard|lane_write_guard|shim_refusal_row_omn21020|pr_state_read_guard)\.py|\.pre-commit-config\.yaml)$'
+        stages: [pre-commit]
+
+      # OMN-22949: a scheduled or dispatched run reads no runner variable. CI runs
+      # the same test in the test suite.
+      - id: scheduled-runs-are-hosted
+        name: Scheduled workflows run on a hosted runner (OMN-22949)
+        entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_scheduled_public_self_hosted_omn22949.py -q --no-cov
+        language: system
+        pass_filenames: false
+        files: '^(\.github/workflows/.*\.ya?ml|tests/ci/test_scheduled_public_self_hosted_omn22949\.py|\.pre-commit-config\.yaml)$'
         stages: [pre-commit]
 
       - id: ledger-ruling-reread-regression
@@ -1982,16 +1995,6 @@ repos:
         language: system
         pass_filenames: false
         files: ^(\.pre-commit-config\.yaml|scripts/validation/check_precommit_additional_dependencies\.sh|tests/test_precommit_additional_dependencies_omn19666\.sh|tests/fixtures/omn19666/.*)$
-        stages: [pre-commit]
-
-  - repo: local
-    hooks:
-      - id: dev-head-monitor-acceptance
-        name: Native dev-head monitor acceptance (OMN-18836)
-        entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_dev_head_monitor_omn18836.py -q --no-cov
-        language: system
-        pass_filenames: false
-        files: ^(src/omniclaude/nodes/node_dev_head_monitor_effect/|tests/ci/test_dev_head_monitor_omn18836\.py|\.github/workflows/auto-merge-stale-poller\.yml|\.github/workflows/ci\.yml|\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$
         stages: [pre-commit]
 
   # OMN-20780: warn on a push to main. `main` is release-synced and never a

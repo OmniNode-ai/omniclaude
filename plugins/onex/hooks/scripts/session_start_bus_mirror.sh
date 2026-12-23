@@ -195,9 +195,11 @@ PAYLOAD=$(jq -nc \
 # import once and publishes the backlog.
 _EMIT_DISPATCH_PY="${HOOKS_LIB}/hook_emit_append.py"
 if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
-    # OMN-20110: foreground through the bounded runner, never disowned. A
-    # miss or failure fails the hook (blocking exit naming the cause) and
-    # alarms the operator once per episode. See hooks/lib/emit_bounded.sh.
+    # OMN-20110: through the bounded runner, detached (OMN-19998, 2026-12-20):
+    # the hook does not wait for the emit. A miss or failure writes one warning
+    # line naming the cause to the hook log, alarms the operator once per
+    # episode and never stops the hook. See
+    # hooks/lib/emit_bounded.sh.
     source "${HOOKS_LIB}/emit_bounded.sh"
     onex_emit_bounded session.started "$PYTHON_CMD" "$_EMIT_DISPATCH_PY" \
             --event-type "session.started" \
@@ -209,7 +211,7 @@ if [[ -n "${PYTHON_CMD:-}" && -f "$_EMIT_DISPATCH_PY" ]]; then
             --cwd "$CWD" \
             --actor "$HOOK_ACTOR_ARG" \
             --turn-id "$TURN_ID" \
-        </dev/null || onex_emit_fail_exit "${INPUT:-}"
+        </dev/null
 fi
 
 # --- hook-emit delivery liveness (OMN-18471 AC4) ---------------------------

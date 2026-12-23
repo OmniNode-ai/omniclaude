@@ -318,3 +318,41 @@ def test_the_hook_still_admits_an_ordinary_command(
     command = f"git -C {registry} checkout main -- docs/standards/a.md"
     result = _run_hook(tmp_path, command, registry, str(registry))
     assert result.returncode == 0, (result.stdout, result.stderr)
+
+
+# ---------------------------------------------------------------------------
+# A here-document body is data, unless a shell runs it
+# ---------------------------------------------------------------------------
+
+
+def test_heredoc_body_naming_doubled_path_is_admitted(
+    registry: Path, policy: Policy, segment: str
+) -> None:
+    doubled = f"{registry}/{segment}/x"
+    command = f"cat > /tmp/r.md <<'EOF'\nsee {doubled}\nEOF"
+    decision = evaluate_bash_command(
+        command, policy, cwd=registry, registry_root=registry
+    )
+    assert not decision.blocked, (command, decision.reason)
+
+
+def test_doubled_path_on_command_line_with_heredoc_still_refused(
+    registry: Path, policy: Policy, segment: str
+) -> None:
+    doubled = f"{registry}/{segment}/x"
+    command = f"cat > {doubled} <<'EOF'\nhello\nEOF"
+    decision = evaluate_bash_command(
+        command, policy, cwd=registry, registry_root=registry
+    )
+    assert decision.blocked, command
+
+
+def test_doubled_path_in_body_run_by_a_shell_still_refused(
+    registry: Path, policy: Policy, segment: str
+) -> None:
+    doubled = f"{registry}/{segment}/x"
+    command = f"bash <<'EOF'\nmkdir -p {doubled}\nEOF"
+    decision = evaluate_bash_command(
+        command, policy, cwd=registry, registry_root=registry
+    )
+    assert decision.blocked, command

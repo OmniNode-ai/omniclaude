@@ -5,7 +5,8 @@
 
 The journal used to store a fully-qualified fan-out topic in ``event_type``. The
 drainer converts a record whose topic has one declared semantic owner and
-quarantines the rest, byte for byte. Before OMN-20109 the pass parsed the whole
+quarantines the rest, byte for byte. A record that is empty or does not parse is
+quarantined too, as one loss and one alarm per episode (OMN-23976). Before OMN-20109 the pass parsed the whole
 journal, so a 603k-record backlog cost 16 minutes and 4.5 GB before the first
 publish. This handler reads one record at a time, and with ``limit`` examines
 only the oldest ``limit`` names, the head the drainer publishes next.
@@ -16,6 +17,7 @@ the caller passes it in rather than this package importing it.
 
 from __future__ import annotations
 
+import errno
 import heapq
 import logging
 import os
@@ -57,6 +59,46 @@ def oldest_record_names(journal_dir: Path, limit: int | None) -> Iterator[str]:
             yield from heapq.nsmallest(limit, names)
 
 
+def alarm_unreadable(journal_dir: Path, names: list[str], bounded: ModuleType) -> None:
+    """One alarm per episode; a pass that sets nothing aside closes it."""
+    marker = journal_dir.parent / "hooks" / "hook_emit_record_unreadable"
+    if not names:
+        bounded.close_episode(marker)
+        return
+    text = (
+        f"[{os.uname().nodename}] The hook emit drainer could not read {len(names)} "
+        f"journal record(s), the first {names[0]}. Their events are lost. The files "
+        f"are kept in {journal_dir / 'quarantine'} (ticket OMN-23976)."
+    )
+    bounded.raise_alarm_once("hook_emit_record_unreadable", text, marker)
+
+
+def _set_aside_unreadable(
+    journal_dir: Path,
+    name: str,
+    why: Exception,
+    journal: ModuleType,
+    quarantine_dirname: str,
+) -> bool:
+    """Move an unreadable record to the quarantine and record it as one loss."""
+    target = journal_dir / quarantine_dirname / name
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        (journal_dir / name).replace(target)
+    except OSError as exc:
+        logger.error("cannot quarantine unreadable journal record %s: %s", name, exc)
+        return False
+    journal.record_loss(
+        journal_dir,
+        disposition="dead-lettered",
+        record=None,
+        journal_file=name,
+        detail=f"unreadable journal record: {type(why).__name__}",
+    )
+    logger.error("quarantined unreadable journal record %s: %s", name, why)
+    return True
+
+
 def migrate_pass(
     journal_dir: Path,
     *,
@@ -64,8 +106,13 @@ def migrate_pass(
     journal: ModuleType,
     resolve_topics: Callable[[], dict[str, str] | None],
     quarantine_dirname: str,
+    unreadable: list[str],
 ) -> tuple[int, int]:
     """Convert known FQ records and quarantine the rest. Returns (migrated, quarantined).
+
+    ``unreadable`` collects the names set aside because they could not be read;
+    they count as quarantined. A read error that says nothing about the file
+    (too many open files, a concurrent ack) leaves it in place.
 
     Conversion is atomic per file and keeps the payload, correlation ID, event ID
     and queue time. A record whose topic is no longer contract-declared is never
@@ -78,7 +125,14 @@ def migrate_pass(
         path = journal_dir / name
         try:
             record = journal.JournalRecord.from_json(path.read_text())
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            if isinstance(exc, OSError) and exc.errno != errno.EIO:
+                continue
+            if _set_aside_unreadable(
+                journal_dir, name, exc, journal, quarantine_dirname
+            ):
+                unreadable.append(name)
+                quarantined += 1
             continue
         legacy_topic = record.event_type
         if _LEGACY_TOPIC_SHAPE.fullmatch(legacy_topic) is None:
@@ -129,6 +183,7 @@ def migrate(
     journal: ModuleType,
     resolve_topics: Callable[[], dict[str, str] | None],
     quarantine_dirname: str = "quarantine",
+    bounded: ModuleType | None = None,
 ) -> tuple[int, int]:
     """One pass, or with ``limit`` the oldest ``limit`` records made clean.
 
@@ -137,6 +192,7 @@ def migrate(
     (migrated, quarantined) totals.
     """
     migrated = quarantined = 0
+    unreadable: list[str] = []
     while True:
         m, q = migrate_pass(
             journal_dir,
@@ -144,11 +200,15 @@ def migrate(
             journal=journal,
             resolve_topics=resolve_topics,
             quarantine_dirname=quarantine_dirname,
+            unreadable=unreadable,
         )
         migrated += m
         quarantined += q
         if limit is None or not q:
-            return migrated, quarantined
+            break
+    if bounded is not None:
+        alarm_unreadable(journal_dir, unreadable, bounded)
+    return migrated, quarantined
 
 
 class HandlerJournalLegacyMigration:

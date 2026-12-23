@@ -38,6 +38,12 @@ description: >
   Capability-oriented effect node for routing decision emission operations.
   Handles emission of routing decisions to event topics with pluggable backends.
 
+# Defaults the settings store overrides. kafka_request_timeout_ms is the request
+# bound of the Kafka producers and request clients when the caller names none
+# (OMN-28039).
+defaults:
+  kafka_request_timeout_ms: 5000
+
 # Event bus configuration
 event_bus:
   topic_base: "onex.evt.omniclaude.routing-decision.v1"

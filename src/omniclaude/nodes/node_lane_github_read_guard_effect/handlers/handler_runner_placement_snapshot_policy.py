@@ -3,15 +3,21 @@
 """Select the placement gate's read source inside a lane (OMN-19998).
 
 The exported hook calls the same typed handler as the node's payload routing.
-This module uses only the standard library because the exported gate installs
-PyYAML alone. It selects a source; the placement gate validates and judges it.
+This module uses only the standard library and PyYAML because the exported gate
+installs nothing else. It selects a source and runs the gate's `gh` reads within
+the bounds the node contract declares; the placement gate validates and judges.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
+from importlib.resources.abc import Traversable
 from pathlib import Path
+
+import yaml
 
 from omniclaude.models.model_runner_placement_snapshot_decision import (
     ModelRunnerPlacementSnapshotDecision,
@@ -70,6 +76,39 @@ def published_snapshot_path() -> Path | None:
         return None
     candidate = Path.home() / PUBLISHED_SNAPSHOT_RELPATH
     return candidate if candidate.is_file() else None
+
+
+def run_gh_read(
+    args: list[str], env: dict[str, str], contract: Traversable
+) -> subprocess.CompletedProcess[str]:
+    """Run one `gh` read, reading again on a timeout (OMN-23400).
+
+    `subprocess.run` reports a timeout by raising, which no caller's
+    return-code path sees. When every attempt times out this returns a failed
+    result naming the read, so each caller takes its own failed-read path:
+    a snapshot or clone answer where one holds, otherwise its refusal. `contract`
+    is the node contract the caller names; its `gh_read` block holds the bounds.
+    """
+    bounds = yaml.safe_load(contract.read_text(encoding="utf-8"))["gh_read"]
+    command = ["gh", *args]
+    for _attempt in range(bounds["attempts"]):
+        try:
+            return subprocess.run(
+                command,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=bounds["timeout_s"],
+                env=env,
+            )
+        except subprocess.TimeoutExpired:
+            continue
+    refusal = (
+        f"GH_READ_TIMEOUT: `{' '.join(command)}` timed out on each of "
+        f"{bounds['attempts']} attempts of {bounds['timeout_s']}s"
+    )
+    sys.stderr.write(f"{refusal}\n")
+    return subprocess.CompletedProcess(command, 124, "", refusal)
 
 
 def variables_read_command(flag: str, target: str) -> list[str]:

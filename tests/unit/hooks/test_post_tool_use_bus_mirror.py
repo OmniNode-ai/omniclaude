@@ -115,10 +115,10 @@ def _base_env(tmp_path: Path, *, plugin_python_bin: str | None) -> dict[str, str
 
 
 @pytest.mark.unit
-def test_post_tool_use_bus_mirror_fails_loud_when_the_dispatch_misses_its_budget(
+def test_post_tool_use_bus_mirror_warns_when_the_dispatch_misses_its_budget(
     tmp_path: Path,
 ) -> None:
-    """A dispatch that misses its budget blocks the hook loudly (OMN-20110)."""
+    """A dispatch that misses its budget warns and never stops the hook (OMN-20110)."""
     assert _SCRIPT.exists(), f"Script not found at {_SCRIPT}"
 
     marker = tmp_path / "invocation-argv.txt"
@@ -127,8 +127,8 @@ def test_post_tool_use_bus_mirror_fails_loud_when_the_dispatch_misses_its_budget
 
     env = _base_env(tmp_path, plugin_python_bin=str(stub))
     # OMN-20110: the emit runs in the foreground inside a budget. A dispatch
-    # that misses it is killed with its process group, the hook exits 2 with
-    # the cause, and the operator alarm fires (stubbed here).
+    # that misses it is killed with its process group, the hook warns with
+    # the cause and exits 0, and the operator alarm fires (stubbed here).
     env["ONEX_HOOK_EMIT_BUDGET_S"] = "1"
     env["ONEX_EMIT_ALARM_CMD"] = "/usr/bin/true"
     env["ONEX_EMIT_EPISODE_MARKER"] = str(tmp_path / "episode")
@@ -146,12 +146,12 @@ def test_post_tool_use_bus_mirror_fails_loud_when_the_dispatch_misses_its_budget
     )
     elapsed = time.monotonic() - start
 
-    assert result.returncode == 2, (
-        f"A missed emit budget must block (exit 2), got {result.returncode}. "
+    assert result.returncode == 0, (
+        f"A missed emit budget must never stop work, got {result.returncode}. "
         f"stderr: {result.stderr}"
     )
     assert elapsed < 6.0, f"Hook took {elapsed:.2f}s against a 1s emit budget"
-    assert "BLOCKED: hook emit" in result.stderr
+    assert "WARNING: hook emit" in result.stderr
     assert "budget" in result.stderr
     assert result.stdout == "", (
         "PostToolUse bus-mirror hook must emit nothing on stdout (silence-on-"

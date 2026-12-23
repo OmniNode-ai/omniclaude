@@ -76,8 +76,16 @@ FINDING_KEYS = (
 # OMN-26353 added the typed parse result to handler_routing_llm.py, so its dead raw_http_inference
 # row moved from line 423 to 438 and its two hardcoded_config rows from 633 and 634 to 662 and 663;
 # no finding was added or dropped.
+# OMN-28039 removed the duplicated publish-timeout constant from action_event_publisher.py, so its
+# dead-module rows moved up by three lines; no finding was added or dropped.
+# OMN-28141 retired node_dev_head_monitor_effect, so its two dead-handler non_live_violations
+# rows (handler_gh_cli and handler_linear_api, missing_handler_routing) left; the other
+# 10 non_live_violations and the 29 non_live_freestanding_violations rows are unchanged.
+# OMN-28039 moved the Kafka request bound to a contract default, so the three dead-module raw_kafka
+# rows of action_event_publisher.py, ci_relay/publisher.py and linear_relay/publisher.py moved
+# down one line; no finding was added or dropped.
 RECORDED_OCC_FINDING_DIGEST = (
-    "51033d45ee6b10a76601ddeab77636a1cb7893f088ae6ac78ecf2855f5ca502f"
+    "8ac87c378121dff387749a9cd840150fa4b4578be565bc41a2930673da18dc51"
 )
 
 

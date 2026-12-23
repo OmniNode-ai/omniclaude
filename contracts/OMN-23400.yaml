@@ -1,0 +1,44 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-23400
+title: A timed-out GitHub read in the placement gate is read again and then refused by name
+summary: The private-repo-runner-placement gate ran each gh read once with a 30 second timeout and caught nothing, so a slow
+  read ended the job in a traceback. A timed-out read is now read again, three attempts in all, and then returns a failed
+  read naming the command, so each caller takes its own failed-read path. The bounds are declared in the node contract.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC4
+requirements:
+  - id: req-omn23400-read-timeout
+    statement: A GitHub read in the placement gate that times out is read again and then ends in a typed refusal.
+    acceptance:
+      - id: AC4
+        statement: "AC4: a GitHub read in the placement gate that times out is read again and then ends in a typed refusal
+          naming the read, never an uncaught exception -- falsifier: uv run pytest tests -q -k placement_gate_read_timeout
+          fails at the merge base and passes on the change"
+evidence_requirements:
+  - kind: tests
+    description: The read-timeout tests pass.
+    command: "uv run pytest tests/scripts/test_placement_gate_read_timeout.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn23400-read-timeout
+    description: A timed-out read is retried and then refused by name.
+    source: manual
+    binds_ac: [AC4]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest -q --no-cov tests/scripts/test_placement_gate_read_timeout.py"
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn23400-deploy
+    description: The pushed handler holds the retried gh read, in the checkout and on the pull request branch.
+    source: manual
+    checks:
+      - check_type: command
+        check_value: >-
+          grep -qF "def run_gh_read" src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_runner_placement_snapshot_policy.py && gh api "repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_runner_placement_snapshot_policy.py?ref=omn-23400-placement-gate-read-timeout" --jq .content | base64 -d | grep -F "def run_gh_read"

@@ -78,6 +78,12 @@ capabilities:
     description: Refuse a lane's GitHub reads that bypass the gh shim
     version: 1.0.0
 
+# Bounds of one placement-gate `gh` read (OMN-23400). A timed-out read is read
+# again; after the last attempt the gate refuses and names the read.
+gh_read:
+  timeout_s: 30
+  attempts: 3
+
 event_bus:
   subscribe_topics:
     - onex.cmd.omniclaude.lane-github-read-check.v1

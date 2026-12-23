@@ -161,3 +161,28 @@ def test_subagent_start_drops_stale_conventions(tmp_path: Path) -> None:
     ctx = _run_hook(tmp_path)
     assert "Always create Linear tickets before starting work" not in ctx
     assert "Always push and create PRs" not in ctx
+
+
+@pytest.mark.unit
+def test_subagent_start_heavy_run_route_names_lab_route(tmp_path: Path) -> None:
+    """OMN-22880: the injected block names the lab route for a heavy run and its load bar."""
+    ctx = _run_hook(tmp_path)
+    for needle in ("onex_lab_run.py", "--lane <lane>", "0.75"):
+        assert needle in ctx, needle
+
+
+@pytest.mark.unit
+def test_subagent_start_heavy_run_route_literal_paths(tmp_path: Path) -> None:
+    """OMN-22880: one sentence says a path argument is a literal, never a shell variable."""
+    ctx = _run_hook(tmp_path)
+    lines = [ln for ln in ctx.splitlines() if "literal path" in ln]
+    assert len(lines) == 1, lines
+    for needle in (
+        "git checkout",
+        "git restore",
+        "git worktree add",
+        "pytest",
+        "mypy",
+        "never a shell variable",
+    ):
+        assert needle in lines[0], needle

@@ -1,0 +1,51 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-22949
+title: Scheduled and dispatched runs in this public repository read no runner variable
+summary: >-
+  The Auto-Merge Stale Poller, the plugin version bump, the pin resolvability gate and the security scan take a
+  GitHub-hosted label written in the file for schedule and workflow_dispatch runs. This is the share of AC4 that
+  lives in this repository. It does not finish AC4: two scheduled workflows of omnimarket still name self-hosted
+  labels, so the done-gate check below fails until a change there adds the ticket's falsifier.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC4
+requirements:
+  - id: req-omn22949-scheduled-hosted
+    statement: >-
+      No scheduled workflow of a public repository waits for a self-hosted runner.
+    acceptance:
+      - id: AC4
+        statement: "AC4: no scheduled workflow of a public repository resolves its runner to a self-hosted label, a repository or organisation variable that holds one included; each such workflow runs on a GitHub-hosted runner or is removed -- falsifier: uv run pytest tests/nodes/node_workflow_routing_scan_compute -q -k scheduled_public_self_hosted, failing at the merge base"
+evidence_requirements:
+  - kind: tests
+    description: Every scheduled workflow of this repository picks a hosted label for schedule and dispatch runs.
+    command: "uv run pytest tests/ci/test_scheduled_public_self_hosted_omn22949.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn22949-ac4-omniclaude-scheduled-hosted
+    description: >-
+      This repository only. At the merge base the real-tree case reports the four workflows that read a runner
+      variable on a scheduled run.
+    source: manual
+    binds_ac:
+      - AC4
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/ci/test_scheduled_public_self_hosted_omn22949.py -q --no-cov"
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn22949-ac4-ticket-falsifier
+    description: >-
+      The ticket's own falsifier, run in omnimarket. It selects no test today, so the local Done gate fails until
+      the omnimarket share of AC4 is delivered. Unbound, because the hosted gate refuses a bound check it does not run.
+    source: manual
+    execution_scope: local_done_gate
+    checks:
+      - check_type: command
+        check_value: "env PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest tests/nodes/node_workflow_routing_scan_compute -q -n 0 --no-cov -k scheduled_public_self_hosted"
+        cwd: "${OMNI_HOME}/omnimarket"

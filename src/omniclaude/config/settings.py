@@ -61,6 +61,8 @@ from urllib.parse import quote
 from pydantic import AliasChoices, Field, HttpUrl, PrivateAttr, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from omniclaude.models.model_lib_timeouts import kafka_request_timeout_ms
+
 
 def _find_and_load_env() -> None:
     """Load .env file from project root."""
@@ -112,11 +114,9 @@ class Settings(BaseSettings):
         default="omniclaude-hooks",
         description="Kafka consumer group ID",
     )
+    # Kafka request timeout in milliseconds; the default is the owning node contract's.
     request_timeout_ms: int = Field(
-        default=5000,
-        ge=100,
-        le=60000,
-        description="Kafka request timeout in milliseconds",
+        default_factory=kafka_request_timeout_ms, ge=100, le=60000
     )
 
     # =========================================================================
