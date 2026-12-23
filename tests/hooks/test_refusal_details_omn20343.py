@@ -113,6 +113,65 @@ def _has_variable_component(argument):
     )
 
 
+def _refusal_calls(line: str) -> list[str]:
+    segments: list[str] = []
+    current: list[str] = []
+    in_single = False
+    in_double = False
+    escaped = False
+    i = 0
+    while i < len(line):
+        char = line[i]
+        if escaped:
+            current.append(char)
+            escaped = False
+            i += 1
+            continue
+        if char == "\\" and not in_single:
+            current.append(char)
+            escaped = True
+            i += 1
+            continue
+        if char == "'" and not in_double:
+            in_single = not in_single
+            current.append(char)
+            i += 1
+            continue
+        if char == '"' and not in_single:
+            in_double = not in_double
+            current.append(char)
+            i += 1
+            continue
+        if not in_single and not in_double:
+            if char == "#" and (not current or current[-1].isspace()):
+                break
+            if char == ";" or line.startswith(("&&", "||"), i):
+                segments.append("".join(current))
+                current = []
+                i += 1 if char == ";" else 2
+                continue
+        current.append(char)
+        i += 1
+    segments.append("".join(current))
+
+    calls: list[str] = []
+    for segment in segments:
+        stripped = segment.strip()
+        if not re.match(r"hook_record_refusal(?=\s|\(|$)", stripped):
+            continue
+        if re.match(r"hook_record_refusal\s*\(\)", stripped):
+            continue
+        try:
+            args = shlex.split(segment, comments=True, posix=False)
+        except ValueError:
+            calls.append("")
+            continue
+        if not args or args[0] != "hook_record_refusal":
+            continue
+        calls.append(args[2] if len(args) >= 3 else "")
+    return calls
+
+
 @pytest.mark.parametrize(
     ("argument", "dynamic"),
     [
@@ -132,11 +191,9 @@ def test_refusal_detail_not_constant():
     failures = []
     for path in HOOKS.rglob("*.sh"):
         for line_no, line in enumerate(path.read_text().splitlines(), 1):
-            if not re.match(r"^\s*hook_record_refusal\s", line):
-                continue
-            args = shlex.split(line, comments=True, posix=False)
-            if len(args) < 3 or not _has_variable_component(args[2]):
-                failures.append(f"{path.name}:{line_no}")
+            for detail in _refusal_calls(line):
+                if not _has_variable_component(detail):
+                    failures.append(f"{path.name}:{line_no}")
     assert not failures, failures
     assert (
         "uv run pytest tests/hooks/" in (ROOT / ".github/workflows/ci.yml").read_text()
@@ -243,3 +300,84 @@ def test_other_guards_keep_hourly_aggregation(tmp_path):
         if verdict[0]:
             recorder._commit_emitted(tmp_path / "other-guard.json", 100 + i, False)
     assert rows == [(True, 0)] + [(False, 0)] * 4
+
+
+_UNBOUND = "AC2: no dod_evidence item in the contracts of OmniNode-ai/repo#7 binds it"
+
+
+@pytest.mark.parametrize(
+    ("description", "extra", "rule"),
+    [
+        ("- [x] AC2: shipped", {"state": "Done"}, "no_bound_dod_receipt"),
+        ("- [x] AC2: " + "a long criterion " * 12, {}, "ac_tick_without_receipt"),
+    ],
+)
+def test_done_flip_refusal_detail_names_rule_and_citation_in_row(
+    tmp_path, description, extra, rule
+):
+    """The ledger row is cut short, so the rule and citation must come first."""
+    from plugins.onex.hooks.lib import done_flip_guard
+    from plugins.onex.hooks.lib.no_pr_bound_evidence import (
+        RepoEvidenceOutcome,
+        RepoEvidenceVerdict,
+    )
+
+    before = description.replace("[x]", "[ ]")
+    decision = done_flip_guard.decide(
+        {
+            "tool_name": "mcp__linear-server__save_issue",
+            "tool_input": {"id": "OMN-20343", "description": description, **extra},
+        },
+        linear_fetcher=lambda _ticket: {
+            "description": description if extra else before
+        },
+        repo_evidence_probe=lambda *_args: RepoEvidenceVerdict(
+            RepoEvidenceOutcome.REFUSED, _UNBOUND
+        ),
+    )
+    assert not decision.allowed
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-P",
+            "-m",
+            "omniclaude.nodes.node_hook_refusal_record_effect.handlers.handler_hook_refusal_record",
+            "--hooks-lib",
+            str(LIB),
+            "--guard",
+            "pre_tool_use_done_flip_guard.sh",
+            "--reason",
+            "done flip refused without a bound dod receipt",
+            "--detail",
+            decision.reason,
+            "--print-row",
+        ],
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(tmp_path),
+            "ONEX_HOOK_REFUSAL_STATE_DIR": str(tmp_path / "state"),
+        },
+        text=True,
+        capture_output=True,
+        timeout=10,
+        check=True,
+    )
+    assert rule in proc.stdout
+    assert "AC2: no dod_evidence item" in proc.stdout
+    assert "OmniNode-ai/repo#7" in proc.stdout
+
+
+@pytest.mark.parametrize(
+    ("line", "dynamic"),
+    [
+        ('hook_record_refusal "r" "$D"', True),
+        ('    source x.sh && hook_record_refusal "r" "constant" || true', False),
+        ('[[ -n "$x" ]] || hook_record_refusal "r" "constant"', False),
+        ('[[ -n "$x" ]]; hook_record_refusal "r" "constant"', False),
+        ('source x.sh && hook_record_refusal "r" "${3%%x*}" || true', True),
+    ],
+)
+def test_refusal_detail_not_constant_sees_chained_call(line, dynamic):
+    calls = _refusal_calls(line)
+    assert len(calls) == 1
+    assert _has_variable_component(calls[0]) is dynamic

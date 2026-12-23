@@ -190,12 +190,12 @@ def _refuse(reason: str) -> Decision:
 
 def _repo_evidence_refusal(ticket_id: str, detail: str, *, why: str) -> Decision:
     return _refuse(
-        f"no_bound_dod_receipt for {ticket_id}: {why}. The repo-evidence bar is "
-        f"the product repository's contracts/{ticket_id}.yaml binding EVERY "
-        "labelled acceptance criterion through `binds_ac`, plus a green "
-        '"repo-evidence / dod-verify" GitHub Actions check run on the merged '
-        "head verifying the same contract that merged. What is missing: "
-        f"{detail} Land the bindings and a passing check in the product repository."
+        f"no_bound_dod_receipt for {ticket_id}: missing: {detail} Why: {why}. The "
+        "repo-evidence bar is the product repository's "
+        f"contracts/{ticket_id}.yaml binding EVERY labelled acceptance criterion "
+        'through `binds_ac`, plus a green "repo-evidence / dod-verify" GitHub '
+        "Actions check run on the merged head verifying the same contract that "
+        "merged. Land the bindings and a passing check in the product repository."
     )
 
 

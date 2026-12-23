@@ -1,0 +1,72 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-20343
+title: A secret-leak or done-flip hook refusal row says what was refused
+summary: >-
+  The done-flip refusal puts the rule name and the unresolved citation first, so the cut ledger row keeps both.
+  The constant-detail test also reads chained hook_record_refusal calls.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC1
+  - AC2
+  - AC3
+  - AC4
+requirements:
+  - id: req-omn20343-refusal-detail
+    statement: A hook refusal row names what was refused.
+    acceptance:
+      - id: AC1
+        statement: 'AC1: a secret-leak refusal writes a ledger row whose detail names the matched pattern id and a redacted location (line number or a hash of the matched span), never the secret itself -- falsifier: uv run pytest tests/hooks -k secret_leak_refusal_detail_names_pattern'
+      - id: AC2
+        statement: 'AC2: a done-flip refusal writes a ledger row whose detail names the failing evidence rule and the citation it could not resolve -- falsifier: uv run pytest tests/hooks -k done_flip_refusal_detail_names_rule'
+      - id: AC3
+        statement: 'AC3: a test fails when any hook_record_refusal call site passes a detail with no variable component, and it runs in the omniclaude CI workflow that gates the hooks tree -- falsifier: uv run pytest tests/hooks -k refusal_detail_not_constant'
+      - id: AC4
+        statement: 'AC4: the same session refused at SubagentStop more than three times on one dedupe key gets a refusal message naming the pattern to remove, and the recorder stops suppressing that key silently -- falsifier: uv run pytest tests/hooks -k secret_leak_repeat_refusal_surfaces_pattern'
+evidence_requirements:
+  - kind: tests
+    description: The refusal detail tests pass at the head.
+    command: uv run pytest tests/hooks/test_refusal_details_omn20343.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn20343-ac1
+    description: AC1. The selected tests in the refusal detail file pass at the head.
+    source: manual
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_refusal_details_omn20343.py -k secret_leak_refusal_detail_names_pattern -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn20343-ac2
+    description: AC2. The selected tests in the refusal detail file pass at the head.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_refusal_details_omn20343.py -k done_flip_refusal_detail_names_rule -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn20343-ac3
+    description: AC3. The selected tests in the refusal detail file pass at the head.
+    source: manual
+    binds_ac:
+      - AC3
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_refusal_details_omn20343.py -k refusal_detail_not_constant -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn20343-ac4
+    description: AC4. The selected tests in the refusal detail file pass at the head.
+    source: manual
+    binds_ac:
+      - AC4
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_refusal_details_omn20343.py -k secret_leak_repeat_refusal_surfaces_pattern -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
