@@ -493,8 +493,9 @@ def test_hooks_json_is_narrowed_option_a_baseline() -> None:
     assert matchers == [
         "^mcp__linear-server__(save_issue|update_issue)$",
         # OMN-20916: the Bash guards entrypoint also runs the lane GitHub read
-        # check on the GitHub MCP tools, and only that check there.
-        "^(Bash|mcp__.*[Gg]it[Hh]ub.*)$",
+        # check on the GitHub MCP tools, and only that check there. OMN-27989: it
+        # runs the lane Linear write check on the Linear write tools the same way.
+        "^(Bash|mcp__.*[Gg]it[Hh]ub.*|mcp__linear-server__(save|create|update|delete|archive|unarchive|remove)_.*)$",
         "^(Workflow|Agent)$",
         "^(Task|Agent|Workflow)$",
         "^SendMessage$",

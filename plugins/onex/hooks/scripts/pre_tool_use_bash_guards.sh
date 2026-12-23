@@ -151,6 +151,7 @@ _obg_node_check() {
         reason="$(printf '%s\n' "$out" | jq -r '.reason // empty' 2>/dev/null || true)"
         [[ -n "$reason" ]] && printf '%s\n' "$reason" >&2
         case "$1:$reason" in
+            *"REFUSED (OMN-27989)"*) class="linear-worker-write" ;;
             *dev_runtime*) class="dev-runtime-mutation" ;;
             *"GitHub MCP tool"*) class="lane-github-read-mcp-tool" ;;
             *"direct call to the GitHub API"*) class="lane-github-read-raw-api" ;;
@@ -171,6 +172,13 @@ _obg_node_check() {
 
 _OBG_TOOL=""
 [[ "$_OBG_INPUT" =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]] && _OBG_TOOL="${BASH_REMATCH[1]}"
+# --- Lane Linear write check (OMN-27989) ---------------------------------------
+# RULING 2026-12-15T13:23:27Z: workers reach Linear through the ticketing node. The
+# matcher also sends the Linear write tools here; node_linear_effect's write guard
+# refuses a lane's call and names the node verb. It is the only check for them.
+_OBG_CALLER_CWD="$PWD"
+[[ "$_OBG_TOOL" != mcp__linear-server__* ]] || { _obg_node_check pre_tool_use_lane_linear_write_guard omniclaude.nodes.node_linear_effect.runtime_lane_linear_write "OMN-27989 lane Linear write" lane-linear-write-check-could-not-judge; exit 0; }
+
 _obg_lane_read=0
 if [[ "$_OBG_TOOL" == mcp__* ]]; then
     _obg_lane_read=1
@@ -179,7 +187,6 @@ elif [[ "$_OBG_INPUT" =~ ([Aa][Pp][Ii]|[Uu][Pp][Ll][Oo][Aa][Dd][Ss])\.[Gg][Ii][T
         || ( "$_OBG_INPUT" =~ (\\n|[^A-Za-z0-9_./-])gh[[:space:]]+[a-z] && ( "$_OBG_INPUT" == *'"agent_id"'* || -n "${ONEX_LANE:-}" ) && "$(head -c 512 "$(type -P gh)" 2>/dev/null)" != *ONEX_GH_USER_SHIM* ) ]]; then
     _obg_lane_read=1
 fi
-_OBG_CALLER_CWD="$PWD"
 if [[ $_obg_lane_read -eq 1 ]]; then
     _obg_node_check pre_tool_use_lane_github_read_guard omniclaude.nodes.node_lane_github_read_guard_effect.runtime_lane_github_read \
         "OMN-20916 lane GitHub read" lane-github-read-check-could-not-judge
@@ -213,11 +220,9 @@ source "${_OBG_LIB}/bash_guard_core.sh"
 # (OMN-16632). Exported so the guards sourced below resolve the same directory.
 if [[ -z "${ONEX_STATE_DIR:-}" && -z "${OMNI_HOME:-}" ]]; then
     if [[ "${XDG_STATE_HOME:-}" == /* ]]; then
-        export ONEX_STATE_DIR="${XDG_STATE_HOME}/omniclaude"
-        export ONEX_STATE_DIR_DEFAULTED=1
+        export ONEX_STATE_DIR="${XDG_STATE_HOME}/omniclaude" ONEX_STATE_DIR_DEFAULTED=1
     elif [[ "${HOME:-}" == /* ]]; then
-        export ONEX_STATE_DIR="${HOME}/.local/state/omniclaude"
-        export ONEX_STATE_DIR_DEFAULTED=1
+        export ONEX_STATE_DIR="${HOME}/.local/state/omniclaude" ONEX_STATE_DIR_DEFAULTED=1
     fi
 fi
 if [[ ( -z "${ONEX_STATE_DIR:-}" && "${OMNI_HOME:-}" != /* ) ||

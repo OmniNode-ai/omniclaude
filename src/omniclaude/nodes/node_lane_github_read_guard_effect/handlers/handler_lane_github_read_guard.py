@@ -69,10 +69,10 @@ import re
 import shlex
 from pathlib import Path
 
+from omniclaude.models.model_lane_caller import LANE_ENV_MARKERS, ModelLaneCaller
 from omniclaude.nodes.node_lane_github_read_guard_effect.enums import (
     EnumLaneGithubReadShape,
     EnumLaneGithubReadVerdict,
-    EnumSessionMode,
 )
 from omniclaude.nodes.node_lane_github_read_guard_effect.handlers.handler_gh_shim_probe import (
     FileGhShimProbe,
@@ -84,24 +84,6 @@ from omniclaude.nodes.node_lane_github_read_guard_effect.models import (
 from omniclaude.nodes.node_lane_github_read_guard_effect.protocols import (
     ProtocolGhShimProbe,
 )
-
-#: The shim's lane-specific environment markers (scripts/user-bin/gh, _lane_context),
-#: without CLAUDECODE, CLAUDE_CODE_SESSION_ID and CLAUDE_CODE_ENTRYPOINT, which every
-#: Claude Code session sets, the operator's included.
-LANE_ENV_MARKERS: tuple[str, ...] = (
-    "ONEX_LANE",
-    "ONEX_LANE_ID",
-    "ONEX_AGENT_NAME",
-    "CLAUDE_AGENT_NAME",
-    "CLAUDE_SUBAGENT_NAME",
-    "CODEX_THREAD_ID",
-    "CODEX_SANDBOX",
-    "CODEX_SANDBOX_NETWORK_DISABLED",
-    "CODEX_MANAGED_BY_NPM",
-)
-
-#: Entrypoints of a headless session: claude -p and the Agent SDKs.
-HEADLESS_ENTRYPOINT_PREFIX = "sdk-"
 
 # --- AC1: GitHub MCP tools ------------------------------------------------------
 
@@ -322,17 +304,12 @@ _GH_API_FIELD_FLAGS = frozenset({"-f", "-F", "--field", "--raw-field", "--input"
 
 
 def _lane_reason(request: ModelLaneGithubReadRequest) -> str:
-    """Why the caller is a lane, or empty when it is the operator's own session."""
-    if request.mode is EnumSessionMode.LITE:
-        return ""
-    for marker in LANE_ENV_MARKERS:
-        if marker in request.lane_markers:
-            return f"environment {marker}"
-    if request.agent_id:
-        return f"subagent {request.agent_id}"
-    if request.entrypoint.startswith(HEADLESS_ENTRYPOINT_PREFIX):
-        return f"headless entrypoint {request.entrypoint}"
-    return ""
+    return ModelLaneCaller(
+        mode=request.mode,
+        lane_markers=request.lane_markers,
+        agent_id=request.agent_id,
+        entrypoint=request.entrypoint,
+    ).lane_reason()
 
 
 def _words(segment: str) -> list[str]:
@@ -782,7 +759,6 @@ class HandlerLaneGithubReadGuard:
 
 
 __all__ = [
-    "HEADLESS_ENTRYPOINT_PREFIX",
     "LANE_ENV_MARKERS",
     "HandlerLaneGithubReadGuard",
 ]

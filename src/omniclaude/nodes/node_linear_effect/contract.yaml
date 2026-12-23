@@ -73,6 +73,11 @@ capabilities:
       handler_done_receipt_policy owns contract parsing, current-revision hashes,
       criterion bindings and fail-closed hook execution for the plugin entrypoint.
 
+  - name: linear.ticketing.lane_write_guard
+    description: >
+      handler_lane_linear_write_guard refuses a background worker's direct Linear
+      tool write at PreToolUse and names the ticketing node verb (OMN-27989).
+
   - name: linear.ticketing.route_gate
     description: >
       handler_ticket_route_gate owns the create_route and contract_block_edit
@@ -191,6 +196,14 @@ handler_routing:
         module: omniclaude.nodes.node_linear_effect.handlers.handler_local_pr_state
         name: HandlerLocalPrState
       output_events: [ModelLocalPrStateResult]
+    - operation: ticket_lane_write_guard
+      event_model:
+        module: omniclaude.nodes.node_linear_effect.models.model_lane_linear_write_request
+        name: ModelLaneLinearWriteRequest
+      handler:
+        module: omniclaude.nodes.node_linear_effect.handlers.handler_lane_linear_write_guard
+        name: HandlerLaneLinearWriteGuard
+      output_events: [ModelLaneLinearWriteDecision]
     - operation: ticket_route_gate
       handler:
         module: omniclaude.nodes.node_linear_effect.handlers.handler_ticket_route_gate

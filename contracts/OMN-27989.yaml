@@ -1,0 +1,53 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-27989
+title: A background worker's direct Linear tool write is refused by a pre-tool guard that names the ticketing node verb
+summary: The Bash guards entrypoint also takes the Linear write tools. A write from a lane is refused by node_linear_effect's
+  lane write guard, which names the onex ticket verb. The operator's interactive session and every read pass. The installed
+  read-back (AC4) stays with the ticket.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC1
+  - AC2
+  - AC3
+requirements:
+  - id: req-omn27989-linear-worker-write
+    statement: Lanes reach Linear through the ticketing node; the operator session and reads are unaffected.
+    acceptance:
+      - id: AC1
+        statement: "AC1: a mcp__linear-server write call (save_issue, update_issue, save_comment) made from a background-worker
+          session is refused by a pre-tool guard, and the refusal names the ticketing node verb to use instead -- falsifier:
+          uv run pytest tests/hooks -k linear_worker_write_refused -q fails at the merge base"
+      - id: AC2
+        statement: "AC2: the same write call from a foreground operator session is not refused by that guard -- falsifier:
+          uv run pytest tests/hooks -k linear_foreground_write_admitted -q fails at the merge base"
+      - id: AC3
+        statement: "AC3: a read call (get_issue, list_issues) from a background worker is not refused -- falsifier: uv run
+          pytest tests/hooks -k linear_worker_read_admitted -q"
+evidence_requirements:
+  - kind: tests
+    description: The guard tests run the registered shell entrypoint.
+    command: "uv run pytest tests/hooks/test_linear_worker_write_guard_omn27989.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn27989-linear-worker-write
+    description: A lane's Linear write is refused naming the node verb; the operator's write and a lane's read pass.
+    source: manual
+    binds_ac: [AC1, AC2, AC3]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_linear_worker_write_guard_omn27989.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27989-deploy-content
+    description: The deploy check for the changed node contract - the pushed revision carries the lane write guard handler.
+      It reads file content only; the installed hook read-back is the ticket's AC4.
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_linear_effect/handlers/handler_lane_linear_write_guard.py?ref=e0512ca39aa3d8192cd5de9ed36a04ea6c58de50' --jq .content | base64 -d | grep -q '^class HandlerLaneLinearWriteGuard'"
+        cwd: "."

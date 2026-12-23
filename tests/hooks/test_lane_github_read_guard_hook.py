@@ -176,7 +176,7 @@ def test_ac1_entrypoint_is_registered_on_github_mcp_tools() -> None:
         "Bash",
     ):
         assert re.fullmatch(matchers[0], tool), (matchers[0], tool)
-    for tool in ("mcp__linear-server__save_comment", "Edit", "Read"):
+    for tool in ("mcp__linear-server__get_issue", "Edit", "Read"):
         assert not re.fullmatch(matchers[0], tool), (matchers[0], tool)
 
 
