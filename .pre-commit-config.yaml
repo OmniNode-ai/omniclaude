@@ -114,6 +114,14 @@ repos:
         files: '^(\.github/workflows/ci\.yml|\.pre-commit-config\.yaml|contracts/OMN-18531\.yaml|tests/ci/test_mod_file_growth_pin_omn18531\.py)$'
         stages: [pre-commit]
 
+      - id: ratchet-baselines-only-shrink
+        name: Ratchet baselines only shrink (OMN-20560)
+        entry: env ONEX_BASELINE_BASE=HEAD bash scripts/uv-run-worktree-safe.sh pytest tests/unit/ratchet_burndown/test_omn20560_baseline_only_shrinks.py -q --no-cov
+        language: system
+        pass_filenames: false
+        files: '^(\.onex_ratchets/|tests/unit/ratchet_burndown/|\.pre-commit-config\.yaml$)'
+        stages: [pre-commit]
+
       - id: pinned-core-reader-tests
         name: Core readers use the locked Git commit (OMN-22177)
         entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_pinned_core_readers.py -q --no-cov

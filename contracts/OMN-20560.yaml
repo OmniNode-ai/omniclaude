@@ -6,6 +6,7 @@ summary: >
   Deletes the empty plan allowlists and the runtime-profile allowlist, and
   shrinks the noncanonical lifecycle-class and skill backing-node allowlists
   for omniclaude without adding any exception.
+delivers: [AC1, AC2, AC3]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -30,3 +31,36 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "test ! -f scripts/validation/runtime_profiles_allowlist.yaml"
+  - id: dod-omn20560-characterization
+    description: "Characterization tests of the burned-down modules pass"
+    source: manual
+    binds_ac: [AC1]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/ratchet_burndown/test_omn20560_characterization.py -q -o addopts="
+    ac_bindings:
+      - label: AC1
+        criterion_hash: "sha256:92cc78352a8185cd1f6d1f49fb4be69e6d01abba19f5841f564ac05a2a54a71a"
+        proposed_by: lane=q-sprint-omn-20560
+  - id: dod-omn20560-emptied-ratchets
+    description: "Each emptied ratchet has no allowlist file and fails a planted violation"
+    source: manual
+    binds_ac: [AC2]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_lint_plan_verified_state.py tests/scripts/test_lint_plan_canonical_scripts.py tests/scripts/test_run_runtime_profiles_validator.py -q -o addopts="
+    ac_bindings:
+      - label: AC2
+        criterion_hash: "sha256:b38fd3569407e6649361a45524d3bdbc951a387c4c52ae47c18c612a14c26d3d"
+        proposed_by: lane=q-sprint-omn-20560
+  - id: dod-omn20560-baseline-only-shrinks
+    description: "No ratchet baseline gains entries over its parent commit"
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/ratchet_burndown/test_omn20560_baseline_only_shrinks.py -q -o addopts="
+    ac_bindings:
+      - label: AC3
+        criterion_hash: "sha256:e2a76fbdbe668a89f7e31ab44c906a032d8cf911d2bc63a504d2ff9b28c5038f"
+        proposed_by: lane=q-sprint-omn-20560

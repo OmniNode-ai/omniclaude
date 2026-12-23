@@ -142,6 +142,11 @@ jobs:
         run: uv run pytest tests/ci/test_imperative_contract_guard_caller_omn21006.py -q
       - name: Shape pin refuses growth of a baselined mod script (OMN-18531)
         run: uv run pytest tests/ci/test_mod_file_growth_pin_omn18531.py -q --no-cov
+      # OMN-20560: paired with the ratchet-baselines-only-shrink pre-commit hook.
+      - name: No ratchet baseline grows over its parent (OMN-20560)
+        env:
+          ONEX_BASELINE_BASE: HEAD^1
+        run: uv run pytest tests/unit/ratchet_burndown/test_omn20560_baseline_only_shrinks.py -q --no-cov
       - name: No Anthropic key value in a workflow (OMN-20967)
         run: uv run pytest tests/ci/test_anthropic_key_prefix_workflows_omn20967.py -q --no-cov
       # OMN-19854: paired with the call-repo-evidence-gate-verifier-floor pre-commit hook.
