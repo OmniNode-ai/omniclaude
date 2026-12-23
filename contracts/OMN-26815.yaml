@@ -32,4 +32,3 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/workflows/test_merge_group_gate_runners_omn26815.py -q --no-cov
         cwd: "."
-dod_receipts: []
