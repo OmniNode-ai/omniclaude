@@ -1,0 +1,32 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-20661
+title: "The session goal hook reads a date-only state_as_of as covering its whole UTC day"
+summary: "The SessionStart goal-surface hook measures a date-only state_as_of from the end of that UTC day and says so in its age line; full timestamps are read as before. The hook tests cover both shapes with a pinned clock."
+delivers: [AC1]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn20661-date-only-goal
+    statement: "A same-day session goal never reads STALE because its stamp carries no time."
+    acceptance:
+      - id: AC1
+        statement: "AC1: a date-only state_as_of is read as covering that whole UTC day (age measured from the end of the day or from the file's commit time, stated in the output), so a same-day goal never reads STALE -- falsifier: a hook test with state_as_of: <today> and a clock at 20:00Z asserts no STALE line, run by omniclaude ci.yml"
+evidence_requirements:
+  - kind: tests
+    description: "a date-only and a full-timestamp goal of the same day are not STALE at 20:00Z; a date-only goal goes STALE past 12h from the end of its day"
+    command: "uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn20661-goal-hook
+    binds_ac: [AC1]
+    description: "the goal-surface hook tests pass, covering both state_as_of shapes with a pinned clock"
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_session_start_goal_surface.py -q --no-cov"
+        cwd: ${OMNI_HOME}/omniclaude
