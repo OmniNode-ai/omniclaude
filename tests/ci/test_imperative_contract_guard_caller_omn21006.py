@@ -81,8 +81,11 @@ FINDING_KEYS = (
 # OMN-28141 retired node_dev_head_monitor_effect, so its two dead-handler non_live_violations
 # rows (handler_gh_cli and handler_linear_api, missing_handler_routing) left; the other
 # 10 non_live_violations and the 29 non_live_freestanding_violations rows are unchanged.
+# OMN-28039 moved the Kafka request bound to a contract default, so the three dead-module raw_kafka
+# rows of action_event_publisher.py, ci_relay/publisher.py and linear_relay/publisher.py moved
+# down one line; no finding was added or dropped.
 RECORDED_OCC_FINDING_DIGEST = (
-    "19fe6fb4d34f5b5b37717ae96ba555659922eb862d179ac3dc6fecce0600e0b3"
+    "8ac87c378121dff387749a9cd840150fa4b4578be565bc41a2930673da18dc51"
 )
 
 

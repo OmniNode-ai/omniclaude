@@ -33,6 +33,8 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from omniclaude.models.model_lib_timeouts import kafka_request_timeout_ms
+
 logger = logging.getLogger(__name__)
 
 # Kafka publish timeout (10 seconds)
@@ -173,16 +175,14 @@ async def get_shared_producer():
         try:
             from aiokafka import AIOKafkaProducer
 
-            bootstrap_servers = get_kafka_bootstrap_servers()
-
             producer = AIOKafkaProducer(
-                bootstrap_servers=bootstrap_servers,
+                bootstrap_servers=(bootstrap_servers := get_kafka_bootstrap_servers()),
                 value_serializer=lambda v: json.dumps(v).encode("utf-8"),
                 compression_type="gzip",
                 linger_ms=10,
                 acks=1,
                 max_batch_size=16384,
-                request_timeout_ms=5000,
+                request_timeout_ms=kafka_request_timeout_ms(),
             )
 
             await producer.start()

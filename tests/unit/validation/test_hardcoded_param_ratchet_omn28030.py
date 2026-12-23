@@ -12,7 +12,9 @@ literal fails while the committed baseline passes, and the moved values are read
 
 from __future__ import annotations
 
+import ast
 import inspect
+import json
 import os
 import re
 import subprocess
@@ -23,11 +25,18 @@ import pytest
 import yaml
 from omnibase_core.validators.no_unguarded_git_subprocess import scrub_git_location_env
 
+from omniclaude.config.settings import Settings
 from omniclaude.handlers.work_ledger_rows import (
     LedgerRowsUnavailable,
     reader_timeout_s,
 )
 from omniclaude.lib.core.agent_router import AgentRouter
+from omniclaude.lib.core.intelligence_event_client import IntelligenceEventClient
+from omniclaude.lib.core.routing_event_client import (
+    RoutingEventClient,
+    RoutingEventClientContext,
+    route_via_events,
+)
 from omniclaude.models.model_lib_timeouts import lib_timeouts
 
 pytestmark = pytest.mark.unit
@@ -183,3 +192,116 @@ def test_reader_bound_overlay_that_is_not_positive_and_finite_is_refused(
 ) -> None:
     with pytest.raises(LedgerRowsUnavailable):
         reader_timeout_s({"OMNICLAUDE_WORK_LEDGER_READER_TIMEOUT_S": bad})
+
+
+#: The value AC3 names for each parameter: no module may spell it as that parameter's own default
+#: or argument. A contract file is where the value is declared, so only Python files are read.
+MOVED_LITERALS: dict[str, float] = {
+    "max_recommendations": 5,
+    "request_timeout_ms": 5000,
+    "timeout_s": 150,
+}
+
+
+def _named_values(tree: ast.AST) -> list[tuple[str, ast.expr, int]]:
+    """Every (name, value) pair a module spells: defaults, keywords, assignments, CLI options."""
+    pairs: list[tuple[str, ast.expr, int]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            args = node.args
+            positional = [*args.posonlyargs, *args.args]
+            for arg, default in zip(
+                positional[len(positional) - len(args.defaults) :],
+                args.defaults,
+                strict=True,
+            ):
+                pairs.append((arg.arg, default, node.lineno))
+            for arg, kw_default in zip(args.kwonlyargs, args.kw_defaults, strict=True):
+                if kw_default is not None:
+                    pairs.append((arg.arg, kw_default, node.lineno))
+        elif isinstance(node, ast.Call):
+            for keyword in node.keywords:
+                if keyword.arg is not None:
+                    pairs.append((keyword.arg, keyword.value, node.lineno))
+            first = node.args[0] if node.args else None
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                option = first.value.lstrip("-").replace("-", "_")
+                pairs.extend(
+                    (option, k.value, node.lineno)
+                    for k in node.keywords
+                    if k.arg == "default"
+                )
+        elif isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    pairs.append((target.id, node.value, node.lineno))
+                elif isinstance(target, ast.Attribute):
+                    pairs.append((target.attr, node.value, node.lineno))
+    return pairs
+
+
+def test_moved_values_read_contract_no_module_spells_them() -> None:
+    spelled: list[str] = []
+    for top in ("src", "plugins", "scripts"):
+        for path in sorted((REPO_ROOT / top).rglob("*.py")):
+            if "tests" in path.parts or path.name.startswith("test_"):
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for name, value, line in _named_values(tree):
+                if (
+                    name in MOVED_LITERALS
+                    and isinstance(value, ast.Constant)
+                    and value.value == MOVED_LITERALS[name]
+                ):
+                    spelled.append(f"{path.relative_to(REPO_ROOT)}:{line} {name}")
+    assert not spelled, "\n".join(spelled)
+
+
+def test_moved_values_read_contract_defaults_of_the_lib_callers() -> None:
+    declared = yaml.safe_load(
+        (
+            REPO_ROOT / "src/omniclaude/contracts/contract_omniclaude_lib_timeouts.yaml"
+        ).read_text("utf-8")
+    )["lib"]
+    node = yaml.safe_load(
+        (
+            REPO_ROOT
+            / "src/omniclaude/nodes/node_routing_emission_effect/contract.yaml"
+        ).read_text("utf-8")
+    )
+    timeout_ms = node["defaults"]["kafka_request_timeout_ms"]
+    count = declared["agent_router_max_recommendations"]
+    for client_type in (IntelligenceEventClient, RoutingEventClient):
+        assert client_type("broker:1").request_timeout_ms == timeout_ms
+        assert client_type("broker:1", request_timeout_ms=7).request_timeout_ms == 7
+    assert RoutingEventClientContext("broker:1").client.request_timeout_ms == timeout_ms
+    assert Settings.model_fields["request_timeout_ms"].get_default(
+        call_default_factory=True
+    ) == (timeout_ms)
+    for function in (RoutingEventClient.request_routing, route_via_events):
+        parameters = inspect.signature(function).parameters
+        assert parameters["max_recommendations"].default == count
+
+
+def test_moved_values_read_contract_plugin_router_reads_its_own_contract(
+    tmp_path: Path,
+) -> None:
+    hooks = REPO_ROOT / "plugins/onex/hooks"
+    contract = hooks / "contracts/contract_agent_router.json"
+    declared = json.loads(contract.read_text(encoding="utf-8"))
+    probe = (
+        "import sys; sys.path.insert(0, sys.argv[1]); import agent_router;"
+        "from pathlib import Path;"
+        "print(agent_router.default_max_recommendations());"
+        "print(agent_router.default_max_recommendations(Path(sys.argv[2])))"
+    )
+    changed = tmp_path / "contract.json"
+    changed.write_text('{"router": {"max_recommendations": 2}}', encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-c", probe, str(hooks / "lib"), str(changed)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.split() == [str(declared["router"]["max_recommendations"]), "2"]

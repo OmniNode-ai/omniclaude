@@ -14,7 +14,7 @@ Usage:
 Options:
   --user-request: User's task description (required)
   --context: JSON object with execution context (optional)
-  --max-recommendations: Number of recommendations to return (default: 5)
+  --max-recommendations: Number of recommendations to return (default: the router contract's count)
   --timeout-ms: Response timeout in milliseconds (default: 5000)
   --correlation-id: Correlation ID for tracking (optional, auto-generated)
 
@@ -67,12 +67,8 @@ sys.path.insert(0, str(OMNICLAUDE_PATH))
 sys.path.insert(0, str(OMNICLAUDE_PATH / "src"))
 from config import settings
 from omniclaude.hooks.topics import TopicBase
-
-try:
-    from omniclaude.lib.core import EnumCoreErrorCode, OnexError
-except ImportError:
-    from agents.lib.errors import EnumCoreErrorCode, OnexError
-
+from omniclaude.lib.core import EnumCoreErrorCode, OnexError
+from omniclaude.models.model_lib_timeouts import kafka_request_timeout_ms, lib_timeouts
 
 # Add _shared to path for utilities
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "_shared"))
@@ -92,7 +88,9 @@ class RoutingEventClient:
     TOPIC_COMPLETED = TopicBase.ROUTING_COMPLETED
     TOPIC_FAILED = TopicBase.ROUTING_FAILED
 
-    def __init__(self, bootstrap_servers=None, request_timeout_ms=5000):
+    def __init__(
+        self, bootstrap_servers=None, request_timeout_ms=kafka_request_timeout_ms()
+    ):
         """
         Initialize routing event client.
 
@@ -208,7 +206,7 @@ class RoutingEventClient:
         self,
         user_request,
         context=None,
-        max_recommendations=5,
+        max_recommendations=lib_timeouts().agent_router_max_recommendations,
         timeout_ms=None,
         correlation_id=None,
     ):
@@ -355,7 +353,7 @@ class RoutingEventClient:
 async def request_routing_async(
     user_request,
     context=None,
-    max_recommendations=5,
+    max_recommendations=lib_timeouts().agent_router_max_recommendations,
     timeout_ms=5000,
     correlation_id=None,
 ):
@@ -411,8 +409,8 @@ def main():
     parser.add_argument(
         "--max-recommendations",
         type=int,
-        default=5,
-        help="Maximum number of recommendations (default: 5)",
+        default=lib_timeouts().agent_router_max_recommendations,
+        help="Maximum number of recommendations (default: the router contract's count)",
     )
     parser.add_argument(
         "--timeout-ms",

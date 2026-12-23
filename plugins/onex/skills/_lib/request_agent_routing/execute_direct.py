@@ -97,7 +97,7 @@ sys.path.insert(0, str(agents_lib_path))
 
 
 def request_routing_direct(
-    user_request, context=None, max_recommendations=5, correlation_id=None
+    user_request, context=None, max_recommendations=None, correlation_id=None
 ):
     """
     Request routing via direct AgentRouter (fallback).
@@ -105,7 +105,7 @@ def request_routing_direct(
     Args:
         user_request: User's task description
         context: Optional execution context dictionary
-        max_recommendations: Number of recommendations
+        max_recommendations: Count; None takes the router's contract default
         correlation_id: Optional correlation ID
 
     Returns:
@@ -198,8 +198,8 @@ def main():
     parser.add_argument(
         "--max-recommendations",
         type=int,
-        default=5,
-        help="Maximum number of recommendations (default: 5)",
+        default=None,
+        help="Maximum number of recommendations (default: the router's contract)",
     )
     parser.add_argument(
         "--correlation-id",

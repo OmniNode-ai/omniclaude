@@ -35,6 +35,8 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from omniclaude.models.model_lib_timeouts import kafka_request_timeout_ms
+
 # ---------------------------------------------------------------------------
 # ANSI colour helpers
 # ---------------------------------------------------------------------------
@@ -166,7 +168,7 @@ def _get_admin_client() -> object | None:
 
         return KafkaAdminClient(
             bootstrap_servers=_get_bootstrap(),
-            request_timeout_ms=5000,
+            request_timeout_ms=kafka_request_timeout_ms(),
             api_version_auto_timeout_ms=5000,
         )
     except Exception:
@@ -181,7 +183,7 @@ def _check_kafka_connectivity() -> tuple[bool, str]:
 
         admin = KafkaAdminClient(
             bootstrap_servers=bootstrap,
-            request_timeout_ms=5000,
+            request_timeout_ms=kafka_request_timeout_ms(),
             api_version_auto_timeout_ms=5000,
         )
         topics = admin.list_topics()
@@ -200,7 +202,7 @@ def _check_onex_topics() -> tuple[bool, str]:
 
         admin = KafkaAdminClient(
             bootstrap_servers=_get_bootstrap(),
-            request_timeout_ms=5000,
+            request_timeout_ms=kafka_request_timeout_ms(),
             api_version_auto_timeout_ms=5000,
         )
         all_topics = set(admin.list_topics())
@@ -228,7 +230,7 @@ def _check_intelligence_topics() -> tuple[bool, str]:
 
         admin = KafkaAdminClient(
             bootstrap_servers=_get_bootstrap(),
-            request_timeout_ms=5000,
+            request_timeout_ms=kafka_request_timeout_ms(),
             api_version_auto_timeout_ms=5000,
         )
         all_topics = set(admin.list_topics())
@@ -353,7 +355,7 @@ def cmd_verify(lookback_minutes: int = 10) -> int:
             bootstrap_servers=bootstrap,
             auto_offset_reset="latest",
             consumer_timeout_ms=5000,
-            request_timeout_ms=5000,
+            request_timeout_ms=kafka_request_timeout_ms(),
             value_deserializer=lambda v: json.loads(v.decode("utf-8")) if v else {},
         )
     except Exception as exc:
@@ -452,7 +454,7 @@ def cmd_topics() -> int:
     try:
         admin = KafkaAdminClient(
             bootstrap_servers=bootstrap,
-            request_timeout_ms=5000,
+            request_timeout_ms=kafka_request_timeout_ms(),
             api_version_auto_timeout_ms=5000,
         )
         all_topics = sorted(admin.list_topics())
@@ -542,11 +544,7 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check()
     elif args.verify:
         return cmd_verify(lookback_minutes=args.minutes)
-    elif args.topics:
-        return cmd_topics()
-
-    parser.print_help()
-    return 1
+    return cmd_topics()
 
 
 if __name__ == "__main__":
