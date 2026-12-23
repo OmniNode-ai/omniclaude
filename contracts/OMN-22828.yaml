@@ -4,6 +4,8 @@ title: "omniclaude's test jobs run on the Ubuntu 24.04 hosted image, so the shad
 summary: >
   The tests+coverage (shadow) job ran on ubuntu-latest, which became Ubuntu 26.04 on 2026-11-06; test_gh_user_shim failed intermittently on it. The job names ubuntu-24.04, and a test refuses a floating image on it.
 
+delivers:
+  - "AC1"
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -46,4 +48,14 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/ci/test_tests_shadow_hosted_image_pin.py -k required_test_job -q -p no:randomly --no-cov"
+        cwd: "."
+  - id: dod-omn22828-every-test-job-pinned
+    description: >-
+      Every workflow job that runs pytest names ubuntu-24.04, found by what the job runs and not by a list. Negative control measured at 65a1ed366: with those workflow files the new test fails and counts 14 floating test jobs.
+    source: manual
+    binds_ac:
+      - "AC1"
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/ci/test_tests_shadow_hosted_image_pin.py -k 'floating or probe or check' -q -p no:randomly --no-cov"
         cwd: "."
