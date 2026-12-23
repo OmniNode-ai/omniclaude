@@ -15,8 +15,6 @@ interfaces_touched: []
 delivers:
   - AC1
   - AC3
-  - AC1a
-  - AC2a
 requirements:
   - id: req-omn21860-review-done
     statement: The two disabled dispatch-claim hook entries carry a verdict per defect, an unlapsed review_by and the open fixing ticket, and the gate is unchanged.
@@ -41,7 +39,7 @@ dod_evidence:
   - id: dod-omn21860-verdicts
     description: "Each dispatch-claim entry states a verdict for D1 to D4, and a removed verdict is reported."
     source: manual
-    binds_ac: [AC1, AC1a]
+    binds_ac: [AC1]
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_hook_inventory.py -q --no-cov -k omn_17005"
@@ -49,7 +47,6 @@ dod_evidence:
   - id: dod-omn21860-gate-green
     description: "The disable-review tests and the gate's own validator pass."
     source: manual
-    binds_ac: [AC2a]
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_hook_inventory.py -q --no-cov -k 'omn_17005 or test_every_disable_carries_the_four_omn_17006_fields or test_disables_are_within_review_today'"
