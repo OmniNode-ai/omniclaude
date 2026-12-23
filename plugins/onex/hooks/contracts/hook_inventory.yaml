@@ -1747,19 +1747,20 @@ disabled_hooks:
   - script: "pre_tool_use_model_router.sh"
     owner: "omniclaude hooks lane"
     reason: >
-      Verdict OMN-18531: declare-dark. Fails the non-violation control: a
-      benign Read of README.md exits 2 with `Task complexity 0.10 is below
-      threshold 0.70`. model_router_hook.yaml ships mode: enforce and lists
-      Read, Grep and Glob in implementation_tools, while the header documents
-      exit 2 as enforce mode only.
+      Verdict OMN-18531: declare-dark. model_router_hook.yaml ships mode:
+      advisory and lists Bash, Edit and Write in implementation_tools, so as
+      shipped the script refuses nothing. Controls under OMN-19052, by absolute
+      path with ENFORCEMENT_MODE and MODEL_ROUTER_MODE unset: non-violation
+      Read README.md exit 0 on the shipped config; Edit README.md exit 0 with
+      an advisory warning on the shipped config; violation Edit README.md exit
+      2 with mode: enforce set in a copy of the config.
     review_by: "2026-12-31"
     restoration:
       kind: "re_register"
       reenable_ticket: "OMN-19052"
       action: >
-        Re-register only under OMN-19052, which sets mode: advisory (or
-        drops the read-only tools) and re-derives the threshold against the
-        current delegation route.
+        Re-register as advisory. Before any mode: enforce, re-derive
+        delegation_threshold against the current delegation route.
 
   - script: "pre_tool_use_pipeline_gate.sh"
     owner: "omniclaude hooks lane"

@@ -267,3 +267,30 @@ def test_wrapper_explicit_enforcement_controls(tmp_path: Path) -> None:
     allowed = _run_wrapper(payload, plugin_root, tmp_path)
     assert allowed.returncode == 0, allowed.stderr
     assert allowed.stdout.strip() == payload
+
+
+@pytest.mark.unit
+def test_inventory_verdict_records_the_controls_the_wrapper_produces(
+    tmp_path: Path,
+) -> None:
+    """OMN-19052 AC5: the dark verdict names a passing non-violation control."""
+    inventory = yaml.safe_load(
+        (_PLUGIN_ROOT / "hooks" / "contracts" / "hook_inventory.yaml").read_text(
+            encoding="utf-8"
+        )
+    )
+    (row,) = [
+        entry
+        for entry in inventory["disabled_hooks"]
+        if entry["script"] == _WRAPPER.name
+    ]
+    reason = " ".join(row["reason"].split())
+    mode = _load_config(str(_PLUGIN_ROOT))["mode"]
+    assert f"ships mode: {mode}" in reason
+
+    for tool_name in ("Read", "Edit"):
+        payload = _tool_json(tool_name, {"file_path": "README.md"})
+        result = _run_wrapper(payload, _PLUGIN_ROOT, tmp_path)
+        assert f"{tool_name} README.md exit {result.returncode}" in reason
+    # The refused case is run by test_wrapper_explicit_enforcement_controls.
+    assert "Edit README.md exit 2 with mode: enforce" in reason
