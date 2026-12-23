@@ -29,3 +29,10 @@ dod_evidence:
       - check_type: command
         check_value: "! test -e scripts/transcript-s3-archive-sync.sh && ! test -e scripts/launchd/ai.omninode.transcript-s3-archive.plist && ! test -e tests/scripts/test_transcript_s3_archive_infra_path_omn17427.py && ! grep -F ai.omninode.transcript-s3-archive scripts/tick-bundle-install.sh scripts/tick-bundle-uninstall.sh && ! grep -F transcript-s3-archive-sync .onex_ratchets/canonical_file_shape_baseline.txt"
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn21328-transcript-archive-removal-test
+    description: The removal test passes at this head and fails at the merge base, where the script, plist and installer entries still exist.
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "uv run pytest tests/scripts/test_transcript_s3_archive_removed_omn21328.py -q --no-cov"
+        cwd: ${OMNI_HOME}/omniclaude

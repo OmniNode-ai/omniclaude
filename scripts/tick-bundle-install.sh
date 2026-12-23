@@ -13,7 +13,7 @@
 #   ai.omninode.idle-watchdog         (15m)
 #   ai.omninode.buildloop             (2h)  [OMN-9056]
 #   ai.omninode.quick-merge           (on-demand) [OMN-9721]
-#   ai.omninode.201-baseline          (24h) [OMN-9721]
+#   ai.omninode.baseline-health       (24h) [OMN-9721]
 #   ai.omninode.cron-closeout         (30m) [OMN-7842]
 #   ai.omninode.nightly-merge-sweep   (2:00 AM daily) [OMN-7842]
 #   ai.omninode.canonical-clone-sync  (3m)  [OMN-19607]
@@ -68,7 +68,7 @@ TICKS=(
   "ai.omninode.idle-watchdog"
   "ai.omninode.buildloop"
   "ai.omninode.quick-merge"
-  "ai.omninode.201-baseline"
+  "ai.omninode.baseline-health"
   "ai.omninode.cron-closeout"
   "ai.omninode.nightly-merge-sweep"
   "ai.omninode.canonical-clone-sync"
