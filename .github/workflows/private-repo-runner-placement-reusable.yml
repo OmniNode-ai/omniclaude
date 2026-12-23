@@ -83,8 +83,11 @@ jobs:
     name: private-repo-runner-placement
     # OMN-19998: only a private caller takes the fleet route. A public repository
     # never reaches a lab runner through this workflow.
+    # OMN-26815: a private caller's merge group takes the merge queue runners, so
+    # a queued commit does not wait behind pull request jobs. The labels are
+    # literals: this job must not resolve through a variable it judges.
     runs-on: >-
-      ${{ github.event.repository.private && (fromJSON('["self-hosted","omnibase-ci"]')) || 'ubuntu-latest' }}
+      ${{ github.event.repository.private && (fromJSON(github.event_name == 'merge_group' && '["omnibase-ci-mq"]' || '["self-hosted","omnibase-ci"]')) || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: Checkout the caller repository
