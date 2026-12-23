@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  ai.omninode.201-baseline.plist — launchd agent for daily .201 baseline health check [OMN-9721]
+  ai.omninode.baseline-health.plist — launchd agent for daily lab baseline health check [OMN-9721]
 
   Template: __OMNI_HOME__ and __HOME__ are expanded at install time by tick-bundle-install.sh.
 
@@ -12,21 +12,21 @@
     bash omniclaude/scripts/tick-bundle-install.sh
 
   Manual install (single tick only):
-    RENDERED="${HOME}/Library/LaunchAgents/ai.omninode.201-baseline.plist"
+    RENDERED="${HOME}/Library/LaunchAgents/ai.omninode.baseline-health.plist"
     sed -e "s|__OMNI_HOME__|${OMNI_HOME}|g" -e "s|__HOME__|${HOME}|g" \
-      omniclaude/scripts/launchd/ai.omninode.201-baseline.plist > "${RENDERED}"
+      omniclaude/scripts/launchd/ai.omninode.baseline-health.plist > "${RENDERED}"
     launchctl bootstrap gui/$(id -u) "${RENDERED}"
 
   Uninstall:
     bash omniclaude/scripts/tick-bundle-uninstall.sh
     # or manually:
-    launchctl bootout gui/$(id -u)/ai.omninode.201-baseline
-    rm ~/Library/LaunchAgents/ai.omninode.201-baseline.plist
+    launchctl bootout gui/$(id -u)/ai.omninode.baseline-health
+    rm ~/Library/LaunchAgents/ai.omninode.baseline-health.plist
 -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>ai.omninode.201-baseline</string>
+  <string>ai.omninode.baseline-health</string>
 
   <key>ProgramArguments</key>
   <array>

@@ -1,0 +1,43 @@
+schema_version: "1.0.0"
+ticket_id: OMN-21328
+title: Remove the retired transcript S3 archive script, its launchd plist and its test
+summary: >-
+  The epic's four original criteria are not delivered or bound here; AC9 is this removal slice's.
+  The launchd unit ai.omninode.transcript-s3-archive was retired (STATUS 2026-10-27T20:29:12Z).
+  RULING 2026-12-16T16:45:45Z asks for removal of old code for bespoke processes no longer needed.
+  The script, its plist and its path-discovery test are deleted, and the tick-bundle installer,
+  uninstaller and the canonical-file-shape baseline drop the entry. No other tick-bundle plist is touched.
+delivers: [AC9]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn21328-remove-transcript-archive
+    statement: The retired transcript S3 archive script, plist and test are gone and no installer entry names the unit.
+    acceptance:
+      - id: AC9
+        statement: "AC9: the retired transcript S3 archive script and its launchd plist are absent, and neither tick-bundle script nor the canonical-file-shape baseline names them -- falsifier: uv run pytest tests/scripts/test_transcript_s3_archive_removed_omn21328.py -q fails"
+evidence_requirements:
+  - kind: tests
+    description: The launchd plist template tests pass over the remaining templates.
+    command: uv run pytest tests/scripts/test_launchd_plist_templates_well_formed.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn21328-transcript-archive-removed
+    description: The script, plist and test are absent and neither tick-bundle script nor the file-shape baseline names the unit.
+    source: manual
+    checks:
+      - check_type: command
+        check_value: "! test -e scripts/transcript-s3-archive-sync.sh && ! test -e scripts/launchd/ai.omninode.transcript-s3-archive.plist && ! test -e tests/scripts/test_transcript_s3_archive_infra_path_omn17427.py && ! grep -F ai.omninode.transcript-s3-archive scripts/tick-bundle-install.sh scripts/tick-bundle-uninstall.sh && ! grep -F transcript-s3-archive-sync .onex_ratchets/canonical_file_shape_baseline.txt"
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn21328-transcript-archive-removal-test
+    description: The removal test passes at this head and fails at the merge base, where the script, plist and installer entries still exist.
+    source: manual
+    binds_ac: [AC9]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_transcript_s3_archive_removed_omn21328.py -q --no-cov"
+        cwd: ${OMNI_HOME}/omniclaude

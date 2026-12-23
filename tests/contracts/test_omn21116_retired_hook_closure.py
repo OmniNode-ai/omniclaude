@@ -62,8 +62,9 @@ def test_ac4_baseline_preserves_exact_two_file_deletion() -> None:
     # two local CI scripts replaced by core validators (OMN-21516) and the
     # nine trace modules moved into canonical locations (OMN-21943), and the
     # delegation prompt-classifier stub was deleted (OMN-22498), and the 13
-    # unaccounted hook scripts were deleted (OMN-24588).
-    assert len(baseline.splitlines()) == 957 - 2 - 1 - 2 - 2 - 9 - 1 - 13
+    # unaccounted hook scripts were deleted (OMN-24588), and the retired
+    # transcript archive script was deleted (OMN-21328).
+    assert len(baseline.splitlines()) == 957 - 2 - 1 - 2 - 2 - 9 - 1 - 13 - 1
     for suffix in (".sh", "-probe.sh"):
         name = PATTERNS[1] + suffix
         assert not (ROOT / "plugins/onex/hooks/scripts" / name).exists()

@@ -36,10 +36,9 @@ TICKS=(
   "ai.omninode.idle-watchdog"
   "ai.omninode.buildloop"
   "ai.omninode.quick-merge"
-  "ai.omninode.201-baseline"
+  "ai.omninode.baseline-health"
   "ai.omninode.cron-closeout"
   "ai.omninode.nightly-merge-sweep"
-  "ai.omninode.transcript-s3-archive"
   "ai.omninode.canonical-clone-sync"
   "ai.omninode.omnidash-lab-dev"
 )
