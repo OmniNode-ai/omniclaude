@@ -33,5 +33,5 @@ dod_evidence:
     binds_ac: [AC5]
     checks:
       - check_type: test_passes
-        check_value: uv run pytest tests/hooks -q --no-cov -k outbox_sender_ensure_is_registered
+        check_value: uv run pytest tests/hooks/test_outbox_sender_ensure_is_registered.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
