@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: 2026 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+---
+schema_version: "1.0.0"
+ticket_id: OMN-19052
+title: "The model router ships advisory, and its dark verdict records the controls that show it"
+summary: >-
+  The advisory default and the read-only tool removal are already on dev. This change corrects the hook-inventory row that still described the earlier shipped config, records the controls there, and tests the row against the wrapper.
+delivers:
+  - AC1
+  - AC2
+  - AC3
+  - AC4
+  - AC5
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn19052-router-mode
+    statement: The router's shipped mode, its prose, its tool list and its dark verdict agree with what the script does.
+    acceptance:
+      - id: AC1
+        statement: "AC1: the shipped mode and the three prose claims agree. Falsifier: any of the three locations above still says enforce is opt-in while the config ships `mode: enforce`, or the reverse."
+      - id: AC2
+        statement: "AC2: whichever way it is settled is proven by two controls, recorded. Falsifier: a verdict resting only on the benign `Read` case, or only on a case the router blocks. Both a refused payload and an allowed payload must be recorded with their exit codes."
+      - id: AC3
+        statement: "AC3: read-only tools are either removed from `implementation_tools` or the decision to keep them is written down with its reason. Falsifier: `Read`, `Grep` or `Glob` still eligible for a hard block with no comment or test saying why that is intended."
+      - id: AC4
+        statement: "AC4: the wrapper does not present a mode condition it does not implement. Falsifier: `pre_tool_use_model_router.sh` still documents `enforce mode only` while carrying no mode check and forwarding the Python verdict unconditionally."
+      - id: AC5
+        statement: "AC5: [OMN-18531](https://linear.app/omninode/issue/OMN-18531) cannot record a register verdict for this script while it fails the non-violation control. Falsifier: a register verdict for `pre_tool_use_model_router.sh` in the verdict registry without a recorded passing non-violation control."
+evidence_requirements:
+  - kind: tests
+    description: The router tests pass at the head.
+    command: uv run pytest tests/unit/hooks/test_model_router_hook.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn19052-mode
+    description: The shipped config is advisory, matching the module default.
+    source: manual
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_model_router_hook.py -q --no-cov -k shipped_mode_matches_module_default
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn19052-controls
+    description: A refused payload exits 2 under explicit enforce and an allowed payload exits 0, through the shell wrapper.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_model_router_hook.py -q --no-cov -k "explicit_enforcement_controls or inventory_verdict"
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn19052-read-only
+    description: Read, Grep and Glob are outside the shipped implementation tools and pass the wrapper.
+    source: manual
+    binds_ac:
+      - AC3
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_model_router_hook.py -q --no-cov -k "excludes_read_only or allows_read_only"
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn19052-wrapper-claim
+    description: The wrapper no longer documents exit 2 as enforce mode only.
+    source: manual
+    binds_ac:
+      - AC4
+    checks:
+      - check_type: command
+        check_value: "test -f plugins/onex/hooks/scripts/pre_tool_use_model_router.sh && ! grep -q 'enforce mode only' plugins/onex/hooks/scripts/pre_tool_use_model_router.sh"
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn19052-verdict
+    description: The dark verdict records a passing non-violation control that the wrapper reproduces.
+    source: manual
+    binds_ac:
+      - AC5
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_model_router_hook.py -q --no-cov -k inventory_verdict
+        cwd: ${OMNI_HOME}/omniclaude
