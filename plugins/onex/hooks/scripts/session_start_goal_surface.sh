@@ -310,6 +310,8 @@ _iso_to_epoch() {
     else
         wall="${raw:0:10} 00:00:00"
         rest="${raw:10}"
+        # OMN-20661: a date-only value covers its whole UTC day, so age runs from its end.
+        [[ ${#raw} -eq 10 ]] && wall="$raw 23:59:59"
     fi
     [[ "$wall" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] || return 1
 
@@ -338,9 +340,8 @@ _ts_source=""
 if [[ -n "$_declared_ts" ]]; then
     if _goal_epoch="$(_iso_to_epoch "$_declared_ts")" && [[ -n "$_goal_epoch" ]]; then
         _ts_label="$_declared_ts"
+        [[ ${#_declared_ts} -eq 10 ]] && _ts_label+=" (date only: age measured from the end of that UTC day)"
         _ts_source="declared"
-    else
-        _goal_epoch=""
     fi
 fi
 

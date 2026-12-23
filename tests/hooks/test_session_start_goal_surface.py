@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -888,3 +889,66 @@ def test_lab_load_line_names_missing_capacity_instead_of_claiming_idle(
         "[session-goal] lab load=UNKNOWN running-lanes=UNKNOWN free-slots=UNKNOWN approved-work=UNKNOWN"
         in result.stdout
     )
+
+
+# --------------------------------------------------------------------------- #
+# OMN-20661 — a date-only state_as_of covers its whole UTC day
+# --------------------------------------------------------------------------- #
+
+_FIXED_DAY = "2026-12-23"
+
+
+def _pinned_clock(tmp_path: Path, now: str) -> dict[str, str]:
+    """PATH shim: ``date -u +%s`` answers ``now``; every other call is real."""
+    real = shutil.which("date")
+    assert real is not None
+    epoch = int(datetime.fromisoformat(now).timestamp())
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    shim = bindir / "date"
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$*" = "-u +%s" ]; then echo {epoch}; exit 0; fi\n'
+        f'exec "{real}" "$@"\n'
+    )
+    shim.chmod(0o755)
+    return {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
+
+
+@pytest.mark.parametrize(
+    "state_as_of",
+    [_FIXED_DAY, f"{_FIXED_DAY}T10:52:09Z"],
+    ids=["date-only", "full-timestamp"],
+)
+def test_same_day_goal_is_not_stale_at_20z(tmp_path: Path, state_as_of: str) -> None:
+    _write_goal(tmp_path, state_as_of)
+
+    result = _run(
+        str(tmp_path),
+        extra_env=_pinned_clock(tmp_path, f"{_FIXED_DAY}T20:00:00+00:00"),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert f"state_as_of {state_as_of}" in result.stdout, result.stdout
+    assert "STALE" not in result.stdout, result.stdout
+
+
+def test_date_only_goal_states_how_age_is_measured_and_still_goes_stale(
+    tmp_path: Path,
+) -> None:
+    """Age runs from the end of the named day: fresh at 11h59m, STALE past 12h."""
+    _write_goal(tmp_path, _FIXED_DAY)
+
+    fresh = _run(
+        str(tmp_path),
+        extra_env=_pinned_clock(tmp_path, "2026-12-24T11:59:00+00:00"),
+    )
+    assert "date only: age measured from the end of that UTC day" in fresh.stdout
+    assert "age 11h59m" in fresh.stdout, fresh.stdout
+    assert "STALE" not in fresh.stdout, fresh.stdout
+
+    stale = _run(
+        str(tmp_path),
+        extra_env=_pinned_clock(tmp_path, "2026-12-24T12:01:00+00:00"),
+    )
+    assert "STALE" in stale.stdout, stale.stdout
