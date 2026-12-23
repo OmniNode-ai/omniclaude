@@ -17,10 +17,10 @@ requirements:
     acceptance:
       - id: "AC1"
         statement: |-
-          AC1: the recorder commits the dedupe state only after `append_row()` reports the row written, and an unresolved registry root or a failed append leaves the state unchanged and exits non-zero with the reason on stderr -- falsifier: `uv run pytest -k recorder_state_not_committed_without_row` in omniclaude fails (the test forces `append_row` to fail and asserts no state file change), or the test does not exist.
+          AC1: The recorder commits the dedupe state only after append_row() reports the row written, and an unresolved registry root or a failed append leaves the state unchanged and exits non-zero with the reason on stderr -- falsifier: uv run pytest -k recorder_state_not_committed_without_row in omniclaude (a test that forces append_row to fail and asserts no state file change)
       - id: "AC2"
         statement: |-
-          AC2: a run with `ONEX_STATE_DIR` unset either resolves the registry's state directory or refuses loudly, and never writes dedupe state under the home-root directory -- falsifier: `uv run pytest -k recorder_unset_state_dir` in omniclaude fails, or the test does not exist.
+          AC2: A run with ONEX_STATE_DIR unset either resolves the registry's state directory or refuses loudly; it never writes dedupe state under the home-root directory -- falsifier: uv run pytest -k recorder_unset_state_dir in omniclaude
 evidence_requirements:
   - kind: tests
     description: "The refusal recorder state tests, fallback writer included, pass."
