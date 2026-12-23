@@ -24,6 +24,14 @@ emergency_bypass:
   justification: ""
   follow_up_ticket_id: ""
 dod_evidence:
+  - id: dod-omn26815-placement-gate-runners
+    description: "The runner placement gate of a private merge group takes the merge queue label; a pull request run keeps the general runners and a public caller keeps the hosted runner."
+    source: manual
+    binds_ac: [AC10]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/workflows/test_merge_group_gate_runners_omn26815.py -q --no-cov -k placement
+        cwd: "."
   - id: dod-omn26815-group-gate-runners
     description: "A private merge group takes the queue variable; a pull request, a public caller and an unset queue variable keep the trusted variable."
     source: manual
