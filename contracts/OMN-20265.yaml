@@ -46,3 +46,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_refusal_recorder_state_omn20265.py -q --no-cov -k recorder_unset_state_dir
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-deploy
+    description: "The changed fallback handler is read from GitHub at the fix commit; no deployed service is needed on the hosted runner."
+    source: manual
+    checks:
+      - check_type: command
+        check_value: >-
+          gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_hook_refusal_fallback.py?ref=77240835f25e9a04b62a8d2e6202eb945119c91c'
+          --jq '.content' | base64 -d | grep -q 'def _not_written'
