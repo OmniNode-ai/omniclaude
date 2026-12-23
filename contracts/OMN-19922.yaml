@@ -6,6 +6,7 @@ summary: >-
   ran its shell regression. A pytest wrapper, a CI Summary step and a pre-commit hook now run it. The acceptance
   statements below are the ticket's restated lines of 2026-12-15. The ticket still carries the first lines of AC1 and
   AC2 above them, which describe the design that #2928 replaced; this contract does not claim those first lines.
+  AC3 (the live serve on the lab Mac) is not delivered here and stays open on the ticket.
 delivers:
   - AC1
   - AC2
@@ -22,10 +23,6 @@ requirements:
       - id: AC2
         statement: |-
           AC2: the tick starts vite only when no matching vite process is running, when HEAD differs from the served head, or when the overlay hash differs from the served overlay, and a restart kills only vite's own process group -- falsifier: `bash tests/scripts/test_omnidash_lab_dev_tick.sh` fails, including its running-versus-not-running and moved-versus-unmoved branches, its 'changed overlay restarts and rebuilds' case and its `kill -TERM -- -<pgid>` scoping.
-      - id: AC3
-        statement: >-
-          AC3: live on the lab Mac, one run of the tick under launchd serves OmniDash on port 3001 and a second run is
-          idempotent. Not delivered by this change; the full text with its addresses is on the ticket.
 evidence_requirements:
   - kind: tests
     description: The pytest wrapper runs the shell regression with local git repositories and stubbed processes.
