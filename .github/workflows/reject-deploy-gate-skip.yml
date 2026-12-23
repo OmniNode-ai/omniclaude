@@ -43,33 +43,20 @@ jobs:
   # advisory-ok: OMN-20073 enforced in every caller as the required context `<caller job id> / scan / reject-skip-gate-token` (omniclaude: `call-reject-skip-token / scan / reject-skip-gate-token`); this gate sees only job ids and names in this file and cannot see a caller prefix, and the preflight job that used to cover the file by name is what this change removes
   scan-skip-tokens:
     name: scan / reject-skip-gate-token
-    # OMN-18205: the untrusted test is the FORK test, and only the fork test.
-    # It used to also send every same-repo pull request whose base is `dev`
-    # to the public class. That is not a trust boundary -- a same-repo pull
-    # request is written by someone who can already push to this repository,
-    # and the sibling pr-title reusable has always used the fork test alone.
-    # What the extra clause actually did was pin every private repository's
-    # required checks to GitHub-hosted runners, which the 2026-09-14 operator
-    # ruling forbids and which the enterprise hosted-runner switch has since
-    # made unrunnable. A public caller's genuine fork pull request still
-    # resolves to OMNI_PUBLIC_PR_RUNS_ON_JSON (OMN-16683).
-    # OMN-21216 (OMN-20074): since 2026-10-19 a private repository may not run
-    # on a hosted label at all, fork pull requests included, and a hosted
-    # default behind a variable counts. A private caller therefore never takes
-    # the public arm and takes its own trusted variable with NO default: the
-    # private-repo placement gate refuses a private caller where that variable
-    # is unset, so a passing caller always has it. Public callers keep the
-    # hosted default. Same shape as kb-doc-gate-reusable.yml.
+    # OMN-26815: the private arm sits inside the private-caller test, the one
+    # shape the public-lab selection check can prove, so a public caller always
+    # gets ubuntu-latest, fork pull requests included, and reads no variable. A
+    # private caller's merge group takes the runners it keeps for its merge
+    # queue when it sets PRIVATE_CI_MQ_RUNS_ON, so a queued commit does not wait
+    # behind pull request jobs; unset, the trusted variable decides. A private
+    # caller's trusted variable has no default (OMN-21216): an unset one fails
+    # the job rather than choosing a placement.
     runs-on: >-
-      ${{
-        (!github.event.repository.private &&
-         github.event_name == 'pull_request' &&
-         github.event.pull_request.head.repo.full_name != github.repository)
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || github.event.repository.private
-        && fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON)
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+      ${{ github.event.repository.private && (
+          github.event_name == 'merge_group'
+          && fromJSON(vars.PRIVATE_CI_MQ_RUNS_ON || vars.OMNI_TRUSTED_CI_RUNS_ON_JSON)
+          || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON)
+        ) || 'ubuntu-latest' }}
     timeout-minutes: 5
 
     steps:
