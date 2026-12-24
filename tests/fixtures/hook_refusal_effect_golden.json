@@ -188,7 +188,7 @@
   "redaction_and_field_breakers": [
    {
     "appended": [
-     "<ts> | FRICTION | lane=lane-a | actor=hook | model=none | class=refusal | guard=g.sh | reason=redacted-forged | lane_source=env | dedupe=234637e39ccb | class_key=hook.g%2e;sh.template.0fb1901911 | key_version=4f9a31c00dcb5dd989f3e694eff35a98d75faa70832fe7c4334f6770d08de7a5 | refusal_count=1 | suppressed_since_last_row=0 | detail=\"[redacted]   cell next row\" | existing=OMN-18946 | cost=~1 lane-minute | This row exists because a hook refusal is otherwise terminal-only and unaggregated (OMN-18946)"
+     "<ts> | FRICTION | lane=lane-a | actor=hook | model=none | class=refusal | guard=g.sh | reason=redacted-forged | lane_source=env | dedupe=234637e39ccb | class_key=hook.g%2e;sh.template.0fb1901911 | key_version=4f9a31c00dcb5dd989f3e694eff35a98d75faa70832fe7c4334f6770d08de7a5 | refusal_count=1 | suppressed_since_last_row=0 | detail=\"ghp_abcdefghijklmnopqrstuvwx \\u007c cell\\nnext row\" | existing=OMN-18946 | cost=~1 lane-minute | This row exists because a hook refusal is otherwise terminal-only and unaggregated (OMN-18946)"
     ],
     "log_lines": 1,
     "rc": 0,

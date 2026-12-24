@@ -9,6 +9,7 @@ start and at prompt submit, in the background, with the plugin's interpreter.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -148,3 +149,12 @@ def test_outbox_sender_ensure_is_registered_for_session_start_only_in_capture(
     assert result.returncode == 0, result.stderr
     time.sleep(1)
     assert not calls.exists()
+
+
+@pytest.mark.parametrize("script", sorted(_REGISTERED.values()))
+def test_module_named_by_the_hook_is_importable(script: str) -> None:
+    """The hook runs the module with the locked venv, so the pin must ship it."""
+    assert f"-m {_MODULE}" in (_HOOKS / "scripts" / script).read_text()
+    assert importlib.util.find_spec(f"{_MODULE}.__main__") is not None, (
+        f"{_MODULE} is not in the pinned omnimarket; move the pin in pyproject.toml"
+    )

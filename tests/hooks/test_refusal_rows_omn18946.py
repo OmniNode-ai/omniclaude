@@ -138,6 +138,10 @@ class TestTheNodeDecidesTheSameRowTheRecorderDid:
     case, and every ``key``, is still the ad0aa0ddc value byte for byte, which
     is what made the two cells safe to add; a pin that moves any other cell
     still fails here, which is the whole point of the file.
+
+    OMN-27481: the pinned node now writes the ``detail`` cell whole, as one JSON
+    string (OMN-27212), so the golden rows carry that cell in place of the
+    quoted, cut one.
     """
 
     def test_every_recorded_refusal_yields_the_recorded_row(self) -> None:

@@ -7,6 +7,7 @@ summary: >-
   The hook journal sender had one start path, a supervisor job. claude_hook_capture.sh (SessionStart) and
   user_prompt_submit_bus_mirror.sh now run python -m omnimarket.nodes.node_outbox_sender_ensure_effect in the
   background with the plugin interpreter, bounded at 120 seconds. A host without the node logs one line.
+  The omnimarket pin names a dev tag that ships the node, so the locked venv can import what the hooks run.
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -28,7 +29,9 @@ emergency_bypass:
   follow_up_ticket_id: ""
 dod_evidence:
   - id: dod-omn27481-hooks-run-sender-ensure
-    description: "Both registered hooks run the node, log one line when it is missing, exit 0 and do not wait for it."
+    description: >-
+      Both registered hooks run the node, the pinned omnimarket ships it, and a host without it logs one line, exits 0
+      and does not wait.
     source: manual
     binds_ac: [AC5]
     checks:

@@ -260,7 +260,11 @@ override-dependencies = [
     # OMN-16976: floor raised 0.38.26 -> 0.38.29, the release cut from
     # omnibase_infra dev at e1ecbac6f (tag v0.38.29). It declares
     # `omnibase-core==0.47.16`, which the core floor above admits.
-    "omnibase-infra>=0.38.29,<0.39.0",
+    # OMN-27481: floor raised to what the omnimarket pin below declares.
+    "omnibase-infra>=0.38.105,<0.39.0",
+    # OMN-27481: omninode-onex pins omninode-memory to one release, older than
+    # the one the omnimarket pin below locks. The range lets omnimarket's win.
+    "omninode-memory>=0.18.0,<0.19.0",
     # OMN-15968: omninode-intelligence's own pin (v0.4.0) otherwise conflicts
     # with our direct omnimarket rev below -- force our rev to win transitively.
     # OMN-16979: approved dispatch baseline carrying canonical projection
@@ -273,7 +277,7 @@ override-dependencies = [
     # pin was one release behind on the day it landed. Not a mistake in that
     # bump: sibling-lock-refresh.yml cannot move an immutable rev, so this pin
     # decays on every omnimarket release until OMN-13902 / OMN-18594 land.
-    "omnimarket @ git+https://github.com/OmniNode-ai/omnimarket.git@dev-20261210234454-67642d5f21d0",
+    "omnimarket @ git+https://github.com/OmniNode-ai/omnimarket.git@dev-20261224184312-76b6c2102b95",
 ]
 
 [tool.uv.sources]
@@ -331,7 +335,10 @@ omninode-intelligence = { git = "https://github.com/OmniNode-ai/omniintelligence
 # So do not hand-bump this line. If it is stale, run `sibling-lock-refresh.yml`
 # on workflow_dispatch and review the bot PR.
 # OMN-21900: a first-party source names a dev-merge tag, never a sha (first_party_ref validator).
-omnimarket = { git = "https://github.com/OmniNode-ai/omnimarket.git", tag = "dev-20261210234454-67642d5f21d0" }
+omnimarket = { git = "https://github.com/OmniNode-ai/omnimarket.git", tag = "dev-20261224184312-76b6c2102b95" }
+
+# OMN-27481: the tag the omnimarket tag above names for omnimemory.
+omninode-memory = { git = "https://github.com/OmniNode-ai/omnimemory.git", tag = "dev-20261222023742-59b18477be54" }
 
 # OMN-18752: which surface decides the commit a git-sourced sibling must carry.
 # `clone` is claimed only where something enforces it. omnimarket's in-process
