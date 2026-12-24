@@ -2281,8 +2281,8 @@ unregistered_scripts:
 # cannot see it. This section is its inventory (OMN-22016, plan task TC.11). Every additive
 # row needs an entry with the typed fields a deliberate disable carries (owner, reason,
 # review_by, restoration with a re-enable ticket) plus the canary that falsifies it. The gate
-# fails on a row with no entry, an entry that disagrees with its row on event, profile or
-# latency budget, an entry past its review_by, and (at load) an entry missing any field.
+# fails on a row with no entry, an entry that disagrees with its row on event, profile,
+# latency budget or, for a row with no profile, deadline, an entry past its review_by, and (at load) an entry missing any field.
 # An entry whose row the installed omnimarket does not yet declare is not a finding.
 additive_bindings:
   - binding: "session_start"
@@ -2341,6 +2341,24 @@ additive_bindings:
       expect: >
         With the server-side enabled list empty the per_prompt call is answered none and the
         hook prints nothing; run in omnimarket, tests/nodes/node_claude_code_hook_adapter_effect.
+
+  - binding: "session_recovery"
+    event: "SessionStart"
+    deadline_ms: 8000
+    owner: "omniclaude hooks lane"
+    reason: >
+      Additive SessionStart row for recovery after a compaction. It names no context package profile, so its deadline bounds it. It is keyed on the session's opt-in marker: an unmarked session publishes nothing, and a marked one gets the recovery block or one failure line naming the manual process. The adapter contract records that the orchestrator node does not yet subscribe the command topic, so a live call answers with the failure line until it does.
+    review_by: "2027-02-15"
+    restoration:
+      kind: "promote"
+      reenable_ticket: "OMN-27486"
+      action: >
+        Subscribe node_session_recovery_orchestrator to the session-recovery command topic and prove one marked session receives the recovery block before the row is relied on.
+    canary:
+      command: "uv run pytest -k recovery_route_silent_without_marker"
+      expect: >
+        A session with no opt-in marker publishes nothing and the hook prints nothing; run in
+        omnimarket, tests/nodes/node_claude_code_hook_adapter_effect.
 
 
 # ---------------------------------------------------------------------------
