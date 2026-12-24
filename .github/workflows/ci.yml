@@ -12,7 +12,7 @@ on:
     branches: [main, dev, 'hotfix/**']
   pull_request:
     branches: [main, dev]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
   workflow_dispatch:
 
@@ -38,8 +38,10 @@ env:
 
 jobs:
   comment-render-delegation:
+    if: ${{ !github.event.pull_request.draft }}
     name: Comment Render Delegation (OMN-18512)
-    runs-on: ubuntu-latest
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -73,17 +75,11 @@ jobs:
         run: uv run pytest tests/unit/nodes/test_comment_sweep_delegation.py -q --no-cov
 
   refusal-surface:
+    if: ${{ !github.event.pull_request.draft }}
     name: Refusal Surface (OMN-18983)
     # Independent, fail-closed member of the required CI Summary umbrella.
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         (github.event.pull_request.head.repo.full_name != github.repository ||
-          (github.event.pull_request.head.repo.full_name == github.repository &&
-           github.event.pull_request.base.ref == 'dev')))
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -127,6 +123,9 @@ jobs:
         run: uv run pytest tests/hooks/test_refusal_surface_omn18983.py -q --no-cov
       - name: Verify the web-fetch agent exemption (OMN-26996)
         run: uv run pytest tests/hooks/test_web_fetch_agent_exemption.py tests/hooks/test_workflow_model_guard.py -k "web_fetch or exemption" -q --no-cov
+      # OMN-19922: paired with the omnidash-lab-dev-tick pre-commit hook.
+      - name: Verify the Lab dev server tick (OMN-19922)
+        run: uv run pytest tests/scripts/test_omnidash_lab_dev_tick.py -q --no-cov
       - name: Verify documentation recurrence gate (OMN-17427)
         run: uv run pytest tests/scripts/test_kb_doc_gate.py -q --no-cov
       # OMN-17427: paired with the private-runner-placement-refusals hook.
@@ -142,6 +141,11 @@ jobs:
         run: uv run pytest tests/ci/test_imperative_contract_guard_caller_omn21006.py -q
       - name: Shape pin refuses growth of a baselined mod script (OMN-18531)
         run: uv run pytest tests/ci/test_mod_file_growth_pin_omn18531.py -q --no-cov
+      # OMN-20560: paired with the ratchet-baselines-only-shrink pre-commit hook.
+      - name: No ratchet baseline grows over its parent (OMN-20560)
+        env:
+          ONEX_BASELINE_BASE: HEAD^1
+        run: uv run pytest tests/unit/ratchet_burndown/test_omn20560_baseline_only_shrinks.py -q --no-cov
       - name: No Anthropic key value in a workflow (OMN-20967)
         run: uv run pytest tests/ci/test_anthropic_key_prefix_workflows_omn20967.py -q --no-cov
       # OMN-19854: paired with the call-repo-evidence-gate-verifier-floor pre-commit hook.
@@ -199,6 +203,8 @@ jobs:
           uv run pytest tests/ci/test_capture_routes_full_payload_omn24302.py -q --no-cov
       - name: Verify a bad plugin version is refused and one bot bump PR is kept (OMN-20710)
         run: uv run pytest tests/ci/test_plugin_version_bump_gate.py -q --no-cov
+      - name: Every test job names the pinned hosted image (OMN-22828)
+        run: uv run pytest tests/ci/test_tests_shadow_hosted_image_pin.py -q --no-cov
       - name: Verify core readers use the locked commit (OMN-22177)
         run: uv run pytest tests/ci/test_pinned_core_readers.py -q --no-cov
       - name: Verify advisory gate controller cache and refusal controls (OMN-21006)
@@ -249,7 +255,7 @@ jobs:
   # every event (`if: always()`), which maximises how often the wiring is
   # exercised while minimising what a routing defect could cost. EVERY OTHER
   # JOB IN THIS FILE STILL READS THE OMNI_RUNNER_SELECTOR_V1 EXPRESSION
-  # DIRECTLY and is untouched by this change; widening the consumer set is
+  # DIRECTLY, or (the test jobs, OMN-22828) names ubuntu-24.04; widening the consumer set is
   # separate evidence, not a free extension of this one.
   #
   # FAIL-CLOSED ON ANY PROBE ERROR. The called workflow catches every internal
@@ -272,6 +278,7 @@ jobs:
   # fully green run, and because routing is deliberately inert nothing about
   # job PLACEMENT would change to reveal it.
   route:
+    if: ${{ !github.event.pull_request.draft }}
     name: Runner Route (OMN-18031)
     uses: OmniNode-ai/omnimarket/.github/workflows/route-runner-reusable.yml@dev-20261017104842-d857d807694b
     with:
@@ -290,6 +297,7 @@ jobs:
   # Code Quality (ruff+mypy), arch invariants, contract validation, and the
   # receipt-gate caller still run on every PR.
   zone-filter:
+    if: ${{ !github.event.pull_request.draft }}
     # self-gating-ok: target is in omnibase_core, not a required check on omniclaude main
     uses: OmniNode-ai/omnibase_core/.github/workflows/zone-filter.yml@dev-20261020143940-5e1b8259d3e2
     with:
@@ -300,8 +308,8 @@ jobs:
   # ============================================================================
 
   quality:
-    if: always()
-    name: Code Quality
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Code Quality (draft, not run)' || 'Code Quality' }}
     # OMN-14127: pure static Python checks. Keep them on GitHub-hosted runners
     # so required CI does not queue behind self-hosted fleet saturation.
     runs-on: ubuntu-latest
@@ -384,8 +392,8 @@ jobs:
           fi
 
   docs-links:
-    if: always()
-    name: Markdown Link Check
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Markdown Link Check (draft, not run)' || 'Markdown Link Check' }}
     # Lightweight external link check. Keep it hosted: the lychee binary can require
     # newer glibc than parts of the self-hosted fleet provide, and this job does
     # not need LAN or repository-local services.
@@ -569,7 +577,7 @@ jobs:
         run: uv run pyright src/omniclaude
 
   check-handshake:
-    name: Architecture Handshake
+    name: ${{ github.event.pull_request.draft && 'Architecture Handshake (draft, not run)' || 'Architecture Handshake' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
@@ -580,12 +588,16 @@ jobs:
         && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
         || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
       }}
-    if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request'
+    if: ${{ !github.event.pull_request.draft }}
+    # OMN-26815: a fork pull request skips the steps, not the job. A skipped job
+    # reports no required context here, which would leave a fork blocked.
     steps:
       - name: Checkout code
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/checkout@v7
 
       - name: Resolve the pinned omnibase-core ref
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         id: core_pin
         run: |
           set -euo pipefail
@@ -595,6 +607,7 @@ jobs:
           echo "rev=${core_ref}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout omnibase_core
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/checkout@v7
         with:
           repository: OmniNode-ai/omnibase_core
@@ -602,6 +615,7 @@ jobs:
           path: omnibase_core
 
       - name: Verify handshake is current
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         working-directory: ${{ github.workspace }}
         run: ./omnibase_core/architecture-handshakes/check-handshake.sh ./omnibase_core
 
@@ -631,6 +645,7 @@ jobs:
   # omnibase_core module). CI-only matches the omnimarket/omnibase_infra
   # precedent.
   canon-shape-ratchet:
+    if: ${{ !github.event.pull_request.draft }}
     name: Canonical Handler-Shape Ratchet
     # OMN-14127: pure static Python checks. Keep them on GitHub-hosted runners
     # so required CI does not queue behind self-hosted fleet saturation.
@@ -700,8 +715,8 @@ jobs:
             --full
 
   enum-governance:
-    if: always()
-    name: Enum Governance
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Enum Governance (draft, not run)' || 'Enum Governance' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
@@ -758,8 +773,8 @@ jobs:
         run: uv run --frozen --with 'pre-commit==4.6.2' pre-commit run check-enum-governance --all-files --hook-stage pre-push --show-diff-on-failure
 
   exports-validation:
-    if: always()
-    name: Exports Validation
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Exports Validation (draft, not run)' || 'Exports Validation' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
@@ -839,8 +854,8 @@ jobs:
     # protection. With it the job still runs, and a route job that produced no
     # label set leaves this one unable to schedule — red, not silently green.
     needs: [route]
-    if: always()
-    name: "Env Var Registry (OMN-6263)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Env Var Registry (OMN-6263) (draft, not run)' || 'Env Var Registry (OMN-6263)' }}
     # OMNI_RUNNER_SELECTOR_V2 — placement comes from the route job's decision.
     #
     # The `||` arm is NOT a second opinion about placement and never widens
@@ -891,8 +906,8 @@ jobs:
             --format text
 
   cross-repo-validation:
-    if: always()
-    name: Kafka Import Guard
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Kafka Import Guard (draft, not run)' || 'Kafka Import Guard' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
@@ -926,8 +941,8 @@ jobs:
             python -m omnibase_core.validation.cross_repo --policy .cross-repo-policy.yaml
 
   migration-freeze:
-    if: always()
-    name: Migration Freeze
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Migration Freeze (draft, not run)' || 'Migration Freeze' }}
     # Lightweight metadata gate: keep it hosted so branch protection cannot
     # wedge behind the self-hosted runner fleet.
     runs-on: ubuntu-latest
@@ -954,8 +969,8 @@ jobs:
           MIGRATION_FREEZE_BYPASS: ${{ contains(github.event.pull_request.labels.*.name, 'db-split-bypass') && 'true' || '' }}
 
   onex-validation:
-    if: always()
-    name: ONEX Compliance
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'ONEX Compliance (draft, not run)' || 'ONEX Compliance' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
@@ -1069,8 +1084,8 @@ jobs:
   # ============================================================================
 
   arch-no-db-in-orchestrator:
-    if: always()
-    name: "Arch: No DB access in orchestrator/compute (checks 1 & 8)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No DB access in orchestrator/compute (checks 1 & 8) (draft, not run)' || 'Arch: No DB access in orchestrator/compute (checks 1 & 8)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1088,8 +1103,8 @@ jobs:
         run: python3 scripts/validation/validate_no_db_in_orchestrator.py
 
   arch-no-git-outside-effects:
-    if: always()
-    name: "Arch: No git/gh calls outside effects (check 2)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No git/gh calls outside effects (check 2) (draft, not run)' || 'Arch: No git/gh calls outside effects (check 2)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1107,8 +1122,8 @@ jobs:
         run: python3 scripts/validation/validate_no_git_outside_effects.py
 
   arch-no-linear-outside-effects:
-    if: always()
-    name: "Arch: No LinearClient outside effects (check 3)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No LinearClient outside effects (check 3) (draft, not run)' || 'Arch: No LinearClient outside effects (check 3)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1126,8 +1141,8 @@ jobs:
         run: python3 scripts/validation/validate_no_linear_outside_effects.py
 
   arch-no-repo-adapter-in-orchestrator:
-    if: always()
-    name: "Arch: No repository adapter imports in orchestrator/compute (check 4)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No repository adapter imports in orchestrator/compute (check 4) (draft, not run)' || 'Arch: No repository adapter imports in orchestrator/compute (check 4)' }}"
     # Static validation: run hosted so checkout/dependency setup cannot time out
     # behind the self-hosted fleet and falsely cancel the Quality Gate.
     runs-on: ubuntu-latest
@@ -1146,8 +1161,8 @@ jobs:
         run: python3 scripts/validation/validate_no_repo_adapter_in_orchestrator.py
 
   arch-no-direct-adapter-in-business-logic:
-    if: always()
-    name: "Arch: No direct adapter imports in business logic (check 13)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No direct adapter imports in business logic (check 13) (draft, not run)' || 'Arch: No direct adapter imports in business logic (check 13)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1165,8 +1180,8 @@ jobs:
         run: python3 scripts/validation/validate_no_direct_adapter_in_business_logic.py
 
   arch-no-direct-bus-instantiation:
-    if: always()
-    name: "Arch: No direct EventBus instantiation (OMN-10725)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No direct EventBus instantiation (OMN-10725) (draft, not run)' || 'Arch: No direct EventBus instantiation (OMN-10725)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     # Trivial stdlib-only AST scan, but under self-hosted fleet saturation even
@@ -1187,8 +1202,8 @@ jobs:
         run: python3 scripts/validation/validate_no_direct_bus_instantiation.py
 
   arch-no-raw-sqlite3-in-handlers:
-    if: always()
-    name: "Arch: No raw sqlite3.connect in handler/skill code (OMN-10725)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No raw sqlite3.connect in handler/skill code (OMN-10725) (draft, not run)' || 'Arch: No raw sqlite3.connect in handler/skill code (OMN-10725)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     # OMN-20566: the rule is the omnibase_core check node, run through the same pre-commit
     # hook id the local hook uses. pre-commit builds that hook's environment from the
@@ -1212,8 +1227,8 @@ jobs:
           pre-commit run check-no-raw-sqlite3 --all-files --show-diff-on-failure
 
   arch-no-env-fallbacks:
-    if: always()
-    name: "Arch: No localhost/default env fallbacks (OMN-10658)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No localhost/default env fallbacks (OMN-10658) (draft, not run)' || 'Arch: No localhost/default env fallbacks (OMN-10658)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     # OMN-20566: the rule is the omnibase_core check node, run through the same pre-commit
     # hook id the local hook uses. pre-commit builds that hook's environment from the
@@ -1237,8 +1252,8 @@ jobs:
           pre-commit run check-no-env-fallbacks --all-files --show-diff-on-failure
 
   arch-cost-ledger-isolation:
-    if: always()
-    name: "Arch: ModelCostLedger confined to effects (check 5)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: ModelCostLedger confined to effects (check 5) (draft, not run)' || 'Arch: ModelCostLedger confined to effects (check 5)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1256,8 +1271,8 @@ jobs:
         run: python3 scripts/validation/validate_cost_ledger_isolation.py
 
   arch-topic-naming:
-    if: always()
-    name: "Arch: onex.* topic naming convention (check 6)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: onex.* topic naming convention (check 6) (draft, not run)' || 'Arch: onex.* topic naming convention (check 6)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1275,8 +1290,8 @@ jobs:
         run: python3 scripts/validation/validate_topic_naming.py
 
   arch-omnidash-db-role:
-    if: always()
-    name: "Arch: omnidash_readonly role provisioning + CI (check 7)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: omnidash_readonly role provisioning + CI (check 7) (draft, not run)' || 'Arch: omnidash_readonly role provisioning + CI (check 7)' }}"
     # Service-backed validation is lightweight; hosted avoids self-hosted queue cancellation.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1431,8 +1446,8 @@ jobs:
           echo "omnidash_readonly DB role CI check PASSED"
 
   arch-cost-ledger-structure:
-    if: always()
-    name: "Arch: ModelCostLedger run_id field + index (check 9)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: ModelCostLedger run_id field + index (check 9) (draft, not run)' || 'Arch: ModelCostLedger run_id field + index (check 9)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1450,8 +1465,8 @@ jobs:
         run: python3 scripts/validation/validate_cost_ledger_structure.py
 
   arch-no-direct-kafka-producer:
-    if: always()
-    name: "Arch: No direct Kafka producer outside publisher (check 10)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No direct Kafka producer outside publisher (check 10) (draft, not run)' || 'Arch: No direct Kafka producer outside publisher (check 10)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     # OMN-20566: the rule is the omnibase_core check node, run through the same pre-commit
     # hook id the local hook uses. pre-commit builds that hook's environment from the
@@ -1475,8 +1490,8 @@ jobs:
           pre-commit run check-no-direct-kafka-producer --all-files --show-diff-on-failure
 
   arch-no-utcnow:
-    if: always()
-    name: "Arch: No datetime.utcnow() (check 11)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No datetime.utcnow() (check 11) (draft, not run)' || 'Arch: No datetime.utcnow() (check 11)' }}"
     # Static validation: run hosted so checkout/dependency setup cannot time out
     # behind the self-hosted fleet and falsely cancel the Quality Gate.
     # OMN-20566: the rule is the omnibase_core check node, run through the same pre-commit
@@ -1501,7 +1516,8 @@ jobs:
           pre-commit run check-no-utcnow --all-files --show-diff-on-failure
 
   arch-no-hardcoded-ip:
-    name: "Arch: No hardcoded internal IPs (check 12)"
+    if: ${{ !github.event.pull_request.draft }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No hardcoded internal IPs (check 12) (draft, not run)' || 'Arch: No hardcoded internal IPs (check 12)' }}"
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     # OMN-20566: the rule is the omnibase_core check node, run through the same pre-commit
     # hook id the local hook uses. pre-commit builds that hook's environment from the
@@ -1529,8 +1545,8 @@ jobs:
   # ============================================================================
 
   arch-no-compact-cmd-topic:
-    if: always()
-    name: F5.1 No compact cmd topic
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'F5.1 No compact cmd topic (draft, not run)' || 'F5.1 No compact cmd topic' }}
     # Static validation: run hosted so runner saturation cannot cancel Quality Gate.
     runs-on: ubuntu-latest
     steps:
@@ -1577,8 +1593,8 @@ jobs:
         run: uv run python scripts/validation/validate_no_compact_cmd_topic.py
 
   arch-invariants:
-    if: always()
-    name: Architecture Invariants
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Architecture Invariants (draft, not run)' || 'Architecture Invariants' }}
     # OMNINODE_SELF_HOSTED_RUNS_ON_V2
     runs-on: >-
       ${{
@@ -2065,8 +2081,8 @@ jobs:
           path: bandit-report.json
 
   detect-secrets:
-    if: always()
-    name: Secret Detection
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Secret Detection (draft, not run)' || 'Secret Detection' }}
     # OMN-14127: leaf of the required "Security Gate" context. It is a pure static
     # scan (detect-secrets) with no self-hosted/LAN dependency, so it runs on the
     # GitHub-hosted ubuntu-latest runner so the whole Security Gate subtree stays
@@ -2231,7 +2247,8 @@ jobs:
         && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
         || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
       }}
-    if:  always() && needs.zone-filter.outputs.docs_only != 'true' && needs.quality-gate.result == 'success'
+    if:  >-
+      ${{ !github.event.pull_request.draft && always() && needs.zone-filter.outputs.docs_only != 'true' && needs.quality-gate.result == 'success' }}
     outputs:
       is_full_suite: ${{ steps.detect.outputs.is_full_suite }}
       full_suite_reason: ${{ steps.detect.outputs.full_suite_reason }}
@@ -2349,7 +2366,8 @@ jobs:
     #       || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
     #     }}
     runs-on: ubuntu-24.04
-    if:  always() && needs.zone-filter.outputs.docs_only != 'true' && needs.quality-gate.result == 'success'
+    if:  >-
+      ${{ !github.event.pull_request.draft && always() && needs.zone-filter.outputs.docs_only != 'true' && needs.quality-gate.result == 'success' }}
     # OMN-19998: a 5-way shard ran 459 s to 819 s on green dev runs; Split 1/5 of
     # the push run on 9ee6e7f115a2 reached 903 s and the 15-minute ceiling
     # cancelled it, turning Tests Gate red with no failing test.
@@ -2561,16 +2579,8 @@ jobs:
     name: Hooks System Tests (${{ matrix.split }}/3)
     needs: [zone-filter]
     if: needs.zone-filter.outputs.docs_only != 'true'
-    # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         (github.event.pull_request.head.repo.full_name != github.repository ||
-          (github.event.pull_request.head.repo.full_name == github.repository &&
-           github.event.pull_request.base.ref == 'dev')))
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -2797,20 +2807,12 @@ jobs:
   # ============================================================================
   hook-system-tests:
     name: "Hook System Tests (OMN-20109)"
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     timeout-minutes: 15
     permissions:
       contents: read
-    # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         (github.event.pull_request.head.repo.full_name != github.repository ||
-          (github.event.pull_request.head.repo.full_name == github.repository &&
-           github.event.pull_request.base.ref == 'dev')))
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -2895,7 +2897,7 @@ jobs:
   # ============================================================================
   plugin-validate:
     name: "Plugin Validate (OMN-17427)"
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2946,16 +2948,8 @@ jobs:
     name: Agent Framework Tests
     needs: [zone-filter]
     if: needs.zone-filter.outputs.docs_only != 'true'
-    # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         (github.event.pull_request.head.repo.full_name != github.repository ||
-          (github.event.pull_request.head.repo.full_name == github.repository &&
-           github.event.pull_request.base.ref == 'dev')))
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -3027,8 +3021,8 @@ jobs:
           path: junit-agent-framework.xml
 
   database-validation:
-    if: always()
-    name: Database Schema Validation
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Database Schema Validation (draft, not run)' || 'Database Schema Validation' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
@@ -3221,18 +3215,10 @@ jobs:
   # Mode Metadata Integrity (OMN-5402)
   # ---------------------------------------------------------------------------
   mode-metadata-guard:
-    if: always()
-    name: Mode Metadata Integrity
-    # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         (github.event.pull_request.head.repo.full_name != github.repository ||
-          (github.event.pull_request.head.repo.full_name == github.repository &&
-           github.event.pull_request.base.ref == 'dev')))
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Mode Metadata Integrity (draft, not run)' || 'Mode Metadata Integrity' }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -3279,8 +3265,8 @@ jobs:
         run: uv run pytest tests/unit/test_mode_metadata_integrity.py -v
 
   skill-hygiene:
-    if: always()
-    name: Skill Hygiene
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Skill Hygiene (draft, not run)' || 'Skill Hygiene' }}
     # Static validator (node_validate_skills_compute, OMN-20927); run hosted so fleet
     # saturation cannot cancel the required Quality Gate aggregate.
     runs-on: ubuntu-latest
@@ -3328,18 +3314,10 @@ jobs:
   # Structural regression tests for the merge-sweep skill prompt contract.
   # Prevents Track B dispatch bugs (e.g., --skip-polish leaking into empty check).
   merge-sweep-contract:
-    if: always()
-    name: Merge-Sweep Contract
-    # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         (github.event.pull_request.head.repo.full_name != github.repository ||
-          (github.event.pull_request.head.repo.full_name == github.repository &&
-           github.event.pull_request.base.ref == 'dev')))
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Merge-Sweep Contract (draft, not run)' || 'Merge-Sweep Contract' }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout code
@@ -3390,8 +3368,8 @@ jobs:
   # Validates argument parity, sub-skill references, duplicate frontmatter,
   # and spec-prompt predicate coverage across all skills.
   skill-contract-validation:
-    if: always()
-    name: Skill Contract Validation
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Skill Contract Validation (draft, not run)' || 'Skill Contract Validation' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
@@ -3470,9 +3448,9 @@ jobs:
   # legitimate opt-out.
   # ============================================================================
   skip-count-ratchet:
-    name: "Skip Count Ratchet (OMN-18776)"
+    name: ${{ github.event.pull_request.draft && 'Skip Count Ratchet (OMN-18776) (draft, not run)' || 'Skip Count Ratchet (OMN-18776)' }}
     needs: [test, hooks-tests, tests-gate, agent-framework-tests]
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -3657,6 +3635,7 @@ jobs:
   # Conditional: only runs if the `onex compliance` command is available.
   # ============================================================================
   compliance:
+    if: ${{ !github.event.pull_request.draft }}
     name: Contract Compliance
     # Lightweight ONEX compliance gate: keep it hosted so the required summary
     # is not held behind the self-hosted fleet during merge sweeps.
@@ -3743,8 +3722,8 @@ jobs:
   # NOTE: This gate must pass on main — land AFTER hardcoded-path fixes merge.
   # ============================================================================
   aislop-sweep:
-    if: always()
-    name: Aislop Sweep
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Aislop Sweep (draft, not run)' || 'Aislop Sweep' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&
@@ -3800,8 +3779,8 @@ jobs:
 
   # Agent YAML contract validation (OMN-8914)
   agent-contract-validation:
-    if: always()
-    name: Agent Contract Validation
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Agent Contract Validation (draft, not run)' || 'Agent Contract Validation' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&
@@ -3853,8 +3832,8 @@ jobs:
   # NOTE: This gate will FAIL until SD-04/SD-05/SD-07 violations are cleared.
   # Land this PR last in the SD wave so the gate goes green on merge.
   skill-monorepo-ref-gate:
-    if: always()
-    name: Skill Monorepo-Ref Gate
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Skill Monorepo-Ref Gate (draft, not run)' || 'Skill Monorepo-Ref Gate' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&
@@ -3873,8 +3852,8 @@ jobs:
   # Regression guard (OMN-9143): block reintroduction of the retired
   # `polymorphic-agent` dispatch target in the omniclaude enforcement surface.
   no-polymorphic-agent:
-    if: always()
-    name: "Arch: No polymorphic-agent in enforcement paths (OMN-9143)"
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: "${{ github.event.pull_request.draft && 'Arch: No polymorphic-agent in enforcement paths (OMN-9143) (draft, not run)' || 'Arch: No polymorphic-agent in enforcement paths (OMN-9143)' }}"
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{
@@ -3912,7 +3891,7 @@ jobs:
   # with `git ls-remote`, and a repository it cannot read stays unread, which the
   # handler refuses for a moved pin rather than assuming it fine.
   internal-sibling-pins:
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     name: internal-sibling-pins
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -3968,7 +3947,7 @@ jobs:
   # at the omnibase_core tag their pre-commit block owns. Feeds Quality Gate; no `paths:`
   # filter, `if: always()`.
   first-party-ref:
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     name: first-party-ref
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -3994,7 +3973,7 @@ jobs:
           uv run --no-project --with 'pre-commit==4.6.2' pre-commit run check-action-pins --all-files --show-diff-on-failure
 
   quality-gate:
-    name: Quality Gate
+    name: ${{ github.event.pull_request.draft && 'Quality Gate (draft, not run)' || 'Quality Gate' }}
     # OMN-14127: result-reading aggregator (no heavy work) feeding the required
     # "CI Summary" context. Runs on the GitHub-hosted ubuntu-latest runner so the
     # aggregation layer never queues behind — or gets cancelled while waiting on —
@@ -4057,7 +4036,7 @@ jobs:
       - internal-sibling-pins
       # First-party references name dev-merge tags (OMN-21900)
       - first-party-ref
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     steps:
       - name: Check quality results
         working-directory: ${{ github.workspace }}
@@ -4172,7 +4151,7 @@ jobs:
           echo "Quality Gate PASSED"
 
   tests-gate:
-    name: Tests Gate
+    name: ${{ github.event.pull_request.draft && 'Tests Gate (draft, not run)' || 'Tests Gate' }}
     # OMN-14127: result-reading aggregator (no heavy work) feeding the required
     # "CI Summary" context. Runs on the GitHub-hosted ubuntu-latest runner so the
     # aggregation layer never queues behind — or gets cancelled while waiting on —
@@ -4188,7 +4167,7 @@ jobs:
       - database-validation
       - golden-chain-live
       - registry-consistency
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     steps:
       - name: Check test results
         working-directory: ${{ github.workspace }}
@@ -4270,7 +4249,7 @@ jobs:
     needs:
       - security-python
       - detect-secrets
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     steps:
       - name: Check security results
         working-directory: ${{ github.workspace }}
@@ -4316,7 +4295,8 @@ jobs:
   # ============================================================================
 
   boundary-parity:
-    name: Cross-Repo Boundary Parity
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'Cross-Repo Boundary Parity (draft, not run)' || 'Cross-Repo Boundary Parity' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&
@@ -4341,7 +4321,8 @@ jobs:
 
 
   no-noncanonical-lifecycle-classes:
-    name: no-noncanonical-lifecycle-classes
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'no-noncanonical-lifecycle-classes (draft, not run)' || 'no-noncanonical-lifecycle-classes' }}
     # OMN-14350: non-canonical lifecycle-class ratchet — a CI Summary GATE_JOB
     # (scripts/ci/ci_summary_gate.py GATE_JOBS). Unconditional (no needs/if) so CI
     # Summary WAITS for it and requires a good conclusion — a red ratchet fails the
@@ -4374,6 +4355,7 @@ jobs:
   # STRICT_SUCCESS_JOBS and in .github/required-checks.yaml. No baseline,
   # allowlist or suppression exists for it.
   shape-gate-independence:
+    if: ${{ !github.event.pull_request.draft }}
     name: Shape-Gate Independence (OMN-20298)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -4391,11 +4373,13 @@ jobs:
             python -m omnibase_core.handlers.handler_shape_gate_independence
 
   precommit-suite:
+    if: ${{ !github.event.pull_request.draft }}
     name: Pre-commit Suite (OMN-19612)
     # Required through the CI Summary completeness roster. Keep this job
     # unconditional so every staged-scoped local hook retains a whole-tree CI
     # counterpart.
-    runs-on: ubuntu-latest
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -4499,7 +4483,7 @@ jobs:
         run: uv run --frozen --with 'pre-commit==4.6.2' pre-commit run check-direct-model-call --all-files --hook-stage pre-push --show-diff-on-failure
 
   runtime-profiles:
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     name: Runtime Profiles
     # OMNI_RUNNER_SELECTOR_V1 - trusted events default to ubuntu-latest; pull_request defaults to ubuntu-latest
     runs-on: >-
@@ -4554,6 +4538,7 @@ jobs:
   # Unconditional: no `if:`, no `needs:`. The positive-control step plants a
   # bad sample on every run and fails unless the ratchet refuses it.
   canonical-file-shape:
+    if: ${{ !github.event.pull_request.draft }}
     name: Canonical File Shape (OMN-20304)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -4668,6 +4653,7 @@ jobs:
   # Unconditional: no `if:`, no `needs:`; a GATE_JOBS and STRICT_SUCCESS_JOBS
   # member in scripts/ci/ci_summary_gate.py.
   public-runner-placement:
+    if: ${{ !github.event.pull_request.draft }}
     name: Public Runner Placement (OMN-19998)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -4793,6 +4779,7 @@ jobs:
   # `**/` also matches no directory at all. Any other glob syntax is refused
   # rather than guessed at.
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     name: Path Changes (OMN-20074)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -5142,14 +5129,8 @@ jobs:
     if: needs.changes.outputs.branch-claim-gate == 'true'
     permissions:
       contents: read
-    # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks / dev-base PRs default to ubuntu-latest
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         github.event.pull_request.head.repo.full_name != github.repository)
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -5805,13 +5786,8 @@ jobs:
       UV_SYNC_ATTEMPTS: '5'
       UV_SYNC_RETRY_DELAY_SECONDS: '10'
       UV_TORCH_BACKEND: cpu
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         github.event.pull_request.head.repo.full_name != github.repository)
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
@@ -6274,13 +6250,8 @@ jobs:
       PYTHON_VERSION: "3.12"
       UV_VERSION: "0.6.1"
       UV_HTTP_TIMEOUT: "600"
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         github.event.pull_request.head.repo.full_name != github.repository)
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
@@ -6365,14 +6336,8 @@ jobs:
       PYTHON_VERSION: "3.12"
       UV_VERSION: "0.6.1"
       UV_HTTP_TIMEOUT: "900"
-    # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
-    runs-on: >-
-      ${{
-        (github.event_name == 'pull_request' &&
-         github.event.pull_request.head.repo.full_name != github.repository)
-        && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON || '["ubuntu-latest"]')
-        || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
-      }}
+    # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
@@ -6519,6 +6484,13 @@ jobs:
     # deadline) after the poll.
     timeout-minutes: 145
     steps:
+      - name: Refuse a draft
+        id: draft-refusal
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error::This pull request is a draft. Mark it ready for review to run the tests."
+          exit 1
+
       - name: Checkout (gate script)
         uses: actions/checkout@v7
       - name: Poll run jobs and compute fail-closed CI Summary verdict
@@ -6536,6 +6508,10 @@ jobs:
           # Declared explicitly rather than read from the runner's ambient
           # GITHUB_EVENT_NAME so a test can read the wiring off this file.
           EVENT_NAME: ${{ github.event_name }}
+          # OMN-26815: a draft run leaves a skipped row for every job. On the
+          # ready run those rows are older than this and are not judged.
+          PR_READY_SINCE: >-
+            ${{ github.event.action == 'ready_for_review' && github.event.pull_request.updated_at || '' }}
           # Bounded poll window (minutes) — kept under the run-cancel window so
           # the required context always reaches a terminal state first.
           DEADLINE_MINUTES: "90"
@@ -6589,7 +6565,9 @@ jobs:
             if gh api --paginate \
                 "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs?per_page=20" \
                 --jq '.check_runs[]' > check_runs_raw.ndjson 2>/dev/null; then
-              jq -s '.' check_runs_raw.ndjson > check_runs.json
+              # OMN-26815: drop draft-era skips. A row named by an unevaluated
+              # expression is a draft-named job that was skipped.
+              jq -s --arg since "${PR_READY_SINCE}" 'map(select((.conclusion == "skipped" and ((.name | contains("$" + "{{")) or ((.completed_at // $since) < $since))) | not))' check_runs_raw.ndjson > check_runs.json
             else
               echo 'null' > check_runs.json
             fi
@@ -6771,7 +6749,8 @@ jobs:
         || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
       }}
     needs: [build]
-    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+    if: >-
+      ${{ !github.event.pull_request.draft && github.ref == 'refs/heads/develop' && github.event_name == 'push' }}
     environment:
       name: staging
       url: https://staging.omniclaude.example.com
@@ -6796,7 +6775,8 @@ jobs:
         || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]')
       }}
     needs: [build]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: >-
+      ${{ !github.event.pull_request.draft && github.ref == 'refs/heads/main' && github.event_name == 'push' }}
     environment:
       name: production
       url: https://omniclaude.example.com
@@ -6809,8 +6789,8 @@ jobs:
         run: echo "Deploying to production environment..."
 
   ai-slop-check:
-    if: always()
-    name: AI-Slop Pattern Check (strict, PR diff)
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'AI-Slop Pattern Check (strict, PR diff) (draft, not run)' || 'AI-Slop Pattern Check (strict, PR diff)' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest; public forks default to ubuntu-latest
     runs-on: >-
       ${{

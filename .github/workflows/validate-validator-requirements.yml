@@ -8,6 +8,7 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
   workflow_dispatch:
 
@@ -29,7 +30,8 @@ env:
 
 jobs:
   validate-validator-requirements:
-    name: Enforce validator-requirements.yaml (OMN-13291)
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'Enforce validator-requirements.yaml (OMN-13291) (draft, not run)' || 'Enforce validator-requirements.yaml (OMN-13291)' }}
     # OMNI_RUNNER_SELECTOR_V1 — runners are resolved from centralized selector variables.
     runs-on: >-
       ${{

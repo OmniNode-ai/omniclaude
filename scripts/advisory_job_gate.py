@@ -306,7 +306,8 @@ def _job_contexts(job_id: str, name: str | None, has_uses: bool) -> tuple[str, .
     """
     contexts = [job_id]
     if name:
-        contexts.append(name)
+        # OMN-26815: a draft-named job reports its second name once it is ready.
+        contexts.append(name.rsplit("|| '", 1)[-1].removesuffix("' }}"))
     if has_uses:
         contexts.append(f"{job_id} / ")
     return tuple(contexts)

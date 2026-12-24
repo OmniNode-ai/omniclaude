@@ -27,7 +27,7 @@ def _ci() -> dict:
 
 def test_job_runs_the_handler_on_every_event() -> None:
     job = _ci()["jobs"][_JOB]
-    assert job["if"] == "always()"
+    assert job["if"] == "${{ !github.event.pull_request.draft && always() }}"
     run = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert "omniclaude.handlers.handler_internal_sibling_pins" in run
     assert "--needs-tags" in run and "--dev-tags" in run

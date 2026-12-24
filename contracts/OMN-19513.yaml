@@ -2,6 +2,7 @@ schema_version: 1.0.0
 ticket_id: OMN-19513
 title: Retain the hook drainer configuration root and recovery backlog
 summary: The launchd installer retains an explicitly selected workspace configuration root and refuses a root without the hook-edge overlay before replacing the agent. Recovery installations can preserve queued records through failed publication and drain them without overflow eviction. Live host recovery and projection readback remain pending landing and reinstallation.
+delivers: ["AC11", "AC12"]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -50,6 +51,16 @@ requirements:
     acceptance:
       - id: AC10
         statement: 'AC10: a session.started turn resolution and a session.started emit never glob or stat the counter directory, and prune_stale still removes only stale counters when called -- falsifier: uv run pytest tests/hooks/test_hook_turn_prune_off_hook_path_omn19513.py -q --no-cov fails against the pre-fix hook_turn_id'
+  - id: req-hook-capture-only-prompts
+    statement: A headless worker that loads capture_only_settings.json captures its prompt as well as its tool calls.
+    acceptance:
+      - id: AC11
+        statement: 'AC11: plugins/onex/hooks/capture_only_settings.json registers the prompt capture script on UserPromptSubmit and the capture hook on every other captured event, exactly as hooks.json gives them -- falsifier: uv run pytest tests/unit/hooks/test_capture_only_settings.py -q --no-cov -k captures_its_prompt fails against the pre-change settings file'
+  - id: req-hook-drain-batch-limit
+    statement: The number of records the drainer publishes per listing of the journal is an argument, so a long backlog drains faster than events arrive.
+    acceptance:
+      - id: AC12
+        statement: 'AC12: with --batch-limit 500 one drain cycle publishes 500 queued records in order from one listing of the journal, and without it 200 -- falsifier: uv run pytest tests/unit/hooks/test_hook_emit_drainer.py -q --no-cov -k batch_limit_sets_what_one_cycle_publishes fails against the pre-change drainer, which has no such argument'
 evidence_requirements:
   - kind: tests
     description: Selected configuration survives launchd rendering and missing overlays preserve the previous agent.
@@ -194,3 +205,19 @@ dod_evidence:
         check_value: uv run pytest tests/hooks/test_hook_turn_prune_off_hook_path_omn19513.py -q --no-cov
     binds_ac:
       - AC10
+  - id: dod-omn19513-capture-only-prompts
+    description: The settings file a headless worker loads registers the prompt capture script, and equals the registration rebuilt from hooks.json.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_capture_only_settings.py -q --no-cov -k "captures_its_prompt or exports_another_plugins_root"
+    binds_ac:
+      - AC11
+  - id: dod-omn19513-batch-limit
+    description: One drain cycle over 501 queued records with a batch limit of 500 publishes the oldest 500 in order.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer.py -q --no-cov -k batch_limit_sets_what_one_cycle_publishes
+    binds_ac:
+      - AC12

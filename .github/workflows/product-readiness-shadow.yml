@@ -66,7 +66,7 @@ name: product-readiness-shadow
 on:
   pull_request:
     branches: [main, dev]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
 
 permissions:
@@ -89,6 +89,7 @@ env:
 jobs:
   # --- Product subchecks — each INDEPENDENT of occ-preflight ---------------
   lint-shadow:
+    if: ${{ !github.event.pull_request.draft }}
     name: lint (shadow)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -110,6 +111,7 @@ jobs:
         run: uv run ruff check src/ tests/
 
   typecheck-shadow:
+    if: ${{ !github.event.pull_request.draft }}
     name: typecheck (shadow)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -129,6 +131,7 @@ jobs:
         run: uv run mypy src/ --config-file mypy.ini
 
   tests-shadow:
+    if: ${{ !github.event.pull_request.draft }}
     # Fast, hermetic unit slice (no postgres/redis/kafka services). The coverage
     # dimension is folded into this job for the shadow surface — its conclusion is
     # passed as BOTH tests_conclusion and coverage_conclusion below.
@@ -164,6 +167,7 @@ jobs:
         run: uv run pytest tests/ -m "unit and not integration" -q --no-header --splits 2 --group ${{ matrix.split }}
 
   security-shadow:
+    if: ${{ !github.event.pull_request.draft }}
     # The SECURITY product dimension, run INDEPENDENTLY of occ-preflight. This
     # closes the systematic false-RUNNER_INFRA (OMN-14709): before this job
     # existed, the reason-graph never received a `security` subcheck fact, so the
@@ -230,9 +234,9 @@ jobs:
   # `reason-graph` — LIVE-REQUIRED on branch protection (corrected 2026-08-13,
   # see the header note above; do not restate "NON-required" for this job).
   reason-graph:
-    name: reason-graph
+    name: ${{ github.event.pull_request.draft && 'reason-graph (draft, not run)' || 'reason-graph' }}
     needs: [lint-shadow, typecheck-shadow, tests-shadow, security-shadow]
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

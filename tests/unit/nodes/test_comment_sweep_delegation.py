@@ -464,7 +464,8 @@ def test_regression_check_is_wired_to_ci_and_precommit() -> None:
     assert "Comment Render Delegation (OMN-18512)" in STRICT_SUCCESS_JOBS
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     job = workflow["jobs"]["comment-render-delegation"]
-    assert "if" not in job
+    # OMN-26815: the draft rule is the one condition the job carries.
+    assert job.get("if") == "${{ !github.event.pull_request.draft }}"
     assert any(
         "tests/unit/nodes/test_comment_sweep_delegation.py" in step.get("run", "")
         for step in job["steps"]

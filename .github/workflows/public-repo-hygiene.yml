@@ -30,6 +30,7 @@ name: Public Repo Hygiene
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [dev, main]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -40,6 +41,7 @@ concurrency:
 
 jobs:
   public-repo-hygiene:
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/public-repo-hygiene-reusable.yml
     with:
       mode: report

@@ -22,7 +22,7 @@ name: Closes Reference Gate
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
 
 permissions:
@@ -34,6 +34,7 @@ concurrency:
 
 jobs:
   closes-ref-gate:
+    if: ${{ !github.event.pull_request.draft }}
     name: closes-ref-gate
     runs-on: >-
       ${{

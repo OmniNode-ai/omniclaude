@@ -1351,6 +1351,8 @@ disabled_hooks:
       Re-read on 2026-12-16 (OMN-20544), the day after the review date lapsed: D1 to D4
       still hold at the same lines, and neither script nor dispatch_claim_gate.py has
       changed since 2026-10-11, so the review moves to 2026-12-31 with the other held entries.
+      OMN-17005 verdicts, re-read against origin/dev on 2026-12-23 (OMN-21860):
+      D1 held, D2 held, D3 held, D4 held.
     review_by: "2026-12-31"
     restoration:
       kind: "re_register"
@@ -1374,6 +1376,8 @@ disabled_hooks:
       the acquire half's defects D1 to D4 still hold, so this half stays
       disabled with it. Re-checked 2026-11-15 (OMN-19998): still held. Re-read on
       2026-12-16 (OMN-20544) with its acquire half: still held.
+      OMN-17005 verdicts, re-read against origin/dev on 2026-12-23 (OMN-21860):
+      D1 held, D2 held, D3 held, D4 held.
     review_by: "2026-12-31"
     restoration:
       kind: "re_register"

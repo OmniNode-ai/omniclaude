@@ -32,6 +32,7 @@ name: Concurrency Primitive Guard
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
   push:
     branches: [main]
@@ -47,7 +48,8 @@ permissions:
 
 jobs:
   concurrency-primitive-guard:
-    name: concurrency-primitive-guard
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'concurrency-primitive-guard (draft, not run)' || 'concurrency-primitive-guard' }}
     # OMNI_RUNNER_SELECTOR_V1 — trusted events use self-hosted runner;
     # public fork PRs use ubuntu-latest.
     runs-on: >-

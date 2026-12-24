@@ -19,6 +19,7 @@ name: Advisory Job Gate
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [dev]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -29,5 +30,6 @@ concurrency:
 
 jobs:
   advisory-job-gate:
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/advisory-job-gate-reusable.yml
     secrets: inherit

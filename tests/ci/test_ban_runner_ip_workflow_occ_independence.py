@@ -63,7 +63,10 @@ def test_no_step_references_the_change_control_repository() -> None:
 def test_scan_job_does_not_wait_on_any_job() -> None:
     scan = _jobs()[SCAN_JOB]
     assert "needs" not in scan
-    assert "if" not in scan, "the scan must run unconditionally"
+    # OMN-26815: the draft rule is the one condition added.
+    assert scan.get("if") == "${{ !github.event.pull_request.draft }}", (
+        "the scan must run unconditionally"
+    )
 
 
 def test_scan_job_keeps_its_name() -> None:

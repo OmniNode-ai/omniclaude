@@ -55,7 +55,7 @@ name: Repo Evidence Gate
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
     branches: [dev, main]
 
 concurrency:
@@ -68,6 +68,7 @@ permissions:
 
 jobs:
   repo-evidence:
+    if: ${{ !github.event.pull_request.draft }}
     uses: OmniNode-ai/omnibase_core/.github/workflows/receipt-gate.yml@dev-20261108023315-fe0d8082717e # omnibase_core dev-merge tag
     with:
       evidence-source: caller

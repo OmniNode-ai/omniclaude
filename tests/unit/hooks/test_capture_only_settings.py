@@ -18,6 +18,8 @@ The file is derived from ``hooks.json``, never maintained beside it. These tests
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -27,18 +29,30 @@ pytestmark = pytest.mark.unit
 _HOOKS_DIR = Path(__file__).parents[3] / "plugins" / "onex" / "hooks"
 _SETTINGS = _HOOKS_DIR / "capture_only_settings.json"
 _CAPTURE_SCRIPT = "claude_hook_capture.sh"
-_SCRIPT_UNDER_ROOT = f"omniclaude/plugins/onex/hooks/scripts/{_CAPTURE_SCRIPT}"
+# The prompt has its own capture script: it opens the turn every other hook reads, so
+# hooks.json registers it alone on UserPromptSubmit (OMN-19513).
+_PROMPT_SCRIPT = "user_prompt_submit_bus_mirror.sh"
+_CAPTURE_SCRIPTS = (_CAPTURE_SCRIPT, _PROMPT_SCRIPT)
+
 
 # One command for every event. The script is looked up under the worker's registry root; a root
 # without the clone, or an unset root, makes the hook drain stdin and exit 0. The session is put
 # in the "full" mode explicitly because a worker's working directory is not under the registry
 # root, which the mode resolver reads as "lite" and journals nothing.
-_COMMAND = (
-    'bash -c \'[ -n "$0" ] && [ -f "$0" ] && OMNICLAUDE_MODE=full exec bash "$0" '
-    "|| { cat >/dev/null; exit 0; }' \"${OMNI_HOME:-/nonexistent}/"
-    + _SCRIPT_UNDER_ROOT
-    + '"'
-)
+# CLAUDE_PLUGIN_ROOT is emptied because a worker exports another plugin's root there; the script
+# then looked for its own files under that plugin, found none and exited 0 (OMN-19513).
+def _command(script: str) -> str:
+    return (
+        'bash -c \'[ -n "$0" ] && [ -f "$0" ] && OMNICLAUDE_MODE=full CLAUDE_PLUGIN_ROOT= exec bash "$0" '
+        "|| { cat >/dev/null; exit 0; }' \"${OMNI_HOME:-/nonexistent}/"
+        f'omniclaude/plugins/onex/hooks/scripts/{script}"'
+    )
+
+
+def _capture_script(hook: dict) -> str | None:
+    """The capture script a ``hooks.json`` hook runs, or ``None`` for any other hook."""
+    command = str(hook.get("command", ""))
+    return next((s for s in _CAPTURE_SCRIPTS if command.endswith(s)), None)
 
 
 def build_capture_only_settings(hooks_json: dict) -> dict:
@@ -46,13 +60,13 @@ def build_capture_only_settings(hooks_json: dict) -> dict:
     out: dict[str, list[dict]] = {}
     for event, groups in hooks_json["hooks"].items():
         for group in groups:
-            if not any(
-                str(hook.get("command", "")).endswith(_CAPTURE_SCRIPT)
-                for hook in group["hooks"]
-            ):
+            scripts = [s for s in map(_capture_script, group["hooks"]) if s]
+            if not scripts:
                 continue
             entry: dict = {k: v for k, v in group.items() if k != "hooks"}
-            entry["hooks"] = [{"type": "command", "command": _COMMAND}]
+            entry["hooks"] = [
+                {"type": "command", "command": _command(s)} for s in scripts
+            ]
             out.setdefault(event, []).append(entry)
     return {"hooks": out}
 
@@ -69,7 +83,7 @@ def test_the_committed_file_is_what_hooks_json_derives() -> None:
     )
 
 
-def test_it_registers_only_the_capture_hook() -> None:
+def test_it_registers_only_the_capture_hooks() -> None:
     settings = json.loads(_SETTINGS.read_text(encoding="utf-8"))
     commands = {
         hook["command"]
@@ -77,7 +91,7 @@ def test_it_registers_only_the_capture_hook() -> None:
         for group in groups
         for hook in group["hooks"]
     }
-    assert commands == {_COMMAND}
+    assert commands == {_command(s) for s in _CAPTURE_SCRIPTS}
     assert set(settings) == {"hooks"}, (
         "the file carries hooks only: no env, no permissions"
     )
@@ -89,12 +103,46 @@ def test_every_capture_event_of_the_plugin_is_in_the_file() -> None:
         for event, groups in _hooks_json()["hooks"].items()
         for group in groups
         for hook in group["hooks"]
-        if str(hook.get("command", "")).endswith(_CAPTURE_SCRIPT)
+        if _capture_script(hook)
     }
     assert plugin_events
     assert plugin_events == set(
         json.loads(_SETTINGS.read_text(encoding="utf-8"))["hooks"]
     )
+
+
+def test_a_worker_captures_its_prompt() -> None:
+    """6 prompts against 593 session starts reached the table in one measured day (OMN-19513)."""
+    hooks = json.loads(_SETTINGS.read_text(encoding="utf-8"))["hooks"]
+    assert [h["command"] for g in hooks["UserPromptSubmit"] for h in g["hooks"]] == [
+        _command(_PROMPT_SCRIPT)
+    ]
+
+
+def test_a_worker_that_exports_another_plugins_root_still_runs_the_capture_script(
+    tmp_path: Path,
+) -> None:
+    """A lab lane ran 10 tool calls with these hooks registered and recorded none (OMN-19513)."""
+    scripts = tmp_path / "omniclaude/plugins/onex/hooks/scripts"
+    scripts.mkdir(parents=True)
+    (scripts / _CAPTURE_SCRIPT).write_text(
+        'echo "root=${CLAUDE_PLUGIN_ROOT:-own}"\n', encoding="utf-8"
+    )
+    hooks = json.loads(_SETTINGS.read_text(encoding="utf-8"))["hooks"]
+    done = subprocess.run(
+        ["bash", "-c", hooks["PreToolUse"][0]["hooks"][0]["command"]],
+        env={
+            "PATH": os.environ["PATH"],
+            "OMNI_HOME": str(tmp_path),
+            "CLAUDE_PLUGIN_ROOT": "/another/plugin",
+        },
+        input="{}",
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert done.stdout == "root=own\n"
 
 
 def test_a_capture_registration_the_file_lacks_is_caught() -> None:

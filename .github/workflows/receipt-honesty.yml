@@ -24,7 +24,7 @@ on:
     # OMN-19512: ready_for_review re-runs this on the draft flip, so a draft-era
     # change-control red (the companion is declined while the PR is a draft)
     # does not outlive its cause. reopened is GitHub's default, kept explicit.
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
   merge_group:
 
@@ -37,10 +37,11 @@ concurrency:
 
 jobs:
   receipt-honesty:
+    name: ${{ github.event.pull_request.draft && 'receipt-honesty (draft, not run)' || 'receipt-honesty' }}
     # OMN-16878 (OMN-15057 vector 5): required on `dev` as of this change, so
     # the job must not be skippable — a skipped job satisfies branch
     # protection. See deploy-gate.yml for the full rationale.
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

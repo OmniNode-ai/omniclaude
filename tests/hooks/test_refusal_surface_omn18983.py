@@ -192,7 +192,9 @@ def test_gate_is_enforced_by_precommit_and_required_ci():
     assert hook["always_run"] and not hook["pass_filenames"]
     workflow = yaml.safe_load(ROOT.joinpath(".github/workflows/ci.yml").read_text())
     job = workflow["jobs"]["refusal-surface"]
-    assert "needs" not in job and "if" not in job
+    assert "needs" not in job
+    # OMN-26815: the draft rule is the one condition the job carries.
+    assert job.get("if") == "${{ !github.event.pull_request.draft }}"
     assert any(filename in step.get("run", "") for step in job["steps"])
     assert job["name"] in GATE_JOBS
     assert job["name"] in STRICT_SUCCESS_JOBS

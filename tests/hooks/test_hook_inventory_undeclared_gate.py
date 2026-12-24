@@ -641,7 +641,12 @@ _GATE_CONTEXT = "Hook Inventory Gate"
 def test_the_gate_job_name_is_the_context_name() -> None:
     """The check-run name the summary layer reasons about is this literal."""
     workflow = yaml.safe_load(_GATE_WORKFLOW.read_text(encoding="utf-8"))
-    assert workflow["jobs"]["hook-inventory-gate"]["name"] == _GATE_CONTEXT
+    assert (
+        str(workflow["jobs"]["hook-inventory-gate"]["name"])
+        .rsplit("|| '", 1)[-1]
+        .removesuffix("' }}")
+        == _GATE_CONTEXT
+    )
 
 
 def test_the_gate_is_swept_by_the_ci_summary_default_deny_layer() -> None:

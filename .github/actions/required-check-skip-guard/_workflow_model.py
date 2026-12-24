@@ -38,12 +38,17 @@ _SELF_REPO_USES_RE = re.compile(
 _LOCAL_USES_RE = re.compile(r"^\./\.github/workflows/(?P<path>[^@]+)$")
 
 
+# OMN-26815: a draft pull request skips every job. A required job takes another
+# check name while skipped, so the skipped run never reports the required one.
+_DRAFT_NAME = (
+    r"^\$\{\{ github\.event\.pull_request\.draft && '[^']*' \|\| '([^']*)' \}\}$"
+)
+# The draft term alone, or before one group or a tail with no top-level ``||``.
+_DRAFT_TERM = r"^\$\{\{ !github\.event\.pull_request\.draft(?: && (\([^()]*\)|(?:(?!\|\|).)*))? \}\}$"
+
+
 class UnresolvedContext(Exception):
     """Raised when a required context cannot be mapped to any local job."""
-
-
-class UnclassifiableCondition(Exception):
-    """Raised internally when `classify()` cannot symbolically evaluate an if:."""
 
 
 @dataclass
@@ -53,11 +58,17 @@ class ParsedJob:
 
     @property
     def name(self) -> str:
-        return str(self.raw.get("name") or self.job_id)
+        # The name the job reports on a pull request that is not a draft.
+        return re.sub(_DRAFT_NAME, r"\1", str(self.raw.get("name") or self.job_id))
 
     @property
     def if_expr(self) -> str | None:
         expr = self.raw.get("if")
+        # OMN-26815: the draft term is dropped only where a skipped draft run
+        # cannot report the required context: a draft-named job, or a reusable
+        # caller, which then never creates its ``caller / job`` context.
+        if self.uses or re.match(_DRAFT_NAME, str(self.raw.get("name"))):
+            expr = re.sub(_DRAFT_TERM, r"\1", str(expr or "").strip()) or None
         return str(expr) if expr is not None else None
 
     @property
@@ -225,14 +236,8 @@ def resolve_context_to_job(
     still applied — just downstream, against the resolved job's own workflow
     — by the caller (see validate_no_required_check_skip_vectors.py).
     """
-    if preferred_workflow is not None:
-        preferred = workflows.get(preferred_workflow)
-        if preferred is not None:
-            for job_id, job in preferred.jobs.items():
-                if job.name == context:
-                    return ResolvedJob(workflow=preferred, job_id=job_id)
-
-    for wf in workflows.values():
+    preferred = workflows.get(preferred_workflow or "")
+    for wf in ([preferred] if preferred else []) + list(workflows.values()):
         for job_id, job in wf.jobs.items():
             if job.name == context:
                 return ResolvedJob(workflow=wf, job_id=job_id)
@@ -404,8 +409,6 @@ _OTHER_SENTINEL = "\x00OTHERRESULT\x00"
 # One result-bearing upstream, identified by kind + name:
 # ("needs", <job_id>) | ("steps", <step_id>) | ("job", "status").
 ResultSource = tuple[str, str]
-
-_GHA_EXPR_RE = re.compile(r"\$\{\{(?P<inner>[^}]*)\}\}")
 _ASSIGN_RE = re.compile(
     r"(?m)^[ \t]*(?:export[ \t]+)?(?P<var>[A-Za-z_][A-Za-z0-9_]*)="
     r"[\"']?" + re.escape(_RESULT_SENTINEL) + r"[\"']?[ \t]*$"

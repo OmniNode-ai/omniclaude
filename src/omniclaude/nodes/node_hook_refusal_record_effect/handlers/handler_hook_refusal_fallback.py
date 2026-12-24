@@ -106,35 +106,43 @@ def build_row(
     )
 
 
+def _not_written(why: str) -> int:
+    sys.stderr.write(f"hook refusal fallback: row NOT recorded: {why}\n")
+    return 1
+
+
 def write_fallback_row(
     request: ProtocolFallbackFacts,
     env: Mapping[str, str] | None = None,
 ) -> int:
-    """Append the row through the ledger writer; 0 when written or nothing can be."""
+    """Append the row through the ledger writer; 0 only when the writer did (OMN-20265)."""
     env = os.environ if env is None else env
     root = env.get("OMNI_HOME") or env.get("ONEX_REGISTRY_ROOT") or ""
     if not root.startswith("/"):
-        return 0
+        return _not_written("OMNI_HOME must name an absolute registry root")
     # The writer is deployment configuration, not a repository-name default.
     project = env.get("OMNIBASE_INTERNAL_HOME", "")
     if not project.startswith("/"):
-        sys.stderr.write(
-            "hook refusal fallback: set OMNIBASE_INTERNAL_HOME to the absolute "
-            "ledger writer project\n"
+        return _not_written(
+            "set OMNIBASE_INTERNAL_HOME to the absolute ledger writer project"
         )
-        return 0
     if not Path(project, "pyproject.toml").is_file():
-        return 0
+        return _not_written(f"ledger writer project is unavailable: {project}")
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     row = build_row(request, env, stamp)
     # OMN-26508: ``append-rows`` names the ledger itself and publishes over the bus
-    subprocess.run(
-        ["uv", "run", "--quiet", "--project", project, "onex-ledger"]
-        + ["append-rows", "--timeout", "120s", "-"],
-        input=row + "\n",
-        text=True,
-        check=False,
-    )
+    try:
+        completed = subprocess.run(
+            ["uv", "run", "--quiet", "--project", project, "onex-ledger"]
+            + ["append-rows", "--timeout", "120s", "-"],
+            input=row + "\n",
+            text=True,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return _not_written(f"ledger writer failed: {exc}")
+    if completed.returncode != 0:
+        return _not_written(f"ledger writer exited {completed.returncode}")
     return 0
 
 
@@ -142,5 +150,5 @@ class HandlerHookRefusalFallback:
     """Writes the row for a refusal no interpreter could record."""
 
     def handle(self, request: ProtocolFallbackFacts) -> int:
-        """Append the fallback row for ``request``; 0 when written or nothing can be."""
+        """Append the fallback row for ``request``; 0 only when it was written."""
         return write_fallback_row(request)

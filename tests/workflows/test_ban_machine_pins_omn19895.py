@@ -147,3 +147,37 @@ def test_machine_pin_this_repository_is_clean() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout
+
+
+ADDRESS_STEP = "Reject hardcoded runner IP literals in scanned paths"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("line", "code"),
+    [
+        (f"URL = 'http://{_CLASS_C_HOST}:8085'\n", 1),
+        ("URL = 'http://203.0.113.5:8085'\n", 0),
+    ],
+)
+def test_the_address_ban_names_the_private_block_not_one_host(
+    tmp_path: Path, line: str, code: int
+) -> None:
+    """OMN-20923: a shipped workflow names no lab address, so the ban is the block."""
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    (script,) = [
+        str(step["run"])
+        for step in doc["jobs"]["ban-hardcoded-runner-ip"]["steps"]
+        if step.get("name") == ADDRESS_STEP
+    ]
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "probe.py").write_text(line, encoding="utf-8")
+    result = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "EVENT_NAME": "push"},
+        check=False,
+    )
+    assert result.returncode == code, result.stdout + result.stderr

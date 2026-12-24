@@ -2,5 +2,9 @@
   "Tessl Reviewer": {
     "mode": "advisory",
     "reason": "tessl-reviewer runs in advisory mode here and reports neutral as its success; its findings still show in the CI Summary report. Operator ruling 2026-11-08, OMN-23029."
+  },
+  "branch-claim / work-ledger": {
+    "mode": "advisory",
+    "reason": "The check records and does not fail the pull request (operator ruling 2026-09-13T09:11:33Z, stated in branch-claim-check-reusable.yml). The lab node reports neutral for held-elsewhere, fence-behind and unidentified; failure (did-not-run) still fails the sweep."
   }
 }

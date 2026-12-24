@@ -114,6 +114,14 @@ repos:
         files: '^(\.github/workflows/ci\.yml|\.pre-commit-config\.yaml|contracts/OMN-18531\.yaml|tests/ci/test_mod_file_growth_pin_omn18531\.py)$'
         stages: [pre-commit]
 
+      - id: ratchet-baselines-only-shrink
+        name: Ratchet baselines only shrink (OMN-20560)
+        entry: env ONEX_BASELINE_BASE=HEAD bash scripts/uv-run-worktree-safe.sh pytest tests/unit/ratchet_burndown/test_omn20560_baseline_only_shrinks.py -q --no-cov
+        language: system
+        pass_filenames: false
+        files: '^(\.onex_ratchets/|tests/unit/ratchet_burndown/|\.pre-commit-config\.yaml$)'
+        stages: [pre-commit]
+
       - id: pinned-core-reader-tests
         name: Core readers use the locked Git commit (OMN-22177)
         entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_pinned_core_readers.py -q --no-cov
@@ -128,6 +136,14 @@ repos:
         language: system
         pass_filenames: false
         files: '^(\.github/workflows/(plugin-version-bump|ci)\.yml|scripts/validation/validate_plugin_version_bump\.py|tests/ci/test_plugin_version_bump_gate\.py|\.pre-commit-config\.yaml)$'
+        stages: [pre-commit]
+
+      - id: test-job-image-pin
+        name: Every test job names the pinned hosted image (OMN-22828)
+        entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_tests_shadow_hosted_image_pin.py -q --no-cov
+        language: system
+        pass_filenames: false
+        files: '^(\.github/workflows/.*\.ya?ml|tests/ci/test_tests_shadow_hosted_image_pin\.py|\.pre-commit-config\.yaml)$'
         stages: [pre-commit]
 
       - id: hook-capture-fast-path
@@ -1271,6 +1287,15 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         files: ^(scripts/launchd/.*\.plist|scripts/tick-bundle-install\.sh|tests/scripts/test_launchd_plists_well_formed\.py)$
+
+      # OMN-19922. SYNC with the ci.yml step 'Verify the Lab dev server tick'.
+      - id: omnidash-lab-dev-tick
+        name: Lab dev server tick serves an owned checkout (OMN-19922)
+        entry: bash scripts/uv-run-worktree-safe.sh pytest tests/scripts/test_omnidash_lab_dev_tick.py -q --no-cov
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^(scripts/omnidash-lab-dev-tick\.sh|scripts/tick-bundle-(un)?install\.sh|tests/scripts/test_omnidash_lab_dev_tick\.(sh|py))$
 
       # --------------------------------------------------------------------------
       # Migration Freeze Check - Block new migrations during DB-per-repo refactor
