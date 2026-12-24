@@ -2,15 +2,19 @@
 # SPDX-License-Identifier: MIT
 schema_version: "1.0.0"
 ticket_id: OMN-22016
-title: "TC.11 The additive binding rows: the omniclaude-owned criterion (hook inventory)"
+title: "TC.11 The additive binding rows: the omniclaude-side criteria (pinned rows, lab session, inventory, miss record)"
+delivers: [AC3, AC4, AC5, AC6, AC7]
 summary: >
   The additive binding rows (session_start, agent_spawn, per_prompt) are declared in omnimarket's
   node_claude_code_hook_adapter_effect contract, which is where client_bindings lives. This contract
-  binds the omniclaude-owned criterion AC6 to a check that runs on the hosted runner: every additive
+  binds AC3 and AC5 to checks of the omnimarket release this repository pins, which is the one a
+  session's hooks run. AC4 has no check yet: its live-session test starts claude directly, which
+  check-direct-model-call (OMN-20295) refuses in this repository.
+  AC6 is bound to a check that runs on the hosted runner: every additive
   row has an additive_bindings entry in hook_inventory.yaml (owner, reason, review_by, restoration
   with a re-enable ticket, canary), and the check fails on a row without an entry, an entry missing a
   field, an entry that disagrees with its row and an entry past review_by. The omnimarket-owned
-  criteria are bound by omnimarket. AC7's omniclaude half is the additive_miss_record entry of the
+  criteria AC1 and AC2 are bound by omnimarket and are not delivered here. AC7's omniclaude half is the additive_miss_record entry of the
   same inventory: the journal record type (profile, reason and elapsed time, no field that could
   hold package text) with parity to omnimarket's emit registry once the installed release declares
   it. It is declared in the inventory and not in the generated EVENT_REGISTRY: the adapter node
@@ -21,6 +25,18 @@ is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
 requirements:
+  - id: req-omn22016-pinned-rows
+    statement: The pinned release prints nothing for an empty list and journals one miss on a timeout.
+    acceptance:
+      - id: AC3
+        statement: "AC3: with the server-side list empty, every additive call returns `none` and the hook prints nothing -- falsifier: `uv run pytest -k additive_list_empty`, asserting no `additionalContext` on stdout for each of the three rows while the list is empty"
+      - id: AC5
+        statement: "AC5: a forced adapter timeout yields no output within the budget and one journalled miss record -- falsifier: `uv run pytest -k additive_forced_timeout`, asserting empty stdout, no partial package, exit within the budget and exactly one miss record"
+  - id: req-omn22016-lab-session
+    statement: A lab session holds and quotes the injected package within the budget.
+    acceptance:
+      - id: AC4
+        statement: "AC4: with the list naming a profile, on a lab session the model quotes a fixture sentinel from the package, the transcript holds the package byte-identical (sha256 equal to the echoed hash), and the hook's duration is within the profile's budget -- falsifier: `uv run pytest -k additive_injection_lab`, run on a lab host, failing on no quote, a hash mismatch, or an injection after the budget expired"
   - id: req-omn22016-omniclaude-acs
     statement: The omniclaude-owned TC.11 acceptance criterion has a falsifiable, bound check.
     acceptance:
@@ -34,12 +50,32 @@ requirements:
 evidence_requirements:
   - kind: tests
     description: The hook-inventory additive-row tests.
-    command: uv run pytest tests/hooks/test_hook_inventory_additive_rows_omn22016.py -q --no-cov
+    command: uv run pytest tests/hooks/test_hook_inventory_additive_rows_omn22016.py tests/hooks/test_additive_rows_omn22016.py -q --no-cov
 emergency_bypass:
   enabled: false
   justification: ""
   follow_up_ticket_id: ""
 dod_evidence:
+  - id: dod-omn22016-ac3-empty-list
+    binds_ac: [AC3]
+    description: >-
+      Each of the three rows prints nothing and no additionalContext with the list empty, against
+      the pinned release's real entry and orchestrator; a control with session_start listed prints.
+    source: manual
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_additive_rows_omn22016.py -k additive_list_empty -q --no-cov"
+  - id: dod-omn22016-ac5-timeout
+    binds_ac: [AC5]
+    description: >-
+      A package that never completes prints nothing and journals exactly one miss record per row,
+      and the wait handed to the bus is never above the row's budget.
+    source: manual
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_additive_rows_omn22016.py -k additive_forced_timeout -q --no-cov"
   - id: dod-omn22016-ac6-inventory
     binds_ac: [AC6]
     description: >-

@@ -1,5 +1,6 @@
 {
   "tests/hooks/test_actor_line_guard.py": 0.05,
+  "tests/hooks/test_additive_rows_omn22016.py": 6.0,
   "tests/hooks/test_agent_accuracy_detector.py": 0.12,
   "tests/hooks/test_agent_claim_extractor.py": 0.04,
   "tests/hooks/test_agent_contract_model.py": 0.04,
