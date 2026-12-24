@@ -284,3 +284,15 @@ def test_control_the_reviewer_neutral_fails_when_the_overlay_does_not_declare_it
     code, report = _main(tmp_path, capsys, _row(TESSL, "neutral"))
     assert code == EXIT_FAILURE, report
     assert f"{TESSL} (neutral)" in report
+
+
+def test_branch_claim_record_neutral_passes_and_its_failure_still_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    name = "branch-claim / work-ledger"
+    code, report = _main(tmp_path, capsys, _row(name, "neutral"))
+    assert code == EXIT_SUCCESS, report
+    assert f"{name} (neutral, declared advisory)" in report
+    code, report = _main(tmp_path, capsys, _row(name, "failure"))
+    assert code == EXIT_FAILURE, report
+    assert f"{name} (failure)" in report
