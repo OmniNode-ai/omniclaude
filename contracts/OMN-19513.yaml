@@ -2,6 +2,7 @@ schema_version: 1.0.0
 ticket_id: OMN-19513
 title: Retain the hook drainer configuration root and recovery backlog
 summary: The launchd installer retains an explicitly selected workspace configuration root and refuses a root without the hook-edge overlay before replacing the agent. Recovery installations can preserve queued records through failed publication and drain them without overflow eviction. Live host recovery and projection readback remain pending landing and reinstallation.
+delivers: ["AC11", "AC12"]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
