@@ -74,8 +74,12 @@ def test_body_job_runs_from_its_own_file_on_edited() -> None:
     wf = _load("pr-failure-citations.yml")
     assert "edited" in _pr_types("pr-failure-citations.yml")
     assert "github.workflow" in wf["concurrency"]["group"]
-    names = {j["name"] for j in wf["jobs"].values()}
+    names = {
+        str(j["name"]).rsplit("|| '", 1)[-1].removesuffix("' }}")
+        for j in wf["jobs"].values()
+    }
     assert BODY_JOB_NAME in names
     assert BODY_JOB_NAME not in {
-        j.get("name") for j in _load("ci.yml")["jobs"].values()
+        str(j.get("name")).rsplit("|| '", 1)[-1].removesuffix("' }}")
+        for j in _load("ci.yml")["jobs"].values()
     }

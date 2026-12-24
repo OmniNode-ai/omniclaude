@@ -96,8 +96,11 @@ def test_replacement_gate_reports_on_every_pull_request() -> None:
         "a paths filter leaves the context unminted"
     )
     (job,) = workflow["jobs"].values()
-    assert job["name"] == _REPLACEMENT
-    assert "if" not in job, "a job-level if: leaves the context unminted"
+    assert str(job["name"]).rsplit("|| '", 1)[-1].removesuffix("' }}") == _REPLACEMENT
+    # OMN-26815: the draft rule is the one condition added.
+    assert job.get("if") == "${{ !github.event.pull_request.draft }}", (
+        "a job-level if: leaves the context unminted"
+    )
 
 
 def test_retired_manifest_row_names_ticket_core_pr_and_replacement() -> None:

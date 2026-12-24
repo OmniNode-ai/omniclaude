@@ -45,7 +45,7 @@ def test_the_job_cannot_be_skipped() -> None:
     the umbrella would read as absent rather than as a refusal."""
     job = _job()
     assert "needs" not in job, "a failed dependency would skip this gate silently"
-    assert job.get("if") == "always()"
+    assert job.get("if") == "${{ !github.event.pull_request.draft && always() }}"
 
 
 def test_the_job_runs_the_whole_suite_and_no_less() -> None:

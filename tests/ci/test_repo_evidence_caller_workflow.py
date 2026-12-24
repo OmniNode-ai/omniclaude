@@ -82,7 +82,9 @@ def test_caller_workflow_shape() -> None:
     assert "verifier-version" not in job["with"], (
         "caller must not pass the verifier-version fallback"
     )
-    for key in ("steps", "secrets", "if", "name", "permissions"):
+    # OMN-26815: the draft rule is the one condition added.
+    assert job.get("if") == "${{ !github.event.pull_request.draft }}"
+    for key in ("steps", "secrets", "name", "permissions"):
         assert key not in job, f"caller job must not declare {key}"
     assert "secrets: inherit" not in text, "caller must not inherit secrets"
 

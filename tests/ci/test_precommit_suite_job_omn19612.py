@@ -128,7 +128,8 @@ def test_whole_tree_job_runs_this_pin_itself() -> None:
 
 def test_whole_tree_job_is_unconditional_and_fail_closed() -> None:
     job = _job()
-    assert "if" not in job
+    # OMN-26815: the draft rule is the one condition added.
+    assert job.get("if") == "${{ !github.event.pull_request.draft }}"
     assert "needs" not in job
     assert "continue-on-error" not in job
     for step in job["steps"]:

@@ -68,7 +68,7 @@ def test_the_job_exists_under_its_registered_name() -> None:
 def test_the_job_cannot_be_skipped() -> None:
     job = _job()
     assert "needs" not in job, "a failed dependency would skip this gate silently"
-    assert job.get("if") == "always()"
+    assert job.get("if") == "${{ !github.event.pull_request.draft && always() }}"
     for step in job["steps"]:
         assert "continue-on-error" not in step, step.get("name")
         assert "if" not in step, step.get("name")

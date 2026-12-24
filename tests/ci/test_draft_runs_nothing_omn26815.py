@@ -30,9 +30,8 @@ that would run on a draft fails here. To copy it into a repository:
 * GitHub counts a skipped required check as passed, so a job that carries a
   required name takes another name on a draft (``draft_name``). A
   reusable-workflow caller needs none: skipped, it never reports its
-  ``caller / job`` context. Where the job id is not the context, the
-  advisory-job gate cannot read a draft name: make the check a caller, or have
-  the summary job need it.
+  ``caller / job`` context.
+  The advisory-job gate and the skip-vector guard read the ready name.
 """
 
 from __future__ import annotations
@@ -357,21 +356,6 @@ def _findings(root: Path) -> str:
 def test_this_repository_follows_the_rule() -> None:
     assert list(REPO_ROOT.glob(".github/workflows/*.y*ml")), "no workflow read"
     assert check(REPO_ROOT) == []
-
-
-def test_a_draft_named_job_stays_readable_as_enforced() -> None:
-    """The advisory-job gate reads a job's id and literal name, not an expression.
-
-    A draft-named job whose id is not its context is therefore needed by the
-    refusing summary job of its own file, which is how that gate sees it.
-    """
-    for path in _workflows(REPO_ROOT):
-        jobs = _jobs(_compose(path))
-        summaries = [job for job in jobs.values() if job.refuses]
-        for job_id, job in jobs.items():
-            name = _text_of(job.fields, "name")
-            if name != ready_name(name) and job_id != ready_name(name):
-                assert any(job_id in s.needs for s in summaries), path.name
 
 
 def test_a_new_pull_request_workflow_without_the_rule_is_refused(

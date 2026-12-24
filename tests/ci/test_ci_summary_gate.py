@@ -2342,8 +2342,11 @@ class TestRuntimeProfilesRequired:
         root = Path(__file__).resolve().parents[2]
         workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
         job = workflow["jobs"]["runtime-profiles"]
-        assert job["name"] == "Runtime Profiles"
-        assert job["if"] == "always()"
+        assert (
+            str(job["name"]).rsplit("|| '", 1)[-1].removesuffix("' }}")
+            == "Runtime Profiles"
+        )
+        assert job["if"] == "${{ !github.event.pull_request.draft && always() }}"
         assert "needs" not in job
         assert "continue-on-error" not in job
         assert "Runtime Profiles" in GATE_JOBS

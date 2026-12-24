@@ -216,10 +216,13 @@ def test_every_other_caller_line_matches_the_merge_base(base_text: str) -> None:
     expected_job["with"]["check-timeout-seconds"] = head_job["with"][
         "check-timeout-seconds"
     ]
+    # OMN-26815: the caller is skipped on a draft.
+    expected_job["if"] = "${{ !github.event.pull_request.draft }}"
     assert head_job == expected_job
     expected = deepcopy(base)
     expected["jobs"]["repo-evidence"] = expected_job
-    expected[True] = {"pull_request": base[True]["pull_request_target"]}
+    expected[True] = {"pull_request": deepcopy(base[True]["pull_request_target"])}
+    expected[True]["pull_request"]["types"].append("converted_to_draft")
     assert head == expected
 
     head_s6, head_comments = comment_block(text, "# S6 cut-over (OMN-20074)")

@@ -110,7 +110,10 @@ def test_skill_job_still_exists_and_is_still_gated(job_id: str) -> None:
     assert job_id in gate_needs
     manifest = yaml.safe_load(REQUIRED_CHECKS.read_text(encoding="utf-8"))
     required = {g["name"] for g in manifest["gates"] if g["mode"] == "REQUIRED"}
-    assert jobs[job_id]["name"] in required | {"Skill Contract Validation"}
+    # OMN-26815: a draft-named job reports its second name once it is ready.
+    assert str(jobs[job_id]["name"]).rsplit("|| '", 1)[-1].removesuffix(
+        "' }}"
+    ) in required | {"Skill Contract Validation"}
 
 
 @pytest.mark.parametrize("hook_id", ["skill-contract-validation", "skill-hygiene"])
