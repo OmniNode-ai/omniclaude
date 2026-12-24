@@ -55,6 +55,11 @@ requirements:
     acceptance:
       - id: AC11
         statement: 'AC11: plugins/onex/hooks/capture_only_settings.json registers the prompt capture script on UserPromptSubmit and the capture hook on every other captured event, exactly as hooks.json gives them -- falsifier: uv run pytest tests/unit/hooks/test_capture_only_settings.py -q --no-cov -k "captures_its_prompt or hooks_json_derives" fails against the pre-change settings file'
+  - id: req-hook-drain-batch-limit
+    statement: The number of records the drainer publishes per listing of the journal is an argument, so a long backlog drains faster than events arrive.
+    acceptance:
+      - id: AC12
+        statement: 'AC12: with --batch-limit 500 one drain cycle publishes 500 queued records in order from one listing of the journal, and without it 200 -- falsifier: uv run pytest tests/unit/hooks/test_hook_emit_drainer.py -q --no-cov -k "batch_limit" fails against the pre-change drainer, which has no such argument'
 evidence_requirements:
   - kind: tests
     description: Selected configuration survives launchd rendering and missing overlays preserve the previous agent.
@@ -207,3 +212,11 @@ dod_evidence:
         check_value: uv run pytest tests/unit/hooks/test_capture_only_settings.py -q --no-cov
     binds_ac:
       - AC11
+  - id: dod-omn19513-batch-limit
+    description: One drain cycle over 501 queued records with a batch limit of 500 publishes the oldest 500 in order.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer.py -q --no-cov -k batch_limit
+    binds_ac:
+      - AC12

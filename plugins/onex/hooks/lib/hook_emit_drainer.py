@@ -842,6 +842,7 @@ def run(
     idle_poll_seconds: float,
     once: bool,
     preserve_backlog: bool = False,
+    batch_limit: int = DEFAULT_BATCH_LIMIT,
 ) -> int:
     lock = journal.SingletonLock(lock_path)
     if not lock.acquire():
@@ -928,7 +929,7 @@ def run(
                     )
                     return RELOAD_EXIT_CODE
             migrated, quarantined = migrate_legacy_journal(
-                journal_dir, limit=DEFAULT_BATCH_LIMIT
+                journal_dir, limit=batch_limit
             )
             if migrated or quarantined:
                 logger.info(
@@ -940,6 +941,7 @@ def run(
             published, failed, dead_lettered = drain_once(
                 journal_dir,
                 emitter,
+                batch_limit=batch_limit,
                 failure_counts=failure_counts,
                 refused_event_types=refused_event_types,
                 preserve_backlog=preserve_backlog,
@@ -1072,11 +1074,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--idle-poll-seconds", type=float, default=DEFAULT_IDLE_POLL_SECONDS
     )
-    parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Drain one batch and exit (used by tests and manual flushes).",
-    )
+    parser.add_argument("--once", action="store_true", help="Drain one batch and exit.")
+    # Every cycle lists the whole journal, so a larger batch drains a long backlog faster.
+    parser.add_argument("--batch-limit", type=int, default=DEFAULT_BATCH_LIMIT)
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument(
         "--preserve-backlog",
@@ -1086,10 +1086,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--log-file",
         default=None,
-        help=(
-            "Log to this file with size rotation. Default: when stderr is a "
-            "regular file (the launchd StandardErrorPath), rotate that file."
-        ),
+        help="Log here with size rotation. Default: stderr's file, if it is a file.",
     )
     parser.add_argument(
         "--log-max-mb",
@@ -1132,6 +1129,7 @@ def main(argv: list[str] | None = None) -> int:
             idle_poll_seconds=args.idle_poll_seconds,
             once=args.once,
             preserve_backlog=args.preserve_backlog,
+            batch_limit=args.batch_limit,
         )
     except Exception as exc:  # noqa: BLE001 -- a daemon must not die on a stray error
         logger.exception("drainer exiting on unexpected error: %s", exc)
