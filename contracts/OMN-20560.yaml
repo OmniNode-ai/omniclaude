@@ -38,7 +38,3 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/unit/ratchet_burndown/test_omn20560_baseline_only_shrinks.py -q -o addopts="
-    ac_bindings:
-      - label: AC3
-        criterion_hash: "sha256:e2a76fbdbe668a89f7e31ab44c906a032d8cf911d2bc63a504d2ff9b28c5038f"
-        proposed_by: lane=q-sprint-omn-20560
