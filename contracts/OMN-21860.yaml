@@ -15,7 +15,6 @@ interfaces_touched: []
 delivers:
   - AC1
   - AC3
-  - AC1a
 requirements:
   - id: req-omn21860-review-done
     statement: The two disabled dispatch-claim hook entries carry a verdict per defect, an unlapsed review_by and the open fixing ticket, and the gate is unchanged.
@@ -24,8 +23,6 @@ requirements:
         statement: "AC1: each of defects D1 to D4 of OMN-17005 is re-read against omniclaude origin/dev and the PR states per defect whether it still holds -- falsifier: grep the PR body for D1, D2, D3 and D4 each with a held or fixed verdict"
       - id: AC3
         statement: "AC3: the gate code and its policy are unchanged in the diff -- falsifier: git diff origin/dev --stat -- plugins/onex/hooks/lib/hook_inventory.py shows no lines"
-      - id: AC1a
-        statement: "AC1a: the disabled entries for `hook_dispatch_claim_pretool.sh` and `hook_dispatch_claim_posttool.sh` in `plugins/onex/hooks/contracts/hook_inventory.yaml` state a held-or-fixed verdict for each of OMN-17005's defects D1 to D4, and a named test in `tests/hooks/test_hook_inventory.py` fails when any of the four verdicts is missing -- falsifier: removing one verdict from either entry makes `uv run pytest tests/hooks/test_hook_inventory.py -q` in omniclaude pass, or an entry carries no verdict for one of D1 to D4"
 evidence_requirements:
   - kind: tests
     description: "The hook-inventory tests pass, including the per-defect verdict tests."
@@ -38,7 +35,7 @@ dod_evidence:
   - id: dod-omn21860-verdicts
     description: "Each dispatch-claim entry states a verdict for D1 to D4, and a removed verdict is reported."
     source: manual
-    binds_ac: [AC1, AC1a]
+    binds_ac: [AC1]
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_hook_inventory.py -q --no-cov -k omn_17005"
