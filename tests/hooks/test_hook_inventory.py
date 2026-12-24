@@ -677,6 +677,45 @@ def test_the_moved_dispatch_claim_rows_state_why_their_review_date_moved() -> No
     )
 
 
+_DISPATCH_CLAIM_SCRIPTS = (
+    "hook_dispatch_claim_pretool.sh",
+    "hook_dispatch_claim_posttool.sh",
+)
+
+
+def _missing_omn_17005_verdicts(reason: str) -> list[str]:
+    """Return labels D1-D4 that have no held/fixed verdict in *reason*."""
+    return [
+        label
+        for label in ("D1", "D2", "D3", "D4")
+        if not re.search(rf"\b{label} (held|fixed)\b", reason)
+    ]
+
+
+def test_dispatch_claim_disables_state_a_verdict_for_every_omn_17005_defect() -> None:
+    """OMN-21860: every dispatch-claim disabled hook carries a verdict for D1-D4."""
+    inventory = _LIB.load_inventory(_REPO_ROOT / _INVENTORY_REL)
+    disabled = {h.script: h for h in inventory.disabled}
+    for script in _DISPATCH_CLAIM_SCRIPTS:
+        entry = disabled[script]
+        missing = _missing_omn_17005_verdicts(entry.reason)
+        assert missing == [], f"{script} is missing OMN-17005 verdicts for: {missing}"
+
+
+@pytest.mark.parametrize("label", ["D1", "D2", "D3", "D4"])
+def test_a_removed_omn_17005_verdict_is_reported(label: str) -> None:
+    """OMN-21860: removing a verdict from a reason causes the helper to report it."""
+    inventory = _LIB.load_inventory(_REPO_ROOT / _INVENTORY_REL)
+    disabled = {h.script: h for h in inventory.disabled}
+    for script in _DISPATCH_CLAIM_SCRIPTS:
+        reason = disabled[script].reason
+        mutated = re.sub(rf"\b{label} (held|fixed)\b", "", reason)
+        result = _missing_omn_17005_verdicts(mutated)
+        assert result == [label], (
+            f"After removing {label} from {script}, expected [{label}] but got {result}"
+        )
+
+
 def test_deleting_a_disabled_script_fails_the_gate(
     mirror: Path, tmp_path: Path
 ) -> None:
