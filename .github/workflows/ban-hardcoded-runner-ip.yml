@@ -49,6 +49,7 @@ name: Ban Hardcoded Runner IP
 on:
   workflow_call:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
     paths:
       - '.github/workflows/**'
@@ -56,6 +57,7 @@ on:
 
 jobs:
   ban-hardcoded-runner-ip:
+    if: ${{ !github.event.pull_request.draft }}
     name: ban-hardcoded-runner-ip
     # OMNI_RUNNER_SELECTOR_V1 - a public caller defaults to ubuntu-latest; a private caller takes OMNI_TRUSTED_CI_RUNS_ON_JSON with no default, fork pull requests included
     # OMN-18205: the untrusted test is the FORK test, and only the fork test.

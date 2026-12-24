@@ -27,7 +27,7 @@ name: Required-Check Skip-Vector Guard
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
     types: [checks_requested]
   schedule:
@@ -52,5 +52,5 @@ jobs:
     # SKIPPED (which branch protection counts as passing) whenever the
     # schedule-triggered run's occ-preflight leg is anything other than a
     # clean success.
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     uses: ./.github/workflows/required-check-skip-guard-reusable.yml

@@ -19,6 +19,7 @@ on:
   push:
     branches: [main, develop, 'hotfix/**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev, develop]
   workflow_dispatch:
 
@@ -27,6 +28,7 @@ env:
 
 jobs:
   structure-validation:
+    if: ${{ !github.event.pull_request.draft }}
     name: Repository Structure Validation
     # Pure filesystem validation. Keep it hosted so runner saturation cannot
     # cancel the check and falsely fail the required standards aggregator.
@@ -63,6 +65,7 @@ jobs:
           echo "All required omniclaude directories present."
 
   agent-yaml-compliance:
+    if: ${{ !github.event.pull_request.draft }}
     name: Agent YAML Compliance
     # Filesystem-only validation. Keep it hosted so self-hosted runner saturation
     # cannot cancel the required standards aggregator.
@@ -112,6 +115,7 @@ jobs:
           echo "All agent YAMLs pass compliance checks."
 
   ecosystem-validation:
+    if: ${{ !github.event.pull_request.draft }}
     name: Ecosystem Integration Validation
     # Pure filesystem/JSON validation. Keep it hosted so runner saturation cannot
     # cancel the check and falsely fail the required standards aggregator.
@@ -184,6 +188,7 @@ jobs:
           "
 
   legacy-compatibility-check:
+    if: ${{ !github.event.pull_request.draft }}
     name: Legacy Compatibility Check
     # Pure filesystem validation. Keep it hosted so runner saturation cannot
     # cancel the check and falsely fail the required standards aggregator.
@@ -230,6 +235,7 @@ jobs:
           echo "Legacy compatibility check passed."
 
   pr-safety-enforcement:
+    if: ${{ !github.event.pull_request.draft }}
     name: PR Safety Mutation Surface Enforcement
     # Lightweight PR metadata policy check. Keep it hosted so cancellation storms
     # do not falsely fail the standards gate.
@@ -411,7 +417,7 @@ jobs:
   # ============================================================================
 
   omni-standards-gate:
-    name: Omni Standards Gate
+    name: ${{ github.event.pull_request.draft && 'Omni Standards Gate (draft, not run)' || 'Omni Standards Gate' }}
     # Result-reading aggregator only. Keep the required context hosted so it can
     # always post once its needs terminalize.
     runs-on: ubuntu-latest
@@ -422,7 +428,7 @@ jobs:
       - ecosystem-validation
       - legacy-compatibility-check
       - pr-safety-enforcement
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     steps:
       - name: Check standards results
         working-directory: ${{ github.workspace }}
@@ -479,6 +485,7 @@ jobs:
           echo "Omni Standards Gate PASSED"
 
   ci-naming-convention:
+    if: ${{ !github.event.pull_request.draft }}
     name: CI Naming Convention
     runs-on: >-
       ${{

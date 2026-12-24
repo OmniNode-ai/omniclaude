@@ -6,7 +6,7 @@ name: PR Title Check
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
 
 # OMN-19644: cancel only superseded pull request runs.
 concurrency:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   pr-title:
-    if: always()
+    if: ${{ !github.event.pull_request.draft && always() }}
     # OMN-20958: the decision moved out of the change-control repository's
     # pr-title-check-reusable.yml into omnimarket's node_pr_title_check_compute,
     # run here from a pinned omnimarket release. The job keeps the id `pr-title`
@@ -24,7 +24,7 @@ jobs:
     # `pr-title / check-title` does not move. The node prints the same lines and
     # exits 0 (admit) or 1 (refuse) as the old bash step; 2 is a malformed request.
     # No checkout: the decision reads only the event's title and author.
-    name: pr-title / check-title
+    name: ${{ github.event.pull_request.draft && 'pr-title / check-title (draft, not run)' || 'pr-title / check-title' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&

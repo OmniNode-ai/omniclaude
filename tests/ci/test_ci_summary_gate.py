@@ -1016,7 +1016,11 @@ class TestExternalContextCompleteness:
     @staticmethod
     def _workflow_job_names() -> set[str]:
         workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text())
-        return {job.get("name", key) for key, job in workflow["jobs"].items()}
+        # OMN-26815: a draft-named job is recorded under its ready name.
+        return {
+            str(job.get("name", key)).rsplit("|| '", 1)[-1].removesuffix("' }}")
+            for key, job in workflow["jobs"].items()
+        }
 
     @staticmethod
     def _job_name_snapshot() -> set[str]:
@@ -1355,7 +1359,9 @@ class TestExternalContextCompleteness:
             if "pull_request" not in triggers:
                 continue
             for key, job in workflow["jobs"].items():
-                name = job.get("name", key)
+                # OMN-26815: a draft-named job produces its ready name.
+                declared = str(job.get("name", key))
+                name = declared.rsplit("|| '", 1)[-1].removesuffix("' }}")
                 if "uses" in job:
                     producers.update(n for n in captured if n.startswith(name + " / "))
                 else:

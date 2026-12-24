@@ -31,6 +31,7 @@ on:
   push:
     branches: [main, dev, 'hotfix/**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -54,8 +55,8 @@ jobs:
     # a skipped job SATISFIES branch protection. Requiring this context without
     # `if: always()` would wire a silent-pass bypass into the very gate that
     # exists because the hook edge had no enforced rule.
-    if: always()
-    name: Hook Edge Lane Gate
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Hook Edge Lane Gate (draft, not run)' || 'Hook Edge Lane Gate' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&

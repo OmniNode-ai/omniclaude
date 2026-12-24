@@ -33,7 +33,7 @@ name: No Faked Boundary Gate
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -55,8 +55,8 @@ env:
 
 jobs:
   no-faked-boundary-gate:
-    if: always()
-    name: No Faked Boundary Gate
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'No Faked Boundary Gate (draft, not run)' || 'No Faked Boundary Gate' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&

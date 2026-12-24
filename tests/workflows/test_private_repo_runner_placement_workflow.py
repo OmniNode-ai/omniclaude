@@ -167,7 +167,8 @@ def test_hosted_refusal_regressions_run_in_ci_and_precommit() -> None:
     job = ci["jobs"]["refusal-surface"]
     assert job["name"] in GATE_JOBS
     assert job["name"] in STRICT_SUCCESS_JOBS
-    assert not job.get("if")
+    # OMN-26815: the draft rule is the one condition the job carries.
+    assert job.get("if") == "${{ !github.event.pull_request.draft }}"
     assert not job.get("continue-on-error")
     step = next(
         step

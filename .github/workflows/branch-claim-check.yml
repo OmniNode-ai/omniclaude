@@ -23,6 +23,7 @@ name: Branch Claim Check
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -37,6 +38,7 @@ permissions:
 
 jobs:
   branch-claim-check:
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/branch-claim-check-reusable.yml
     with:
       claim_source: file

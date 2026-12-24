@@ -7,7 +7,7 @@
 name: Main target guard
 on:
   pull_request:
-    types: [opened, edited, synchronize]
+    types: [opened, edited, synchronize, ready_for_review, converted_to_draft]
 
 # OMN-19644: cancel only superseded pull request runs.
 concurrency:
@@ -18,8 +18,8 @@ permissions:
   contents: read
 jobs:
   main-target-guard:
-    if: always()
-    name: main-target-guard
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'main-target-guard (draft, not run)' || 'main-target-guard' }}
     runs-on: >-
       ${{
 
