@@ -20,6 +20,7 @@ summary: >
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+delivers: [AC6]
 requirements:
   - id: req-omn22016-omniclaude-acs
     statement: The omniclaude-owned TC.11 acceptance criterion has a falsifiable, bound check.
@@ -74,3 +75,14 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_hook_inventory_additive_rows_omn22016.py -q --no-cov"
+
+  - id: dod-omn22016-ac6-deadline-rows
+    binds_ac: [AC6]
+    description: >-
+      A row with a deadline and no profile passes with a matching entry, and is a finding when its deadline
+      differs or is absent or it gains a profile or latency budget. An entry with no time bound fails to load.
+    source: manual
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_hook_inventory_additive_rows_omn22016.py -k 'deadline_row or no_time_bound' -q --no-cov"

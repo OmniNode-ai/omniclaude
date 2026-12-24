@@ -13,7 +13,13 @@ from typing import Any
 
 import pytest
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -51,19 +57,32 @@ class _Canary(BaseModel):
 
 
 class _Entry(BaseModel):
-    """One additive_bindings entry: a missing typed field is a validation error naming it."""
+    """One additive_bindings entry: a missing typed field is a validation error naming it.
+
+    A context package row is bounded by its profile's latency budget. A row with no package
+    (session_recovery) names no profile and is bounded by its own deadline instead.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     binding: str = Field(min_length=1)
     event: str = Field(min_length=1)
-    profile: str = Field(min_length=1)
-    latency_budget_ms: int = Field(gt=0)
+    profile: str | None = Field(default=None, min_length=1)
+    latency_budget_ms: int | None = Field(default=None, gt=0)
+    deadline_ms: int | None = Field(default=None, gt=0)
     owner: str = Field(min_length=1)
     reason: str = Field(min_length=1)
     review_by: date
     restoration: _Restoration
     canary: _Canary
+
+    @model_validator(mode="after")
+    def _exactly_one_time_bound(self) -> _Entry:
+        if (self.profile is None) != (self.latency_budget_ms is None):
+            raise ValueError("profile and latency_budget_ms are declared together")
+        if (self.latency_budget_ms is None) == (self.deadline_ms is None):
+            raise ValueError("declare either latency_budget_ms or deadline_ms")
+        return self
 
 
 class _Finding(BaseModel):
@@ -117,7 +136,7 @@ def check_additive_inventory(
                 )
             )
             continue
-        for field, declared_value, actual in (
+        compared: list[tuple[str, object, object]] = [
             ("event", entry.event, row.get("hook_event")),
             ("profile", entry.profile, row.get("profile")),
             (
@@ -125,7 +144,10 @@ def check_additive_inventory(
                 entry.latency_budget_ms,
                 row.get("latency_budget_ms"),
             ),
-        ):
+        ]
+        if entry.deadline_ms is not None or row.get("latency_budget_ms") is None:
+            compared.append(("deadline_ms", entry.deadline_ms, row.get("deadline_ms")))
+        for field, declared_value, actual in compared:
             if declared_value != actual:
                 findings.append(
                     _Finding(
@@ -264,6 +286,56 @@ def test_hook_inventory_additive_rows_an_entry_that_disagrees_with_its_row_is_a_
         (Code.ENTRY_ROW_MISMATCH, "agent_spawn"),
         (Code.ENTRY_ROW_MISMATCH, "per_prompt"),
     ]
+
+
+def _recovery_contract(tmp_path: Path, **overrides: object) -> Path:
+    """A row with a deadline and no profile, the shape of session_recovery."""
+    row: dict[str, object] = {
+        "name": "session_recovery",
+        "kind": "additive",
+        "hook_event": "SessionStart",
+        "deadline_ms": 8000,
+    }
+    row.update(overrides)
+    path = tmp_path / "recovery-contract.yaml"
+    path.write_text(
+        yaml.safe_dump({"client_bindings": {"claude_code": {"bindings": [row]}}})
+    )
+    return path
+
+
+def test_hook_inventory_additive_rows_a_deadline_row_has_a_passing_entry(
+    tmp_path,
+) -> None:
+    assert _check(_recovery_contract(tmp_path)).findings == ()
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"deadline_ms": 9000},
+        {"deadline_ms": None},
+        {"latency_budget_ms": 500},
+        {"profile": "per_prompt"},
+    ],
+)
+def test_hook_inventory_additive_rows_a_deadline_row_that_disagrees_is_a_finding(
+    tmp_path, override: dict[str, object]
+) -> None:
+    contract = _recovery_contract(tmp_path, **override)
+    assert [(f.code, f.binding) for f in _check(contract).findings] == [
+        (Code.ENTRY_ROW_MISMATCH, "session_recovery")
+    ]
+
+
+def test_hook_inventory_additive_rows_an_entry_with_no_time_bound_fails(
+    tmp_path,
+) -> None:
+    text = INVENTORY.read_text(encoding="utf-8")
+    path = tmp_path / "hook_inventory.yaml"
+    path.write_text(text.replace("    deadline_ms: 8000\n", ""), encoding="utf-8")
+    with pytest.raises(ValidationError, match="latency_budget_ms or deadline_ms"):
+        _check(_recovery_contract(tmp_path), inventory=path)
 
 
 def test_hook_inventory_additive_rows_a_lapsed_review_date_is_a_finding(

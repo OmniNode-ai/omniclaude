@@ -1751,19 +1751,20 @@ disabled_hooks:
   - script: "pre_tool_use_model_router.sh"
     owner: "omniclaude hooks lane"
     reason: >
-      Verdict OMN-18531: declare-dark. Fails the non-violation control: a
-      benign Read of README.md exits 2 with `Task complexity 0.10 is below
-      threshold 0.70`. model_router_hook.yaml ships mode: enforce and lists
-      Read, Grep and Glob in implementation_tools, while the header documents
-      exit 2 as enforce mode only.
+      Verdict OMN-18531: declare-dark. model_router_hook.yaml ships mode:
+      advisory and lists Bash, Edit and Write in implementation_tools, so as
+      shipped the script refuses nothing. Controls under OMN-19052, by absolute
+      path with ENFORCEMENT_MODE and MODEL_ROUTER_MODE unset: non-violation
+      Read README.md exit 0 on the shipped config; Edit README.md exit 0 with
+      an advisory warning on the shipped config; violation Edit README.md exit
+      2 with mode: enforce set in a copy of the config.
     review_by: "2026-12-31"
     restoration:
       kind: "re_register"
       reenable_ticket: "OMN-19052"
       action: >
-        Re-register only under OMN-19052, which sets mode: advisory (or
-        drops the read-only tools) and re-derives the threshold against the
-        current delegation route.
+        Re-register as advisory. Before any mode: enforce, re-derive
+        delegation_threshold against the current delegation route.
 
   - script: "pre_tool_use_pipeline_gate.sh"
     owner: "omniclaude hooks lane"
@@ -2281,8 +2282,8 @@ unregistered_scripts:
 # cannot see it. This section is its inventory (OMN-22016, plan task TC.11). Every additive
 # row needs an entry with the typed fields a deliberate disable carries (owner, reason,
 # review_by, restoration with a re-enable ticket) plus the canary that falsifies it. The gate
-# fails on a row with no entry, an entry that disagrees with its row on event, profile or
-# latency budget, an entry past its review_by, and (at load) an entry missing any field.
+# fails on a row with no entry, an entry that disagrees with its row on event, profile,
+# latency budget or, for a row with no profile, deadline, an entry past its review_by, and (at load) an entry missing any field.
 # An entry whose row the installed omnimarket does not yet declare is not a finding.
 additive_bindings:
   - binding: "session_start"
@@ -2341,6 +2342,24 @@ additive_bindings:
       expect: >
         With the server-side enabled list empty the per_prompt call is answered none and the
         hook prints nothing; run in omnimarket, tests/nodes/node_claude_code_hook_adapter_effect.
+
+  - binding: "session_recovery"
+    event: "SessionStart"
+    deadline_ms: 8000
+    owner: "omniclaude hooks lane"
+    reason: >
+      Additive SessionStart row for recovery after a compaction. It names no context package profile, so its deadline bounds it. It is keyed on the session's opt-in marker: an unmarked session publishes nothing, and a marked one gets the recovery block or one failure line naming the manual process. The adapter contract records that the orchestrator node does not yet subscribe the command topic, so a live call answers with the failure line until it does.
+    review_by: "2027-02-15"
+    restoration:
+      kind: "promote"
+      reenable_ticket: "OMN-27486"
+      action: >
+        Subscribe node_session_recovery_orchestrator to the session-recovery command topic and prove one marked session receives the recovery block before the row is relied on.
+    canary:
+      command: "uv run pytest -k recovery_route_silent_without_marker"
+      expect: >
+        A session with no opt-in marker publishes nothing and the hook prints nothing; run in
+        omnimarket, tests/nodes/node_claude_code_hook_adapter_effect.
 
 
 # ---------------------------------------------------------------------------
