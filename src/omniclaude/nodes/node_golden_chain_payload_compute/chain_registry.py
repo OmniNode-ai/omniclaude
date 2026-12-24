@@ -181,7 +181,7 @@ GOLDEN_CHAIN_METADATA: tuple[ModelChainMetadata, ...] = (
             },
             {
                 "name": "inference_response",
-                "handler": "node_llm_delegation_call_effect.HandlerInferenceIntent",
+                "handler": "node_llm_delegation_call_effect.HandlerTenantInferenceIntent",
                 "topic": TopicBase.DELEGATION_INFERENCE_RESPONSE,
             },
             {
@@ -239,12 +239,12 @@ GOLDEN_CHAIN_METADATA: tuple[ModelChainMetadata, ...] = (
         stages=(
             {
                 "name": "inference_request",
-                "handler": "node_llm_delegation_call_effect.HandlerInferenceIntent",
+                "handler": "node_llm_delegation_call_effect.HandlerTenantInferenceIntent",
                 "topic": TopicBase.DELEGATION_INFERENCE_REQUEST,
             },
             {
                 "name": "inference_response",
-                "handler": "node_llm_delegation_call_effect.HandlerInferenceIntent",
+                "handler": "node_llm_delegation_call_effect.HandlerTenantInferenceIntent",
                 "topic": TopicBase.DELEGATION_INFERENCE_RESPONSE,
             },
         ),
