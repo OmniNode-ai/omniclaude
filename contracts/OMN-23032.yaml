@@ -6,18 +6,18 @@ title: "The session-start sync line says which clones it checked"
 summary: >-
   The line read "clones/venv: in sync" while registry clones were hundreds of commits behind. The reconciler
   behind it reads the deploy-source clones only. The line now says so. Refreshing the other clones is not
-  part of this change and no criterion of the ticket is delivered by it.
+  part of this change.
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
-delivers: []
+delivers: [AC5]
 requirements:
   - id: req-omn23032-session-line-scope
     statement: "A session start never reports clones in sync that nothing read."
     acceptance:
-      - id: "AC1"
+      - id: "AC5"
         statement: |-
-          AC1: a detached, dirty or behind canonical clone is repaired by the sync with no lane action -- not delivered here
+          AC5: the session-start workspace status names which clones it checked and never reports in sync for a clone nothing read -- falsifier: uv run pytest tests/hooks/test_workspace_reconcile.py -q -k which_clones, failing at the merge base
 evidence_requirements:
   - kind: tests
     description: "The session line test passes on the branch and fails at the merge base."
@@ -30,6 +30,7 @@ dod_evidence:
   - id: dod-omn23032-session-line-scope
     description: "The in sync line names what it checked and what it did not."
     source: manual
+    binds_ac: [AC5]
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_workspace_reconcile.py -q --no-cov -k which_clones
