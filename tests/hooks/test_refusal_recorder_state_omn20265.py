@@ -307,3 +307,30 @@ def test_recorder_state_not_committed_without_row_fallback(
     assert capsys.readouterr().err.strip()
     assert sorted(tmp_path.rglob("*")) == before
     assert run.call_count == (1 if failure in ("append", "start") else 0)
+
+
+def test_recorder_unset_state_dir_fallback_without_registry_refuses(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """With no state directory and no registry, the fallback writer refuses loudly."""
+    run = Mock(return_value=Mock(returncode=0))
+    monkeypatch.setattr(fallback.subprocess, "run", run)
+
+    result = fallback.write_fallback_row(
+        SimpleNamespace(
+            guard="g",
+            reason="r",
+            detail="d",
+            hooks_lib="",
+            import_error="boom",
+            interpreters=("python3",),
+        ),
+        {"HOME": str(tmp_path)},
+    )
+
+    assert result != 0
+    assert "OMNI_HOME" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+    run.assert_not_called()
