@@ -8,12 +8,16 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 pytestmark = pytest.mark.unit
 
+from omniclaude.nodes.node_hook_refusal_record_effect.handlers import (
+    handler_hook_refusal_fallback as fallback,
+)
 from omniclaude.nodes.node_hook_refusal_record_effect.handlers import (
     handler_hook_refusal_record as recorder,
 )
@@ -264,3 +268,69 @@ def test_decide_row_supplies_normalizer_facts(
         timestamp="2026-10-09T06:00:00Z",
     )
     assert row.key
+
+
+@pytest.mark.parametrize("failure", ["append", "start", "project", "registry"])
+def test_recorder_state_not_committed_without_row_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failure: str,
+) -> None:
+    """The fallback writer reports a row it could not append, and keeps no state."""
+    project = tmp_path / "writer-project"
+    project.mkdir()
+    if failure != "project":
+        (project / "pyproject.toml").write_text("")
+    env = {"OMNI_HOME": str(tmp_path), "OMNIBASE_INTERNAL_HOME": str(project)}
+    if failure == "registry":
+        del env["OMNI_HOME"]
+    run = Mock(return_value=Mock(returncode=42))
+    if failure == "start":
+        run.side_effect = FileNotFoundError("uv")
+    monkeypatch.setattr(fallback.subprocess, "run", run)
+    before = sorted(tmp_path.rglob("*"))
+
+    result = fallback.write_fallback_row(
+        SimpleNamespace(
+            guard="g",
+            reason="r",
+            detail="d",
+            hooks_lib="",
+            import_error="boom",
+            interpreters=("python3",),
+        ),
+        env,
+    )
+
+    assert result != 0
+    assert capsys.readouterr().err.strip()
+    assert sorted(tmp_path.rglob("*")) == before
+    assert run.call_count == (1 if failure in ("append", "start") else 0)
+
+
+def test_recorder_unset_state_dir_fallback_without_registry_refuses(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """With no state directory and no registry, the fallback writer refuses loudly."""
+    run = Mock(return_value=Mock(returncode=0))
+    monkeypatch.setattr(fallback.subprocess, "run", run)
+
+    result = fallback.write_fallback_row(
+        SimpleNamespace(
+            guard="g",
+            reason="r",
+            detail="d",
+            hooks_lib="",
+            import_error="boom",
+            interpreters=("python3",),
+        ),
+        {"HOME": str(tmp_path)},
+    )
+
+    assert result != 0
+    assert "OMNI_HOME" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+    run.assert_not_called()
