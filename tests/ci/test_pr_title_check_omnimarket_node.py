@@ -52,7 +52,14 @@ def test_job_keeps_the_required_context_name() -> None:
     assert str(job["name"]).rsplit("|| '", 1)[-1].removesuffix("' }}") == CONTEXT
     assert job["if"] == "${{ !github.event.pull_request.draft && always() }}"
     triggers = _workflow()[True]["pull_request"]["types"]
-    assert triggers == ["opened", "edited", "synchronize", "reopened"]
+    assert triggers == [
+        "opened",
+        "edited",
+        "synchronize",
+        "reopened",
+        "ready_for_review",
+        "converted_to_draft",
+    ]
 
 
 def test_job_runs_the_node_from_a_pinned_omnimarket_release() -> None:

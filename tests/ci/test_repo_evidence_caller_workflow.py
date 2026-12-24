@@ -61,6 +61,7 @@ def test_caller_workflow_shape() -> None:
         "reopened",
         "edited",
         "ready_for_review",
+        "converted_to_draft",
     ], "caller must cover the declared PR activity types"
     assert data["permissions"] == {"contents": "read", "pull-requests": "read"}, (
         "caller permissions must be exactly contents: read and pull-requests: read"

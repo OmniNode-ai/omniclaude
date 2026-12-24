@@ -92,7 +92,8 @@ def test_replacement_gate_reports_on_every_pull_request() -> None:
     workflow = yaml.safe_load(PIN_GATE_YML.read_text(encoding="utf-8"))
     triggers = workflow.get("on", workflow.get(True))
     assert isinstance(triggers, dict)
-    assert triggers["pull_request"] in (None, {}), (
+    # OMN-26815: activity types are named; no filter narrows what is judged.
+    assert set(triggers["pull_request"] or {}) <= {"types"}, (
         "a paths filter leaves the context unminted"
     )
     (job,) = workflow["jobs"].values()
