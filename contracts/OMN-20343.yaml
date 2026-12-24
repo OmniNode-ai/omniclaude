@@ -1,0 +1,37 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-20343
+title: A secret-leak or done-flip hook refusal row says what was refused
+summary: >-
+  The done-flip refusal puts the rule name and the unresolved citation first, so the cut ledger row keeps both.
+  The constant-detail test also reads chained hook_record_refusal calls. AC1, AC3 and AC4 already hold on
+  dev and are not claimed here.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC2
+requirements:
+  - id: req-omn20343-refusal-detail
+    statement: A hook refusal row names what was refused.
+    acceptance:
+      - id: AC2
+        statement: 'AC2: a done-flip refusal writes a ledger row whose detail names the failing evidence rule and the citation it could not resolve -- falsifier: uv run pytest tests/hooks -k done_flip_refusal_detail_names_rule'
+evidence_requirements:
+  - kind: tests
+    description: The refusal detail tests pass at the head.
+    command: uv run pytest tests/hooks/test_refusal_details_omn20343.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn20343-ac2
+    description: AC2. The selected tests in the refusal detail file pass at the head.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_refusal_details_omn20343.py -k done_flip_refusal_detail_names_rule -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
