@@ -209,7 +209,7 @@ dod_evidence:
     source: manual
     checks:
       - check_type: test_passes
-        check_value: uv run pytest tests/unit/hooks/test_capture_only_settings.py -q --no-cov -k captures_its_prompt
+        check_value: uv run pytest tests/unit/hooks/test_capture_only_settings.py -q --no-cov -k "captures_its_prompt or exports_another_plugins_root"
     binds_ac:
       - AC11
   - id: dod-omn19513-batch-limit

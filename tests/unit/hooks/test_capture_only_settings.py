@@ -18,6 +18,8 @@ The file is derived from ``hooks.json``, never maintained beside it. These tests
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -37,9 +39,11 @@ _CAPTURE_SCRIPTS = (_CAPTURE_SCRIPT, _PROMPT_SCRIPT)
 # without the clone, or an unset root, makes the hook drain stdin and exit 0. The session is put
 # in the "full" mode explicitly because a worker's working directory is not under the registry
 # root, which the mode resolver reads as "lite" and journals nothing.
+# CLAUDE_PLUGIN_ROOT is emptied because a worker exports another plugin's root there; the script
+# then looked for its own files under that plugin, found none and exited 0 (OMN-19513).
 def _command(script: str) -> str:
     return (
-        'bash -c \'[ -n "$0" ] && [ -f "$0" ] && OMNICLAUDE_MODE=full exec bash "$0" '
+        'bash -c \'[ -n "$0" ] && [ -f "$0" ] && OMNICLAUDE_MODE=full CLAUDE_PLUGIN_ROOT= exec bash "$0" '
         "|| { cat >/dev/null; exit 0; }' \"${OMNI_HOME:-/nonexistent}/"
         f'omniclaude/plugins/onex/hooks/scripts/{script}"'
     )
@@ -113,6 +117,32 @@ def test_a_worker_captures_its_prompt() -> None:
     assert [h["command"] for g in hooks["UserPromptSubmit"] for h in g["hooks"]] == [
         _command(_PROMPT_SCRIPT)
     ]
+
+
+def test_a_worker_that_exports_another_plugins_root_still_runs_the_capture_script(
+    tmp_path: Path,
+) -> None:
+    """A lab lane ran 10 tool calls with these hooks registered and recorded none (OMN-19513)."""
+    scripts = tmp_path / "omniclaude/plugins/onex/hooks/scripts"
+    scripts.mkdir(parents=True)
+    (scripts / _CAPTURE_SCRIPT).write_text(
+        'echo "root=${CLAUDE_PLUGIN_ROOT:-own}"\n', encoding="utf-8"
+    )
+    hooks = json.loads(_SETTINGS.read_text(encoding="utf-8"))["hooks"]
+    done = subprocess.run(
+        ["bash", "-c", hooks["PreToolUse"][0]["hooks"][0]["command"]],
+        env={
+            "PATH": os.environ["PATH"],
+            "OMNI_HOME": str(tmp_path),
+            "CLAUDE_PLUGIN_ROOT": "/another/plugin",
+        },
+        input="{}",
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert done.stdout == "root=own\n"
 
 
 def test_a_capture_registration_the_file_lacks_is_caught() -> None:
