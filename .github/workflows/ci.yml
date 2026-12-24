@@ -121,6 +121,9 @@ jobs:
         run: uv run pytest tests/hooks/test_refusal_surface_omn18983.py -q --no-cov
       - name: Verify the web-fetch agent exemption (OMN-26996)
         run: uv run pytest tests/hooks/test_web_fetch_agent_exemption.py tests/hooks/test_workflow_model_guard.py -k "web_fetch or exemption" -q --no-cov
+      # OMN-19922: paired with the omnidash-lab-dev-tick pre-commit hook.
+      - name: Verify the Lab dev server tick (OMN-19922)
+        run: uv run pytest tests/scripts/test_omnidash_lab_dev_tick.py -q --no-cov
       - name: Verify documentation recurrence gate (OMN-17427)
         run: uv run pytest tests/scripts/test_kb_doc_gate.py -q --no-cov
       # OMN-17427: paired with the private-runner-placement-refusals hook.

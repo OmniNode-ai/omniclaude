@@ -1280,6 +1280,15 @@ repos:
         stages: [pre-commit]
         files: ^(scripts/launchd/.*\.plist|scripts/tick-bundle-install\.sh|tests/scripts/test_launchd_plists_well_formed\.py)$
 
+      # OMN-19922. SYNC with the ci.yml step 'Verify the Lab dev server tick'.
+      - id: omnidash-lab-dev-tick
+        name: Lab dev server tick serves an owned checkout (OMN-19922)
+        entry: bash scripts/uv-run-worktree-safe.sh pytest tests/scripts/test_omnidash_lab_dev_tick.py -q --no-cov
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^(scripts/omnidash-lab-dev-tick\.sh|scripts/tick-bundle-(un)?install\.sh|tests/scripts/test_omnidash_lab_dev_tick\.(sh|py))$
+
       # --------------------------------------------------------------------------
       # Migration Freeze Check - Block new migrations during DB-per-repo refactor
       # Scope: Only triggers when migration files or .migration_freeze change
