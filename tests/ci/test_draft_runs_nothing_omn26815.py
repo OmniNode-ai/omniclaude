@@ -36,7 +36,10 @@ that would run on a draft fails here. To copy it into a repository:
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -440,3 +443,52 @@ def test_a_repository_without_a_refusing_job_is_refused(tmp_path: Path) -> None:
     assert check(tmp_path) == [
         "exactly one job must hold the draft-refusal step; found 0"
     ]
+
+
+def _ready_rows(tmp_path: Path, rows: list[dict[str, str]], since: str) -> list[str]:
+    """Run the CI Summary poller's own row filter over ``rows``."""
+    doc = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text("utf-8"))
+    (step,) = [
+        step
+        for step in doc["jobs"]["ci-summary"]["steps"]
+        if "check_runs.json" in str(step.get("run"))
+    ]
+    assert step["env"]["PR_READY_SINCE"] == (
+        "${{ github.event.action == 'ready_for_review' && "
+        "github.event.pull_request.updated_at || '' }}"
+    )
+    (command,) = [
+        line.strip()
+        for line in step["run"].splitlines()
+        if "check_runs_raw.ndjson > check_runs.json" in line
+    ]
+    (tmp_path / "check_runs_raw.ndjson").write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+    )
+    subprocess.run(
+        ["bash", "-euc", command],
+        cwd=tmp_path,
+        env={"PATH": os.environ["PATH"], "PR_READY_SINCE": since},
+        check=True,
+    )
+    kept = json.loads((tmp_path / "check_runs.json").read_text("utf-8"))
+    return [row["name"] for row in kept]
+
+
+@pytest.mark.parametrize("since", ["2026-12-24T07:00:00Z", ""])
+def test_the_summary_does_not_judge_rows_a_draft_run_left(
+    tmp_path: Path, since: str
+) -> None:
+    before, after = "2026-12-24T06:53:00Z", "2026-12-24T07:05:00Z"
+    rows = [
+        {"name": draft_name("Gate"), "conclusion": "skipped", "completed_at": before},
+        {"name": "old skip", "conclusion": "skipped", "completed_at": before},
+        {"name": "new skip", "conclusion": "skipped", "completed_at": after},
+        {"name": "old red", "conclusion": "failure", "completed_at": before},
+        {"name": "running", "conclusion": None, "completed_at": None},
+    ]
+    # The raw draft name never names a ready run's row, so it goes on every event.
+    expected = ["new skip", "old red", "running"]
+    if not since:
+        expected = ["old skip", *expected]
+    assert _ready_rows(tmp_path, rows, since) == expected

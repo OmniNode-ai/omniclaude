@@ -6500,6 +6500,10 @@ jobs:
           # Declared explicitly rather than read from the runner's ambient
           # GITHUB_EVENT_NAME so a test can read the wiring off this file.
           EVENT_NAME: ${{ github.event_name }}
+          # OMN-26815: a draft run leaves a skipped row for every job. On the
+          # ready run those rows are older than this and are not judged.
+          PR_READY_SINCE: >-
+            ${{ github.event.action == 'ready_for_review' && github.event.pull_request.updated_at || '' }}
           # Bounded poll window (minutes) — kept under the run-cancel window so
           # the required context always reaches a terminal state first.
           DEADLINE_MINUTES: "90"
@@ -6553,7 +6557,9 @@ jobs:
             if gh api --paginate \
                 "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs?per_page=20" \
                 --jq '.check_runs[]' > check_runs_raw.ndjson 2>/dev/null; then
-              jq -s '.' check_runs_raw.ndjson > check_runs.json
+              # OMN-26815: drop draft-era skips. A row named by an unevaluated
+              # expression is a draft-named job that was skipped.
+              jq -s --arg since "${PR_READY_SINCE}" 'map(select((.conclusion == "skipped" and ((.name | contains("$" + "{{")) or ((.completed_at // $since) < $since))) | not))' check_runs_raw.ndjson > check_runs.json
             else
               echo 'null' > check_runs.json
             fi

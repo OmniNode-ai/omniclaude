@@ -73,4 +73,4 @@ jobs:
 
         What it does NOT prove (OMN-15362 residuals, unchanged):
         - merge-path identity — OnexBot has `contents: read`, so `mergedBy` is still `jonahgabriel`
-        - OCC PR-author identity on the `.201` bus path — no App key on that host
+        - OCC PR-author identity on the lab bus path — no App key on that host

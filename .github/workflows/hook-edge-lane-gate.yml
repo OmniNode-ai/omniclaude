@@ -5,7 +5,7 @@ name: Hook Edge Lane Gate
 
 # OMN-17204. Blocking gate on the hook edge's bus lane policy.
 #
-# The hook edge had no declared lane: which .201 broker a *_bus_mirror.sh
+# The hook edge had no declared lane: which lab broker a *_bus_mirror.sh
 # published to was settled per invocation by shell sourcing order between
 # ~/.omnibase/.env, ~/.claude/settings.json and the mac-dev overlay -- three
 # surfaces, three answers. That produced three wrong conclusions (OMN-16162
