@@ -7,26 +7,17 @@ title: "The model router ships advisory, and its dark verdict records the contro
 summary: >-
   The advisory default and the read-only tool removal are already on dev. This change corrects the hook-inventory row that still described the earlier shipped config, records the controls there, and tests the row against the wrapper.
 delivers:
-  - AC1
   - AC2
-  - AC3
-  - AC4
   - AC5
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
 requirements:
   - id: req-omn19052-router-mode
-    statement: The router's shipped mode, its prose, its tool list and its dark verdict agree with what the script does.
+    statement: The router's dark verdict records the controls the wrapper produces.
     acceptance:
-      - id: AC1
-        statement: "AC1: the shipped `mode` in `plugins/onex/hooks/config/model_router_hook.yaml` and the claims at `pre_tool_use_model_router.sh:12`, `model_router_hook.py:7` and `model_router_hook.py:16` agree -- falsifier: reading those three locations and the config shows any of them calling enforce opt-in while the config ships `mode: enforce`, or the reverse."
       - id: AC2
         statement: "AC2: the settled mode is proven by two recorded controls run by absolute path with `ENFORCEMENT_MODE` and `MODEL_ROUTER_MODE` unset -- falsifier: the record holds only the benign `Read` payload or only a payload the router blocks, or either case lacks its exit code."
-      - id: AC3
-        statement: "AC3: `Read`, `Grep` and `Glob` are removed from `implementation_tools`, or the decision to keep them is written down with its reason -- falsifier: the config still lists them with no comment or test stating why, and the `Read` payload on `README.md` still exits 2."
-      - id: AC4
-        statement: "AC4: the wrapper documents no mode condition it does not implement -- falsifier: `pre_tool_use_model_router.sh` still says `enforce mode only` while lines 80-85 forward the Python verdict with no mode check."
       - id: AC5
         statement: "AC5: [OMN-18531](https://linear.app/omninode/issue/OMN-18531) records no register verdict for this script while it fails the non-violation control -- falsifier: the verdict registry holds a register verdict for `pre_tool_use_model_router.sh` with no recorded passing non-violation control."
 evidence_requirements:
@@ -38,15 +29,6 @@ emergency_bypass:
   justification: ""
   follow_up_ticket_id: ""
 dod_evidence:
-  - id: dod-omn19052-mode
-    description: The shipped config is advisory, matching the module default.
-    source: manual
-    binds_ac:
-      - AC1
-    checks:
-      - check_type: test_passes
-        check_value: uv run pytest tests/unit/hooks/test_model_router_hook.py -q --no-cov -k shipped_mode_matches_module_default
-        cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn19052-controls
     description: A refused payload exits 2 under explicit enforce and an allowed payload exits 0, through the shell wrapper.
     source: manual
@@ -55,24 +37,6 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/unit/hooks/test_model_router_hook.py -q --no-cov -k "explicit_enforcement_controls or inventory_verdict"
-        cwd: ${OMNI_HOME}/omniclaude
-  - id: dod-omn19052-read-only
-    description: Read, Grep and Glob are outside the shipped implementation tools and pass the wrapper.
-    source: manual
-    binds_ac:
-      - AC3
-    checks:
-      - check_type: test_passes
-        check_value: uv run pytest tests/unit/hooks/test_model_router_hook.py -q --no-cov -k "excludes_read_only or allows_read_only"
-        cwd: ${OMNI_HOME}/omniclaude
-  - id: dod-omn19052-wrapper-claim
-    description: The wrapper no longer documents exit 2 as enforce mode only.
-    source: manual
-    binds_ac:
-      - AC4
-    checks:
-      - check_type: command
-        check_value: "test -f plugins/onex/hooks/scripts/pre_tool_use_model_router.sh && ! grep -q 'enforce mode only' plugins/onex/hooks/scripts/pre_tool_use_model_router.sh"
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn19052-verdict
     description: The dark verdict records a passing non-violation control that the wrapper reproduces.
