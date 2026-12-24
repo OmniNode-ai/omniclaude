@@ -62,6 +62,16 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c '[ -n \"$0\" ] && [ -f \"$0\" ] && OMNICLAUDE_MODE=full exec bash \"$0\" || { cat >/dev/null; exit 0; }' \"${OMNI_HOME:-/nonexistent}/omniclaude/plugins/onex/hooks/scripts/user_prompt_submit_bus_mirror.sh\""
+          }
+        ]
+      }
+    ],
     "PostToolUseFailure": [
       {
         "matcher": ".*",
