@@ -57,3 +57,15 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run --frozen pytest tests/ci/test_ci_summary_check_modes_omn23029.py -q --no-cov -p no:randomly -k 'fails_closed or overlay_does_not_declare'
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn23029-branch-claim-record-neutral
+    description: >-
+      The record-only branch-claim / work-ledger check at neutral passes the sweep and is named as advisory, and the same check at failure still fails. Without the overlay entry the neutral case fails.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest tests/ci/test_ci_summary_check_modes_omn23029.py -q --no-cov -p no:randomly -k 'branch_claim_record'
+        cwd: ${OMNI_HOME}/omniclaude
+delivers:
+  - AC2
