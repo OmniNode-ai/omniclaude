@@ -1,0 +1,56 @@
+schema_version: "1.0.0"
+ticket_id: OMN-19922
+title: CI runs the Lab dev server tick regression
+summary: >-
+  The tick-bundle agent that serves the Lab dev server is already on dev (omniclaude #2395 and #2928), and no CI job
+  ran its shell regression. A pytest wrapper, a CI Summary step and a pre-commit hook now run it. The acceptance
+  statements below are the ticket's restated lines of 2026-12-15. The ticket still carries the first lines of AC1 and
+  AC2 above them, which describe the design that #2928 replaced; this contract does not claim those first lines.
+  AC3 (the live serve on the lab Mac) is not delivered here and stays open on the ticket.
+delivers:
+  - AC1
+  - AC2
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn19922-lab-dev-tick
+    statement: The Lab dev server is a durable tick-bundle agent, and CI checks its tick script.
+    acceptance:
+      - id: AC1
+        statement: |-
+          AC1: `ai.omninode.omnidash-lab-dev` is a tick-bundle agent ([tick-bundle-install.sh](<http://tick-bundle-install.sh>) and the uninstaller) that serves a checkout it owns under its state directory, moved to the canonical `$OMNI_HOME/omnidash` clone's origin/dev ref, never a worktree, and writes no git state in the canonical clone -- falsifier: `bash tests/scripts/test_omnidash_lab_dev_tick.sh` in omniclaude fails, including its check that the canonical clone may only be read with rev-parse and its check that the owned checkout's HEAD equals the clone's origin/dev.
+      - id: AC2
+        statement: |-
+          AC2: the tick starts vite only when no matching vite process is running, when HEAD differs from the served head, or when the overlay hash differs from the served overlay, and a restart kills only vite's own process group -- falsifier: `bash tests/scripts/test_omnidash_lab_dev_tick.sh` fails, including its running-versus-not-running and moved-versus-unmoved branches, its 'changed overlay restarts and rebuilds' case and its `kill -TERM -- -<pgid>` scoping.
+evidence_requirements:
+  - kind: tests
+    description: The pytest wrapper runs the shell regression with local git repositories and stubbed processes.
+    command: uv run pytest tests/scripts/test_omnidash_lab_dev_tick.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn19922-tick-regression
+    description: >-
+      The shell regression checks the owned checkout, the read-only canonical clone, both restart branches, the overlay
+      restart, process-group scoping and bundle registration. The same file asserts that a ci.yml step runs it,
+      which fails at the merge base.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC1
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_omnidash_lab_dev_tick.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn19922-ci-wiring
+    description: The CI workflow names the wrapper; the same grep exits 1 at the merge base.
+    source: manual
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: command
+        check_value: grep -qF "pytest tests/scripts/test_omnidash_lab_dev_tick.py" .github/workflows/ci.yml
+        cwd: .
