@@ -1,0 +1,48 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-28256
+title: A tool event of a Workflow lane is recorded with the lane name its dispatch declares
+summary: Tool events of Workflow agents were recorded with an empty lane, because the lane lookup on the emit path did not
+  search the workflow sidecar directory and a workflow sidecar carries no lane name. The lookup now searches that directory
+  and takes the name from the sidecar name field or from the dispatch sentence of the agent's own first message.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC3
+requirements:
+  - id: req-omn28256-declared-lane-name
+    statement: A recorded tool event of a lane with a declared name is recorded with that name.
+    acceptance:
+      - id: AC3
+        statement: "AC3: a recorded tool event of a lane with a declared name is recorded with that name -- falsifier: uv run
+          pytest tests/unit/hooks/test_hook_lane_attribution.py -q fails on the new case at the merge base"
+evidence_requirements:
+  - kind: tests
+    description: The attribution tests, the new Workflow lane cases included, pass.
+    command: "uv run pytest tests/unit/hooks/test_hook_lane_attribution.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn28256-workflow-lane-name
+    description: A journalled tool event of a Workflow lane carries the lane its dispatch sentence or sidecar name declares,
+      and a type or label alone names no lane.
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/hooks/test_hook_lane_attribution.py -q --no-cov"
+  - id: dod-omn28256-deploy-lane-parse
+    description: In a fresh Python container holding only the hook library, the dispatch sentence parser the changed node handler
+      and the emit path both load names the declared lane.
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: command
+        cwd: "."
+        check_value: >-
+          docker run --rm --volume "$PWD/plugins/onex/hooks/lib:/lib28256:ro" python:3.12-slim
+          python -B -c "import sys; sys.path.insert(0, '/lib28256'); import hook_lane_attribution as a;
+          assert a.dispatch_lane('You are lane a-1 (parent p-1, ticket T).') == ('a-1', 'p-1')"

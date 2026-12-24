@@ -29,6 +29,7 @@ HOOKS_LIB = Path(__file__).resolve().parents[3] / "plugins" / "onex" / "hooks" /
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(HOOKS_LIB))
 
+import hook_emit_append
 import hook_emit_journal as journal  # noqa: E402
 import hook_lane_attribution as attribution  # noqa: E402
 
@@ -875,3 +876,113 @@ def test_a_blank_declared_lane_is_not_a_lane(
     monkeypatch.setenv(attribution.LANE_ENV, "   ")
     lane, source, _ = attribution.resolve_lane(workspace)
     assert (lane, source) == ("", attribution.LANE_SOURCE_UNRESOLVED)
+
+
+# --------------------------------------------------------------------------
+# OMN-28256 -- a Workflow lane's tool event carries its declared lane name
+# --------------------------------------------------------------------------
+
+_WF_SESSION = "5b0b8f2e-0c55-4d0c-9a43-2f9f7c1d2a11"
+_WF_AGENT = "a0b1c2d3e4f5a6b7c"
+_WF_DISPATCH = "You are lane wf-lane-0355 (parent orch-1, ticket OMN-28256). Work."
+_RELAY = "[Workflow harness \u2014 user request] please run the lanes"
+
+
+def _workflow_lane(
+    projects: Path, meta: dict[str, str], *messages: str, run: str = "wf_8c1d2e3f"
+) -> Path:
+    """A Workflow agent's live layout; returns the parent session transcript."""
+    project = projects / _PROJECT_SLUG
+    folder = project / _WF_SESSION / "subagents" / "workflows" / run
+    folder.mkdir(parents=True)
+    (folder / f"agent-{_WF_AGENT}.meta.json").write_text(
+        json.dumps(meta), encoding="utf-8"
+    )
+    (folder / f"agent-{_WF_AGENT}.jsonl").write_text(
+        "".join(
+            json.dumps({"type": "user", "message": {"role": "user", "content": text}})
+            + "\n"
+            for text in messages
+        ),
+        encoding="utf-8",
+    )
+    return project / f"{_WF_SESSION}.jsonl"
+
+
+def _recorded_tool_event(transcript: Path, journal_dir: Path, cwd: Path) -> dict:
+    """The journalled payload of one tool event, as the PostToolUse mirror emits."""
+    argv = ["--event-type", "tool.executed", "--payload", '{"tool_name": "Bash"}']
+    argv += ["--cwd", str(cwd), "--journal-dir", str(journal_dir)]
+    argv += ["--transcript-path", str(transcript), "--session-id", _WF_SESSION]
+    assert hook_emit_append.main([*argv, "--agent-id", _WF_AGENT]) == 0
+    written = sorted(journal_dir.glob("*.json"))
+    assert len(written) == 1
+    return json.loads(written[0].read_text())["payload"]
+
+
+@pytest.mark.parametrize(
+    ("meta", "messages", "lane", "source"),
+    [
+        pytest.param(
+            {"agentType": "workflow-subagent", "description": "verify ROUTE: band=B4"},
+            (_WF_DISPATCH,),
+            "wf-lane-0355",
+            "prompt",
+            id="dispatch-sentence",
+        ),
+        pytest.param(
+            {"agentType": "workflow-subagent"},
+            (_RELAY, "[Workflow harness -- computed task]\n  " + _WF_DISPATCH),
+            "wf-lane-0355",
+            "prompt",
+            id="after-relayed-request",
+        ),
+        pytest.param(
+            {"agentType": "workflow-subagent", "name": "named-lane-1"},
+            (_WF_DISPATCH,),
+            "named-lane-1",
+            "sidecar",
+            id="sidecar-name",
+        ),
+        pytest.param(
+            {"agentType": "workflow-subagent", "description": "verify-build"},
+            ("Verify the build.",),
+            "",
+            "unresolved",
+            id="label-and-type-are-not-declared-names",
+        ),
+    ],
+)
+def test_a_workflow_lane_tool_event_records_its_declared_name(
+    workspace: Path,
+    tmp_path: Path,
+    meta: dict[str, str],
+    messages: tuple[str, ...],
+    lane: str,
+    source: str,
+) -> None:
+    transcript = _workflow_lane(tmp_path / "projects", meta, *messages)
+
+    payload = _recorded_tool_event(transcript, tmp_path / "journal", workspace)
+
+    assert (payload["lane"], payload["lane_source"]) == (lane, source)
+
+
+def test_a_generic_subagent_type_yields_to_the_dispatch_sentence(
+    workspace: Path, tmp_path: Path
+) -> None:
+    transcript = _harness_sidecar(
+        tmp_path / "projects",
+        _WF_SESSION,
+        _WF_AGENT,
+        {"agentType": "general-purpose"},
+    )
+    own = transcript.with_suffix("") / "subagents" / f"agent-{_WF_AGENT}.jsonl"
+    own.write_text(
+        json.dumps({"type": "user", "message": {"content": _WF_DISPATCH}}) + "\n",
+        encoding="utf-8",
+    )
+
+    payload = _recorded_tool_event(transcript, tmp_path / "journal", workspace)
+
+    assert (payload["lane"], payload["lane_source"]) == ("wf-lane-0355", "prompt")
