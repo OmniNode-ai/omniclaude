@@ -455,7 +455,7 @@ class _Emitter:
             logger.warning("closing the persistent emit bus failed: %s", exc)
 
     def publish(self, record: journal.JournalRecord) -> bool | _BrokerRefused | None:
-        """True acked, False failed, None timed out, BROKER_REFUSED by ACL."""
+        """True acked, False failed, None transient, BROKER_REFUSED by ACL."""
         if not self._load():
             return False
         assert self._handler is not None and self._request_cls is not None
@@ -485,11 +485,10 @@ class _Emitter:
         except Exception as exc:  # noqa: BLE001 -- a refusal; the record stays journalled
             logger.warning("publish refused for %s: %s", record.event_id, exc)
             return False
-        # OMN-23976: the node counts a record the broker refused; an unreachable
-        # broker counts none. Folding both into False held the whole spool.
+        # OMN-23976/27707: a counted record is refused; none counted is transient.
         if not result.published and getattr(result, "quarantined_count", 0):
             return BROKER_REFUSED
-        return bool(result.published)
+        return bool(result.published) or None
 
 
 def _omnimarket_version() -> str:
