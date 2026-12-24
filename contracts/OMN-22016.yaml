@@ -8,8 +8,10 @@ summary: >
   The additive binding rows (session_start, agent_spawn, per_prompt) are declared in omnimarket's
   node_claude_code_hook_adapter_effect contract, which is where client_bindings lives. This contract
   binds AC3 and AC5 to checks of the omnimarket release this repository pins, which is the one a
-  session's hooks run. AC4 has no check yet: its live-session test starts claude directly, which
-  check-direct-model-call (OMN-20295) refuses in this repository.
+  session's hooks run. AC4 is bound to a lab-only check: a Claude session started by the
+  delegation call effect's agent-session handler, whose project SessionStart hook is that release's
+  entry against the real orchestrator with session_start listed. The bus leg of that check is an
+  in-process client double, and the deployed server-side list is not changed.
   AC6 is bound to a check that runs on the hosted runner: every additive
   row has an additive_bindings entry in hook_inventory.yaml (owner, reason, review_by, restoration
   with a re-enable ticket, canary), and the check fails on a row without an entry, an entry missing a
@@ -66,6 +68,16 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/hooks/test_additive_rows_omn22016.py -k additive_list_empty -q --no-cov"
+  - id: dod-omn22016-ac4-lab-session
+    binds_ac: [AC4]
+    description: >-
+      On a lab host with a Claude login, the model quotes the sentinel, the transcript holds the
+      package with the echoed sha256, and the hook's duration is within the session_start budget.
+    source: manual
+    execution_scope: local_done_gate
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest -k additive_injection_lab -q --no-cov"
   - id: dod-omn22016-ac5-timeout
     binds_ac: [AC5]
     description: >-

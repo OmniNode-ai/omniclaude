@@ -22,6 +22,27 @@ if _src_path not in sys.path:
     sys.path.insert(0, _src_path)
 
 # =============================================================================
+# Lab-only live session (OMN-22016, AC4)
+# =============================================================================
+
+_LAB_SESSION_TESTS = {
+    "test_additive_injection_lab_omn22016.py": "additive_injection_lab"
+}
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    """Collect a test that starts a Claude session only when ``-k`` names it.
+
+    It needs a lab host's Claude login. Leaving it uncollected, not skipped, keeps a
+    suite run from starting a session; a run that selects it fails on a host without one.
+    """
+    selector = _LAB_SESSION_TESTS.get(collection_path.name)
+    if selector is not None and selector not in config.getoption("keyword"):
+        return True
+    return None
+
+
+# =============================================================================
 # Shared test data factories
 # =============================================================================
 
