@@ -144,3 +144,30 @@ def test_baseline_only_shrinks_fails_on_an_unresolvable_base(
     _repo(tmp_path, {"kept.txt": "a\n"})
     with pytest.raises(AssertionError, match="does not resolve"):
         grown_baselines(tmp_path, "HEAD^1")
+
+
+def test_ci_and_pre_commit_run_the_baseline_check() -> None:
+    """The check refuses nothing unless CI and the commit hook run it."""
+    this_file = pathlib.Path(__file__).resolve().relative_to(REPO_ROOT).as_posix()
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    )
+    ci_steps = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if this_file in step.get("run", "")
+    ]
+    assert [step["env"]["ONEX_BASELINE_BASE"] for step in ci_steps] == ["HEAD^1"]
+
+    config = yaml.safe_load(
+        (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    )
+    hooks = [
+        hook
+        for repo in config["repos"]
+        for hook in repo["hooks"]
+        if this_file in hook.get("entry", "")
+    ]
+    assert len(hooks) == 1
+    assert "ONEX_BASELINE_BASE=HEAD " in hooks[0]["entry"]
