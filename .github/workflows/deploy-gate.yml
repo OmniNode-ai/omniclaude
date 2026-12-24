@@ -14,6 +14,7 @@ name: Deploy Gate
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev, develop]
   merge_group:
   workflow_dispatch:
@@ -36,8 +37,8 @@ jobs:
     # wired in a silent-pass bypass on the deploy gate itself. `if: always()`
     # is the same shape the already-required url-authority-gate.yml and
     # main-target-guard.yml use in this repo.
-    if: always()
-    name: deploy-gate
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'deploy-gate (draft, not run)' || 'deploy-gate' }}
     # Lightweight required metadata gate: keep it hosted so merge sweeps do
     # not wait on the self-hosted fleet for deploy-evidence checks.
     runs-on: ubuntu-latest

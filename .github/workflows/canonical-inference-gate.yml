@@ -33,7 +33,7 @@ name: Canonical Inference Gate
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -47,7 +47,8 @@ permissions:
 
 jobs:
   canonical-inference-gate:
-    name: Canonical Inference Gate
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'Canonical Inference Gate (draft, not run)' || 'Canonical Inference Gate' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -204,8 +204,15 @@ def test_ci_and_precommit_enforcement_wiring() -> None:
     )
     job = ci["jobs"]["pr-failure-citations"]
     # Its own workflow now, so CI Summary requires it as an external context.
-    assert job["name"] in EXPECTED_EXTERNAL_CONTEXTS
-    assert "needs" not in job and "if" not in job
+    assert (
+        str(job["name"]).rsplit("|| '", 1)[-1].removesuffix("' }}")
+        in EXPECTED_EXTERNAL_CONTEXTS
+    )
+    # OMN-26815: the draft rule is the one condition added.
+    assert (
+        "needs" not in job
+        and job.get("if") == "${{ !github.event.pull_request.draft }}"
+    )
     triggers = ci.get("on", ci.get(True))
     assert "edited" in triggers["pull_request"]["types"]
     assert "--github-event" in job["steps"][-1]["run"]

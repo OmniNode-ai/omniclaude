@@ -121,10 +121,11 @@ def _hooks() -> list[tuple[str, dict[str, object]]]:
 
 def test_ci_job_runs_the_core_check_unconditionally_on_a_hosted_runner() -> None:
     job = _ci_job()
-    assert job["name"] == JOB_NAME
+    assert str(job["name"]).rsplit("|| '", 1)[-1].removesuffix("' }}") == JOB_NAME
     assert job["runs-on"] == "ubuntu-latest"
     assert "needs" not in job
-    assert "if" not in job
+    # OMN-26815: the draft rule is the one condition added.
+    assert job.get("if") == "${{ !github.event.pull_request.draft }}"
     steps = job["steps"]
     assert isinstance(steps, list)
     runs = "\n".join(str(step.get("run", "")) for step in steps)

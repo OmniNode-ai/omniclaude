@@ -33,7 +33,7 @@ name: Verifier Stamp Self-Test
 on:
   pull_request:
     branches: [dev, main]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - '.github/workflows/verifier-stamp-reusable.yml'
       - '.github/workflows/verifier-stamp-selftest.yml'
@@ -49,8 +49,7 @@ jobs:
   selftest:
     name: Self-test — stamp this PR head as OnexBot
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     uses: ./.github/workflows/verifier-stamp-reusable.yml
     # pragma: allowlist secret -- `secrets: inherit` is a GHA syntax keyword,
     # not a credential. Same suppression precedent as call-occ-autobind.yml:115.
@@ -74,4 +73,4 @@ jobs:
 
         What it does NOT prove (OMN-15362 residuals, unchanged):
         - merge-path identity — OnexBot has `contents: read`, so `mergedBy` is still `jonahgabriel`
-        - OCC PR-author identity on the `.201` bus path — no App key on that host
+        - OCC PR-author identity on the lab bus path — no App key on that host

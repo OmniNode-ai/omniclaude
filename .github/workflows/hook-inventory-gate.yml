@@ -45,6 +45,7 @@ on:
   push:
     branches: [main, dev, 'hotfix/**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -63,8 +64,8 @@ jobs:
     # the context without `if: always()` would put a silent-pass bypass into
     # the one gate whose entire purpose is that a switched-off hook stops
     # reading as green.
-    if: always()
-    name: Hook Inventory Gate
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Hook Inventory Gate (draft, not run)' || 'Hook Inventory Gate' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&

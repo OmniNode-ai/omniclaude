@@ -13,7 +13,7 @@ name: Non-dev base guard
 
 on:
   pull_request:
-    types: [opened, edited, synchronize]
+    types: [opened, edited, synchronize, ready_for_review, converted_to_draft]
 
 # OMN-19644: cancel only superseded pull request runs.
 concurrency:
@@ -26,8 +26,8 @@ permissions:
 
 jobs:
   non-dev-base-guard:
-    if: always()
-    name: non-dev-base-guard
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'non-dev-base-guard (draft, not run)' || 'non-dev-base-guard' }}
     runs-on: >-
       ${{
         (github.event.pull_request.head.repo.full_name != github.repository ||
