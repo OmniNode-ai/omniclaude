@@ -1404,3 +1404,17 @@ def test_drainer_alarm_is_not_bought_silent_by_session_intent(
 
     assert result.returncode == 0, result.stderr
     assert "ALARM" in result.stdout, result.stdout
+
+
+def test_the_in_sync_line_says_which_clones_it_checked(ws: _Workspace) -> None:
+    """OMN-23032: the reconciler reads the deploy-source clones only.
+
+    The line read "clones/venv: in sync" while other registry clones were
+    hundreds of commits behind, so it claimed what nothing had read.
+    """
+    ws.run_tick()
+
+    status = ws.status_file.read_text(encoding="utf-8")
+    assert status.startswith("clones/venv: in sync as of "), status
+    assert "deploy-source clones only" in status, status
+    assert "other registry clones are not checked" in status, status

@@ -287,7 +287,7 @@ _run_tick() {
     # actually earned by a run that did work stays, and the decline is recorded
     # in the receipt log above where it belongs.
     if [[ "$rc" -eq 0 ]]; then
-        printf 'clones/venv: in sync as of %s\n' "$ts" > "$_STATUS"
+        printf 'clones/venv: in sync as of %s (deploy-source clones only; other registry clones are not checked)\n' "$ts" > "$_STATUS"
     elif [[ "$rc" -ne 4 ]]; then
         printf 'DRIFT: reconcile %s as of %s — see %s\n' "$verdict" "$ts" "$_RECEIPTS" > "$_STATUS"
     fi
