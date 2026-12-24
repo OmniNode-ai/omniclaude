@@ -67,6 +67,16 @@ handler_routing:
         name: ModelRunnerPlacementSnapshotRequest
         module: omniclaude.models.model_runner_placement_snapshot_request
 
+    # OMN-26202: point a structure-shaped Grep, Glob or Bash search at the code
+    # graph. Mode, switch date and the graph bound come from the deployment overlay
+    # block code_graph_search_guard of this node; no key has a default.
+    - handler:
+        name: HandlerCodeGraphSearchGuard
+        module: omniclaude.nodes.node_lane_github_read_guard_effect.handlers.handler_code_graph_search_guard
+      event_model:
+        name: ModelSearchGuardRequest
+        module: omniclaude.nodes.node_lane_github_read_guard_effect.models.model_search_guard_request
+
 descriptor:
   node_archetype: effect
   purity: effectful
@@ -88,9 +98,11 @@ event_bus:
   subscribe_topics:
     - onex.cmd.omniclaude.lane-github-read-check.v1
     - onex.cmd.omniclaude.runner-placement-snapshot-check.v1
+    - onex.cmd.omniclaude.code-graph-search-check.v1
   publish_topics:
     - onex.evt.omniclaude.lane-github-read-checked.v1
     - onex.evt.omniclaude.runner-placement-snapshot-checked.v1
+    - onex.evt.omniclaude.code-graph-search-checked.v1
 
 runtime_dispatch:
   command_topic: onex.cmd.omniclaude.lane-github-read-check.v1

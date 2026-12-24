@@ -1,0 +1,42 @@
+---
+schema_version: "1.0.0"
+ticket_id: "OMN-26202"
+title: "Structure-shaped searches are pointed at the code graph"
+summary: "A process entry of node_lane_github_read_guard_effect, not yet registered as a hook, points structure-shaped Grep, Glob and Bash searches at the code graph lookup, counting or refusing as the deployment overlay says."
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers: ["AC3", "AC4"]
+requirements:
+  - id: "req-omn26202-search-guard"
+    statement: |-
+      Structure-shaped searches are pointed at the code graph.
+    acceptance:
+      - id: "AC3"
+        statement: |-
+          AC3: the hook allows an exact-text search, a non-code file, an exact known path, a glob in one directory, and a name the graph does not hold, and it allows every search with a counted reason when the indexed commit is stale or the graph does not answer within the bound -- falsifier: uv run pytest on the hook's allow and fail-open tests fails red before the hook exists and passes green on the branch
+      - id: "AC4"
+        statement: |-
+          AC4: the mode and the switch date are read from an overlay value, warn mode writes exactly one counted event per decision, and a missing overlay value is a typed refusal and not a default -- falsifier: uv run pytest on the mode and event tests fails red before the change and passes green on the branch, and a grep of the hook source for a literal mode value finds none
+evidence_requirements:
+  - kind: "tests"
+    description: "Refusal, allow, fail-open, overlay-mode and event tests."
+    command: "uv run pytest tests/hooks/test_code_graph_search_guard_omn26202.py -q"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: "dod-omn26202-search-guard"
+    description: "The refusal, allow, fail-open, mode and event tests; before the change the modules they import do not exist."
+    source: "manual"
+    binds_ac: ["AC3", "AC4"]
+    checks:
+      - check_type: "test_passes"
+        check_value: "uv run pytest tests/hooks/test_code_graph_search_guard_omn26202.py -q"
+  - id: "dod-deploy"
+    description: "The hook process entry starts from the installed package and allows a lite-mode call."
+    source: "manual"
+    checks:
+      - check_type: "command"
+        check_value: "uv run python -m omniclaude.nodes.node_lane_github_read_guard_effect.runtime_code_graph_search_guard --mode lite"
