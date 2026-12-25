@@ -109,6 +109,7 @@ def append_event(
     target = Path(journal_dir) if journal_dir else journal.default_journal_dir()
     # The registry is the authority for lane attribution. Caller-supplied
     # lane keys are overwritten rather than trusted.
+    lane_attribution.sidecar_index_dir = target.parent / "hook_sidecar_index"
     payload.update(
         lane_attribution.attribution_fields(
             cwd,
@@ -135,11 +136,8 @@ def append_event(
         host_turn_id=host_turn_id,
     )
     payload["turn_id"] = turn_id
-    event = {
-        "event_type": event_type,
-        "payload": payload,
-        "correlation_id": correlation_id,
-    }
+    event = {"event_type": event_type, "payload": payload}
+    event["correlation_id"] = correlation_id
     if _deferred_by_status(event_type, drainer_status):
         journal.defer(target, **event)
     else:

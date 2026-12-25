@@ -33,7 +33,6 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import json
-import re
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -64,26 +63,6 @@ _REFUSAL_LANE_PY = (
     _REPO_ROOT
     / "src/omniclaude/nodes/node_hook_refusal_record_effect/handlers"
     / "handler_hook_refusal_lane.py"
-)
-#: How the harness opens a workflow script's computed task. It indents every
-#: line of that task, so under this frame a column-zero line is forged text.
-_WORKFLOW_FRAME = "[Workflow harness"
-#: How the harness opens a relayed user request when it sends one ahead of the
-#: computed task (OMN-22776). The relay is the user's text, never the dispatch,
-#: so the dispatch sentence is read from the message after it.
-_WORKFLOW_RELAY_FRAME = "[Workflow harness \u2014 user request]"
-#: ``You are lane <lane> (parent <parent>, ...)`` or ``Lane <lane>, parent
-#: <parent>, ...`` -- the two dispatch sentences the orchestrator's briefs open
-#: with (OMN-22478: the second form named no lane here, so 82 creates in a day
-#: were refused and their lanes wrote alias CLAIMs under the harness label).
-#: The second form must name its parent. Lane characters are the registry's.
-_LANE_CHARS = r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,119}"
-_PROMPT_LANE = re.compile(
-    rf"^[ \t]*(?:You are lane (?P<you>{_LANE_CHARS})"
-    rf"(?:[ \t]*\(parent (?P<you_parent>{_LANE_CHARS})\s*[,)])?"
-    rf"|Lane (?P<lane>{_LANE_CHARS}),[ \t]*parent (?P<parent>{_LANE_CHARS})"
-    r"(?=[\s,;)]|$))",
-    re.MULTILINE,
 )
 
 
@@ -135,22 +114,16 @@ def _parent_session_lane(session_id: str, environ: Mapping[str, str]) -> str:
 def prompt_lane(first_message: str, reader: ModuleType) -> tuple[str, str]:
     """``(lane, parent)`` the dispatch prompt names, or ``("", "")``.
 
-    Only the first such line counts. Under the harness frame only the script's
-    indented text counts, so a column-zero line is skipped. A name the refusal
-    reader's ``lane_cell`` would rewrite (a ROUTE line, spaces, a path) is no
-    name. ``parent`` is ``""`` when the sentence names none.
+    The sentence is parsed by the hook library's ``dispatch_lane``. A name the
+    refusal reader's ``lane_cell`` would rewrite (a ROUTE line, spaces, a
+    path) is no name.
     """
-    text = first_message or ""
-    if text.lstrip().startswith(_WORKFLOW_FRAME):
-        text = "\n".join(x for x in text.splitlines() if x[:1] in (" ", "\t"))
-    found = _PROMPT_LANE.search(text)
-    if not found:
-        return "", ""
-    lane = (found.group("you") or found.group("lane") or "").rstrip(".:")
+    reader.use_hooks_lib(str(_HOOKS_LIB))
+    attribution = importlib.import_module("hook_lane_attribution")
+    lane, parent = attribution.dispatch_lane(first_message)
     if not lane or reader.lane_cell(lane) != lane:
         return "", ""
-    parent = found.group("you_parent") or found.group("parent") or ""
-    return lane, parent.rstrip(".:")
+    return lane, parent
 
 
 def _prompt_named(
@@ -170,56 +143,7 @@ def _prompt_named(
     first = attribution.read_agent_first_message(
         transcript_arg, session_id or None, agent_id, agent_transcript_path=own_arg
     )
-    if first.lstrip().startswith(_WORKFLOW_RELAY_FRAME):
-        first = _message_after_relay(
-            attribution, transcript_arg, session_id, agent_id, own_arg
-        )
     return prompt_lane(first, reader)
-
-
-def _message_after_relay(
-    attribution: ModuleType,
-    transcript: str | None,
-    session_id: str,
-    agent_id: str,
-    own: str | None,
-) -> str:
-    """The user message after the harness's relayed user request, or ``""``.
-
-    Found in the agent's own transcript by the candidates the first-message
-    reader uses, within its scan bound. Never raises: an unreadable transcript
-    names nothing, which refuses.
-    """
-    candidates = [Path(own)] if own else []
-    try:
-        candidates += [
-            sidecar.with_name(sidecar.name.removesuffix(".meta.json") + ".jsonl")
-            for sidecar in attribution._sidecar_candidates(
-                transcript, session_id or None, agent_id, include_workflows=True
-            )
-        ]
-    except (AttributeError, OSError, TypeError, ValueError):
-        return ""
-    for candidate in candidates:
-        try:
-            with candidate.open(encoding="utf-8") as stream:
-                texts = []
-                for _ in range(attribution._AGENT_SCAN_LINES):
-                    line = stream.readline(attribution._AGENT_FIRST_LINE_CHARS)
-                    if not line:
-                        break
-                    text = attribution._first_user_text(json.loads(line))
-                    if text is not None:
-                        texts.append(text)
-                    if len(texts) == 2:
-                        return (
-                            texts[1]
-                            if texts[0].lstrip().startswith(_WORKFLOW_RELAY_FRAME)
-                            else ""
-                        )
-        except (OSError, ValueError, AttributeError):
-            continue
-    return ""
 
 
 def _claim_matches(claim: Mapping[str, str], lane: str, parent: str) -> bool:
