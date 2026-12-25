@@ -43,3 +43,15 @@ def test_platform_statement_and_intel_check() -> None:
     assert "uname -sm" in text
     assert "Darwin x86_64" in text
     assert "Docker is not required" in text
+
+
+def test_intel_mac_is_pointed_at_the_container_path() -> None:
+    """Intel Macs are not supported yet (OMN-20120): the from-source path the skill named is gone."""
+    text = _text()
+    section = text[text.index("## Supported platforms") : text.index("## Prerequisite")]
+    assert "build from source" not in section
+    assert "from-source" not in section
+    assert "Intel Macs are not supported yet" in section
+    assert "inside a container" in section
+    assert "guides/supported-platforms.md" in section
+    assert "sysctl.proc_translated" in section
