@@ -3,6 +3,15 @@ schema_version: "1.0.0"
 ticket_id: "OMN-16913"
 title: "Autobind OCC evidence for OMN-16913"
 summary: "OCC Evidence-Source autobind companion (OMN-13317 F1) for PR #2435."
+delivers:
+  - AC1
+requirements:
+  - id: req-omn16913-delegate-version
+    statement: Shipped changes to the customer plugin reach installed copies through a version bump.
+    acceptance:
+      - id: AC1
+        statement: >-
+          AC1: a change to a shipped file under plugins/onex-delegate without a version bump is refused by the plugin version check, and the post-merge bump raises its plugin.json and the marketplace entry together -- falsifier: uv run pytest tests -q -k onex_delegate_version fails at the merge base and passes on the change
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -45,3 +54,15 @@ dod_evidence:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/ci/test_plugin_version_bump_gate.py -q"
         cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn16913-ac1-onex-delegate-version
+    description: >-
+      The onex-delegate version tests: an unbumped shipped change is refused under --require-bump, and the post-merge
+      bump raises plugin.json and the root marketplace entry together.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/ci/test_plugin_version_bump_gate.py -k onex_delegate_version -q
+        cwd: ${OMNI_HOME}/omniclaude

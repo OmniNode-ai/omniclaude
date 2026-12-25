@@ -4,6 +4,9 @@
 
 """Plugin version gate and post-merge bump [OMN-20710, port of OMN-20497].
 
+Covers the dev plugin (plugins/onex) and the customer plugin
+(plugins/onex-delegate, listed in the root marketplace; OMN-16913).
+
 PRs no longer bump the onex version: the post-merge plugin-version-bump workflow
 raises plugin.json and its marketplace entries together in one bot PR. This gate
 refuses only a changed version that is broken or lowered from its merge-base
@@ -13,6 +16,9 @@ OMN-16913 originally required every shipped plugin change to raise the version
 because the Claude Code plugin cache is version-keyed. That per-PR rule made
 concurrent PRs race for the same next version; the post-merge bump preserves cache
 updates without those races. Tests and bytecode remain exempt from the bump.
+
+``--require-bump`` also refuses shipped changes whose version did not rise; the
+post-merge workflow passes it, the per-PR gate does not.
 
 The comparison uses the working tree, including staged and unstaged edits.
 ``--bump-to-base`` raises stale versions for shipped changes since the merge base
@@ -33,13 +39,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PLUGIN_DIR = "plugins/onex/"
-PLUGIN_JSON = "plugins/onex/.claude-plugin/plugin.json"
-#: The in-repo directory marketplace(s) that pin the onex plugin version.
-MARKETPLACE_GLOB = "plugins/*-marketplace/.claude-plugin/marketplace.json"
-PLUGIN_NAME = "onex"
-_EXEMPT_PREFIXES = ("plugins/onex/tests/",)
-_EXEMPT_PARTS = ("__pycache__", ".venv")
-_EXEMPT_SUFFIXES = (".pyc",)
+PLUGIN_NAME = "onex"  # Both plugins' marketplace entries carry this name.
+#: plugin key -> (plugin directory, glob of the marketplaces that pin its version)
+PLUGINS = {
+    "onex": (PLUGIN_DIR, "plugins/*-marketplace/.claude-plugin/marketplace.json"),
+    "onex-delegate": ("plugins/onex-delegate/", ".claude-plugin/marketplace.json"),
+}
 VERSION_VALUE_RE = re.compile(r'"version"\s*:\s*"([^"\\]*)"')
 _VERSION_FIX = (
     "PRs no longer bump the version; the post-merge plugin-version-bump workflow "
@@ -67,29 +72,17 @@ def _git(repo: Path, *args: str) -> str:
     return proc.stdout
 
 
-def _is_shipped(path: str) -> bool:
-    if not path.startswith(PLUGIN_DIR):
-        return False
-    if path.startswith(_EXEMPT_PREFIXES) or path.endswith(_EXEMPT_SUFFIXES):
-        return False
-    return not any(part in _EXEMPT_PARTS for part in path.split("/"))
+def _merge_base(repo: Path, base: str) -> str:
+    _git(repo, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+    return _git(repo, "merge-base", base, "HEAD").strip()
 
 
-def _version_key(version: str) -> tuple[int, ...]:
+def _key(version: object) -> tuple[int, ...] | None:
+    """The numeric ordering key, or None for anything but dotted integers."""
     try:
-        return tuple(int(p) for p in version.split("."))
-    except ValueError as exc:
-        raise GateError(f"non-numeric plugin version {version!r}") from exc
-
-
-def _plugin_version(text: str, source: str) -> str:
-    try:
-        version = json.loads(text)["version"]
-    except (ValueError, KeyError, TypeError) as exc:
-        raise GateError(f"{source} has no readable version") from exc
-    if not isinstance(version, str):
-        raise GateError(f"{source} version is not a string")
-    return version
+        return tuple(int(part) for part in str(version).split("."))
+    except ValueError:
+        return None
 
 
 def _read_text(path: Path) -> str:
@@ -105,65 +98,107 @@ def _json_at(repo: Path, commit: str, path: str) -> str | None:
     return _git(repo, "show", f"{commit}:{path}")
 
 
-def marketplace_skew(repo: Path) -> list[Finding]:
-    plugin = _plugin_version(_read_text(repo / PLUGIN_JSON), PLUGIN_JSON)
-    manifests = sorted(repo.glob(MARKETPLACE_GLOB))
-    if not manifests:
-        raise GateError(f"no marketplace manifest matches {MARKETPLACE_GLOB}")
+def _version(text: str, entry_name: str | None, source: str) -> object:
+    """A manifest's own version, or its named marketplace entry's."""
+    try:
+        data = json.loads(text)
+        if entry_name is None:
+            version = data["version"]
+            if not isinstance(version, str):
+                raise GateError(f"{source} version is not a string")
+            return version
+        return next(e for e in data["plugins"] if e.get("name") == entry_name).get(
+            "version"
+        )
+    except (ValueError, KeyError, TypeError, AttributeError, StopIteration) as exc:
+        raise GateError(f"{source} has no readable version") from exc
+
+
+def _selected(repo: Path, key: str | None, merge_base: str | None) -> list[str]:
+    """The dev plugin is required; another is skipped when its manifest exists
+    neither in the working tree nor at the merge base."""
+    selected = []
+    for name, (root, _) in PLUGINS.items():
+        manifest = f"{root}.claude-plugin/plugin.json"
+        present = (repo / manifest).is_file() or (
+            merge_base is not None and _json_at(repo, merge_base, manifest)
+        )
+        if key in (None, name) and (root == PLUGIN_DIR or present):
+            selected.append(name)
+    return selected
+
+
+def _files(repo: Path, name: str) -> list[tuple[str, str | None]]:
+    """(path, marketplace entry name) for each file that states the version."""
+    root, pattern = PLUGINS[name]
+    markets = [m.relative_to(repo).as_posix() for m in sorted(repo.glob(pattern))]
+    if not markets:
+        raise GateError(f"no marketplace manifest matches {pattern}")
+    return [(f"{root}.claude-plugin/plugin.json", None)] + [
+        (market, PLUGIN_NAME) for market in markets
+    ]
+
+
+def _shipped_changed(repo: Path, merge_base: str, name: str) -> bool:
+    root = PLUGINS[name][0]
+    changed = _git(repo, "diff", "--name-only", merge_base).splitlines()
+    changed += _git(repo, "ls-files", "--others", "--exclude-standard").splitlines()
+    return any(
+        path.startswith(root)
+        and not path.startswith(f"{root}tests/")
+        and not path.endswith(".pyc")
+        and not {"__pycache__", ".venv"} & set(path.split("/"))
+        for path in changed
+    )
+
+
+def marketplace_skew(repo: Path, key: str | None = None) -> list[Finding]:
     findings = []
-    for manifest in manifests:
-        name = manifest.relative_to(repo).as_posix()
-        try:
-            entries = json.loads(_read_text(manifest))["plugins"]
-        except (ValueError, KeyError, TypeError) as exc:
-            raise GateError(f"{name} has no readable plugins list") from exc
-        for entry in entries:
-            if entry.get("name") == PLUGIN_NAME and entry.get("version") != plugin:
-                findings.append(
-                    Finding(
-                        "MARKETPLACE_SKEW",
-                        f"{name} pins {PLUGIN_NAME} {entry.get('version')} "
-                        f"but {PLUGIN_JSON} is {plugin}. {_VERSION_FIX}",
-                    )
-                )
+    for name in _selected(repo, key, None):
+        (manifest, _), *markets = _files(repo, name)
+        plugin = _version(_read_text(repo / manifest), None, manifest)
+        for market, entry in markets:
+            pinned = _version(_read_text(repo / market), entry, market)
+            if pinned != plugin:
+                detail = f"{market} pins {entry} {pinned} but {manifest} is {plugin}. "
+                findings.append(Finding("MARKETPLACE_SKEW", detail + _VERSION_FIX))
     return findings
 
 
-def check(repo: Path, base: str) -> list[Finding]:
-    _git(repo, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
-    merge_base = _git(repo, "merge-base", base, "HEAD").strip()
-    current = _plugin_version(_read_text(repo / PLUGIN_JSON), PLUGIN_JSON)
-    previous_text = _json_at(repo, merge_base, PLUGIN_JSON)
-    previous = (
-        _plugin_version(previous_text, f"{merge_base}:{PLUGIN_JSON}")
-        if previous_text is not None
-        else None
-    )
+def check(
+    repo: Path, base: str, key: str | None = None, require_bump: bool = False
+) -> list[Finding]:
+    merge_base = _merge_base(repo, base)
     findings = []
-    if current != previous:
-        try:
-            current_key = _version_key(current)
-        except GateError:
-            findings.append(
-                Finding(
-                    "BROKEN_VERSION",
-                    f"{PLUGIN_JSON} version {current!r} is not dotted integers. {_VERSION_FIX}",
+    for name in _selected(repo, key, merge_base):
+        path = f"{PLUGINS[name][0]}.claude-plugin/plugin.json"
+        current = _version(_read_text(repo / path), None, path)
+        text = _json_at(repo, merge_base, path)
+        previous = None if text is None else _version(text, None, path)
+        current_key, previous_key = _key(current), _key(previous)
+        kind = detail = ""
+        if current == previous:
+            if require_bump and _shipped_changed(repo, merge_base, name):
+                kind = "UNBUMPED"
+                detail = (
+                    f"{path} is still {current} but shipped files under "
+                    f"{PLUGINS[name][0]} changed since {base}; installed copies "
+                    "never take them."
                 )
+        elif current_key is None:
+            kind = "BROKEN_VERSION"
+            detail = (
+                f"{path} version {current!r} is not dotted integers. {_VERSION_FIX}"
             )
-        else:
-            try:
-                previous_key = _version_key(previous) if previous is not None else None
-            except GateError:
-                previous_key = None
-            if previous_key is not None and current_key <= previous_key:
-                findings.append(
-                    Finding(
-                        "LOWERED_VERSION",
-                        f"{PLUGIN_JSON} version {current} is not above {previous} at the "
-                        f"merge base with {base}. {_VERSION_FIX}",
-                    )
-                )
-    return findings + marketplace_skew(repo)
+        elif previous_key is not None and current_key <= previous_key:
+            kind = "LOWERED_VERSION"
+            detail = (
+                f"{path} version {current} is not above {previous} at the "
+                f"merge base with {base}. {_VERSION_FIX}"
+            )
+        if kind:
+            findings.append(Finding(kind, detail))
+    return findings + marketplace_skew(repo, key)
 
 
 def _set_version(text: str, data: dict, entry_name: str | None, new: str) -> str | None:
@@ -189,90 +224,52 @@ def _set_version(text: str, data: dict, entry_name: str | None, new: str) -> str
     return None
 
 
-def bump_to_base(repo: Path, base: str) -> list[str]:
+def bump_to_base(repo: Path, base: str, key: str | None = None) -> list[str]:
     """Bump stale files above their own base versions, preserving all other bytes."""
-    _git(repo, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
-    merge_base = _git(repo, "merge-base", base, "HEAD").strip()
-    changed = _git(repo, "diff", "--name-only", merge_base).splitlines()
-    changed += _git(repo, "ls-files", "--others", "--exclude-standard").splitlines()
-    if not any(_is_shipped(path) for path in changed):
-        return []
-    base_plugin = _json_at(repo, merge_base, PLUGIN_JSON)
-    if base_plugin is None:
-        return []
-
-    # Each file is compared to its own floor, even if the base files disagree.
-    files: list[tuple[Path, str | None, str, object]] = []
-    try:
-        base_v = _plugin_version(base_plugin, f"{merge_base}:{PLUGIN_JSON}")
-        _version_key(base_v)
-        head_v = _plugin_version(_read_text(repo / PLUGIN_JSON), PLUGIN_JSON)
-        files.append((repo / PLUGIN_JSON, None, base_v, head_v))
-        for name in _git(repo, "ls-tree", "-r", "--name-only", merge_base).splitlines():
-            if not Path(name).match(MARKETPLACE_GLOB):
-                continue
-            base_text = _json_at(repo, merge_base, name)
-            if base_text is None:
-                continue
-            base_entry = next(
-                entry
-                for entry in json.loads(base_text)["plugins"]
-                if entry.get("name") == PLUGIN_NAME
-            )
-            base_v = base_entry["version"]
-            if not isinstance(base_v, str):
-                raise GateError(f"{name} has a non-string base version")
-            _version_key(base_v)
-            head_entry = next(
-                entry
-                for entry in json.loads(_read_text(repo / name))["plugins"]
-                if entry.get("name") == PLUGIN_NAME
-            )
-            files.append((repo / name, PLUGIN_NAME, base_v, head_entry.get("version")))
-    except (GateError, ValueError, KeyError, TypeError, StopIteration) as exc:
-        raise GateError(
-            f"cannot read dotted integer base/head versions: {exc}; "
-            "set the version by hand"
-        ) from exc
-
-    top = max(_version_key(base_v) for _, _, base_v, _ in files)
-    target = ".".join(str(n) for n in (*top[:-1], top[-1] + 1))
-    stale = []
-    for _, _, base_v, current in files:
-        try:
-            head_key = _version_key(current) if isinstance(current, str) else None
-        except GateError:
-            head_key = None
-        is_stale = head_key is None or head_key <= _version_key(base_v)
-        stale.append(is_stale)
-        if not is_stale and head_key is not None and head_key > top:
-            target = str(current)
-    if not any(stale):
-        return []
-
+    merge_base = _merge_base(repo, base)
     edits: dict[Path, str] = {}
     lines = []
-    for (path, entry, _, old), is_stale in zip(files, stale, strict=True):
-        if not is_stale:
+    for name in _selected(repo, key, merge_base):
+        if not _shipped_changed(repo, merge_base, name):
             continue
-        text = _read_text(path)
-        try:
+        # Each file is compared to its own floor, even if the base files disagree.
+        files = []
+        for path, entry in _files(repo, name):
+            base_text = _json_at(repo, merge_base, path)
+            if base_text is None:
+                continue
+            old = _version(base_text, entry, path)
+            floor = _key(old) if isinstance(old, str) else None
+            if floor is None:
+                raise GateError(
+                    f"{path}: base version {old!r} is not dotted integers; "
+                    "set the version by hand"
+                )
+            head = _version(_read_text(repo / path), entry, path)
+            files.append((path, entry, old, floor, head))
+        # A plugin whose manifest is new since the base has no floor to bump from.
+        if not files or files[0][1] is not None:
+            continue
+        top = max(floor for _, _, _, floor, _ in files)
+        above = [_key(head) for *_, floor, head in files if (_key(head) or ()) > floor]
+        target_key = max([(*top[:-1], top[-1] + 1), *filter(None, above)])
+        target = ".".join(str(n) for n in target_key)
+        for path, entry, old, floor, head in files:
+            if (_key(head) or ()) > floor:
+                continue
+            text = _read_text(repo / path)
             edited = _set_version(text, json.loads(text), entry, target)
-        except (ValueError, KeyError, TypeError) as exc:
-            raise GateError(f"{path}: cannot edit version") from exc
-        if edited is None:
-            raise GateError(
-                f"{path}: cannot find the one version value to set to {target!r}"
-            )
-        edits[path] = edited
-        lines.append(
-            f"bumped {path.relative_to(repo).as_posix()}: onex {old} -> {target}"
-        )
-    for path, text in edits.items():
+            if edited is None:
+                raise GateError(
+                    f"{path}: cannot find the one version value to set to {target!r}"
+                )
+            edits[repo / path] = edited
+            lines.append(f"bumped {path}: {PLUGIN_NAME} {old} -> {target}")
+    for file, text in edits.items():
         try:
-            path.write_bytes(text.encode("utf-8"))
+            file.write_bytes(text.encode("utf-8"))
         except OSError as exc:
-            raise GateError(f"{path}: cannot write version") from exc
+            raise GateError(f"{file}: cannot write version") from exc
     return lines
 
 
@@ -280,6 +277,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     parser.add_argument("--base", default="origin/dev")
+    parser.add_argument("--plugin", choices=list(PLUGINS))
+    parser.add_argument("--require-bump", action="store_true")
     parser.add_argument(
         "--bump-to-base",
         action="store_true",
@@ -309,9 +308,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         if args.bump_to_base:
-            for line in bump_to_base(args.repo_root, args.base):
+            for line in bump_to_base(args.repo_root, args.base, args.plugin):
                 print(line)
-        findings = check(args.repo_root, args.base)
+        findings = check(args.repo_root, args.base, args.plugin, args.require_bump)
     except GateError as exc:
         print(f"plugin-version-bump gate could not run: {exc}", file=sys.stderr)
         return 2
