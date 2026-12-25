@@ -9,4 +9,4 @@ previous pin.
 """
 
 RECEIPT_GATE_REUSABLE = "OmniNode-ai/omnibase_core/.github/workflows/receipt-gate.yml"
-RECEIPT_GATE_PIN_TAG = "dev-20261108023315-fe0d8082717e"
+RECEIPT_GATE_PIN_TAG = "dev-20261225210340-05fe4425848a"

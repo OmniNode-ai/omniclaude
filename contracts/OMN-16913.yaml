@@ -3,6 +3,15 @@ schema_version: "1.0.0"
 ticket_id: "OMN-16913"
 title: "Autobind OCC evidence for OMN-16913"
 summary: "OCC Evidence-Source autobind companion (OMN-13317 F1) for PR #2435."
+delivers:
+  - AC2
+requirements:
+  - id: req-omn16913-evidence-gate-pin
+    statement: The evidence check does not refuse the version change on an item that change cannot alter.
+    acceptance:
+      - id: AC2
+        statement: >-
+          AC2: the repo-evidence caller pins a receipt gate that does not re-run a carried evidence item whose only check reads a file at a full commit id, so this ticket's version change is not refused on an item it did not change -- falsifier: uv run pytest tests/ci/test_receipt_gate_caller_fixed_commit_floor.py -q fails at the merge base and passes on the change
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -45,3 +54,15 @@ dod_evidence:
       - check_type: "test_passes"
         check_value: "uv run pytest tests/ci/test_plugin_version_bump_gate.py -q"
         cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn16913-ac2-receipt-gate-pin
+    description: >-
+      The caller's receipt-gate pin is at or after the first omnibase_core dev-merge tag that leaves a fixed-commit
+      read alone, and the previous pin reads below that floor.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/ci/test_receipt_gate_caller_fixed_commit_floor.py -q
+        cwd: ${OMNI_HOME}/omniclaude
