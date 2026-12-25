@@ -24,6 +24,17 @@
 #                               [--ticket OMN-XXXX] [--lane <name>]
 #   converge-canonical-clone.sh <repo> --to-sha <commit> [--execute]
 #                               [--ticket OMN-XXXX] [--lane <name>]
+#   converge-canonical-clone.sh <workspace-root> --registry-root --saved-bundle <file>
+#                               [--execute] [--ticket OMN-XXXX] [--lane <name>]
+#
+# --registry-root (OMN-19912) moves the workspace root ($OMNI_HOME itself) to its upstream when
+# its local commits are already saved in <file>, a git bundle outside the root. It never runs
+# reset --hard, clean or stash and writes no patch or file content: the branch and index move
+# (mixed), then only a path whose file equalled the old HEAD gets the upstream content or is
+# removed. Every other file stays byte for byte. Refused unless HEAD is on main with an upstream,
+# no operation is in progress, there is no index.lock, the bundle verifies and holds every commit
+# in upstream..HEAD, and each staged content equals HEAD, upstream or the file on disk. The
+# registry commit lock (.onex_state/commit.lock) is held for the whole move.
 #
 # --note <text> (OMN-21821) is appended to the ledger row as "saved: <text>". The sync engine's
 # dirty-clone auto-converge uses it to name the rescue branch and the archive-only paths it
@@ -115,9 +126,7 @@
 
 set -euo pipefail
 
-usage() {
-  sed -n '/^# Usage:/,/^# Refuses/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | sed '$d'
-}
+usage() { sed -n '/^# Usage:/,/^# Refuses/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | sed '$d'; }
 
 refuse() { echo "REFUSED: $*" >&2; exit 2; }
 fail() { echo "ERROR: $*" >&2; exit 1; }
@@ -125,14 +134,18 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 abs_dir() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
 
 sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
-  else
-    shasum -a 256 "$1" | awk '{print $1}'
-  fi
+  local -a sum=(sha256sum)
+  command -v sha256sum >/dev/null 2>&1 || sum=(shasum -a 256)
+  "${sum[@]}" "$1" | awk '{print $1}'
 }
 
 count_lines() { printf '%s' "$1" | grep -c . || true; }
+
+# MANIFEST hash lines for every evidence file under $1.
+hash_tree() {
+  (cd "$1" && find . -type f ! -path ./MANIFEST.txt | sed 's|^\./||' | sort \
+    | while IFS= read -r f; do echo "sha256 $(sha256_of "$f")  $f"; done)
+}
 
 OMNI_HOME="${OMNI_HOME:?set OMNI_HOME to the omni_home registry path}"
 
@@ -145,10 +158,14 @@ branch_opt=""
 to_branch_opt=""
 to_sha_opt=""
 branch_source=""
+registry_root=0
+saved_bundle=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --execute) execute=1 ;;
     --clean-untracked) clean_untracked=1 ;;
+    --registry-root) registry_root=1 ;;
+    --saved-bundle) [[ $# -ge 2 ]] || refuse "--saved-bundle needs a value"; saved_bundle="$2"; shift ;;
     --branch) [[ $# -ge 2 ]] || refuse "--branch needs a value"; branch_opt="$2"; shift ;;
     --to-branch) [[ $# -ge 2 ]] || refuse "--to-branch needs a value"; to_branch_opt="$2"; shift ;;
     --to-sha) [[ $# -ge 2 ]] || refuse "--to-sha needs a value"; to_sha_opt="$2"; shift ;;
@@ -162,15 +179,11 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ -n "$target" ]] || { usage >&2; exit 2; }
-if [[ -n "$branch_opt" && "$clean_untracked" == "1" ]]; then
-  refuse "--clean-untracked cannot be combined with --branch: branch mode never touches the working tree"
-fi
-if [[ -n "$to_sha_opt" && ( -n "$branch_opt" || -n "$to_branch_opt" ) ]]; then
-  refuse "--to-sha cannot be combined with --branch or --to-branch: a rollback moves the checked-out branch back along its own upstream"
-fi
-if [[ -n "$branch_opt" && -n "$to_branch_opt" ]]; then
-  refuse "--to-branch cannot be combined with --branch: --branch converges a non-checked-out ref and never moves HEAD, --to-branch names where a DETACHED HEAD re-attaches"
-fi
+[[ -z "$branch_opt" || "$clean_untracked" == "0" ]] || refuse "--clean-untracked cannot be combined with --branch: branch mode never touches the working tree"
+[[ -z "$to_sha_opt" || -z "$branch_opt$to_branch_opt" ]] || refuse "--to-sha cannot be combined with --branch or --to-branch: a rollback moves the checked-out branch back along its own upstream"
+[[ -z "$branch_opt" || -z "$to_branch_opt" ]] || refuse "--to-branch cannot be combined with --branch: --branch converges a non-checked-out ref and never moves HEAD, --to-branch names where a DETACHED HEAD re-attaches"
+(( registry_root )) || [[ -z "$saved_bundle" ]] || refuse "--saved-bundle belongs to --registry-root"
+(( ! registry_root )) || [[ -z "$branch_opt$to_branch_opt$to_sha_opt" && "$clean_untracked" == "0" ]] || refuse "--registry-root cannot be combined with --branch, --to-branch, --to-sha or --clean-untracked"
 
 # --- target must be a canonical clone: direct child of $OMNI_HOME with a .git DIRECTORY
 omni_home_abs="$(abs_dir "$OMNI_HOME")" || fail "OMNI_HOME does not exist: $OMNI_HOME"
@@ -179,12 +192,12 @@ if [[ "$target" == */* || "$target" == "." ]]; then
 else
   clone="$(abs_dir "$OMNI_HOME/$target")" || refuse "no such canonical clone: \$OMNI_HOME/$target"
 fi
-[[ "$(dirname "$clone")" == "$omni_home_abs" ]] \
-  || refuse "$clone is not a direct child of \$OMNI_HOME ($omni_home_abs); only canonical clones are converged, never worktrees or nested paths"
+judged="$clone"
+(( registry_root )) || judged="$(dirname "$clone")"
+[[ "$judged" == "$omni_home_abs" ]] || refuse "$clone is not a direct child of \$OMNI_HOME ($omni_home_abs), or with --registry-root not that root itself; only canonical clones and that root are converged, never worktrees or nested paths"
 repo="$(basename "$clone")"
 [[ "$repo" != "omni_worktrees" ]] || refuse "omni_worktrees is the work root, not a clone"
-[[ -d "$clone/.git" ]] \
-  || refuse "$clone has no .git directory (a worktree has a .git FILE; worktrees are mutable and are not converged by this script)"
+[[ -d "$clone/.git" ]] || refuse "$clone has no .git directory (a worktree has a .git FILE; worktrees are mutable and are not converged by this script)"
 
 # The OMN-16497 layer-1 `reference-transaction` hook refuses EVERY HEAD move and
 # every non-fast-forward ref update inside a canonical clone, and its header
@@ -206,14 +219,18 @@ g() { git -C "$clone" "$@"; }
 # goes to the ledger of record over the bus, through the sanctioned typed writer
 # (`onex-ledger append-rows -`, the row on stdin); a host with no writer keeps the row
 # in an untracked state file, and says so on stderr.
-pending_rows_file() { printf '%s\n' "$omni_home_abs/.onex_state/canonical-clone-converge/pending-ledger-rows.md"; }
 
 keep_row_untracked() {
-  local row="$1" why="$2" pending
-  pending="$(pending_rows_file)"
+  local row="$1" why="$2" pending="$omni_home_abs/.onex_state/canonical-clone-converge/pending-ledger-rows.md"
   mkdir -p "$(dirname "$pending")"
   printf '%s\n' "$row" >> "$pending"
   echo "NOTE: $why; the STATUS row was written to the untracked state file $pending, not to a ledger" >&2
+}
+
+# Log of range $1 into $2, and one patch per commit into $3.
+save_commits() {
+  g log --format='%H %ci %s' "$1" > "$2"
+  [[ -z "$(g rev-list "$1")" ]] || g format-patch --quiet -o "$3" "$1" >/dev/null
 }
 
 append_ledger_row() {
@@ -231,15 +248,14 @@ append_ledger_row() {
   fi
 }
 
+evidence_root="$OMNI_HOME/.onex_state/canonical-clone-converge"
+
 # --- branch mode (OMN-16500): converge a NON-checked-out branch ref -----------
 if [[ -n "$branch_opt" ]]; then
   checked_out="$(g symbolic-ref -q --short HEAD 2>/dev/null || true)"
-  [[ "$branch_opt" != "$checked_out" ]] \
-    || refuse "'$branch_opt' is the checked-out branch in $clone; branch mode never moves HEAD -- use the default mode (preserve + reset --hard) for the checked-out branch"
-  g show-ref --verify --quiet "refs/heads/$branch_opt" \
-    || refuse "no local branch '$branch_opt' in $clone"
-  upstream="$(g rev-parse --abbrev-ref --symbolic-full-name "${branch_opt}@{u}" 2>/dev/null)" \
-    || refuse "branch '$branch_opt' in $clone has no upstream configured; refusing to guess a convergence target"
+  [[ "$branch_opt" != "$checked_out" ]] || refuse "'$branch_opt' is the checked-out branch in $clone; branch mode never moves HEAD -- use the default mode (preserve + reset --hard) for the checked-out branch"
+  g show-ref --verify --quiet "refs/heads/$branch_opt" || refuse "no local branch '$branch_opt' in $clone"
+  upstream="$(g rev-parse --abbrev-ref --symbolic-full-name "${branch_opt}@{u}" 2>/dev/null)" || refuse "branch '$branch_opt' in $clone has no upstream configured; refusing to guess a convergence target"
   remote="${upstream%%/*}"
 
   g fetch --quiet "$remote" || fail "git fetch $remote failed in $clone"
@@ -253,8 +269,6 @@ if [[ -n "$branch_opt" ]]; then
     echo "already converged: $repo ($clone) $branch_opt == $upstream ($target_sha)"
     exit 0
   fi
-
-  evidence_root="$OMNI_HOME/.onex_state/canonical-clone-converge"
 
   if (( ! execute )); then
     cat <<EOF
@@ -272,41 +286,20 @@ EOF
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
   evidence="$evidence_root/${repo}-branch-${branch_opt}-${ts}"
   mkdir -p "$evidence/ahead-patches"
-  g log --format='%H %ci %s' "$upstream..refs/heads/$branch_opt" \
-    > "$evidence/ahead-commits.log"
-  if (( ahead > 0 )); then
-    g format-patch --quiet -o "$evidence/ahead-patches" \
-      "$upstream..refs/heads/$branch_opt" >/dev/null
-  fi
+  save_commits "$upstream..refs/heads/$branch_opt" "$evidence/ahead-commits.log" "$evidence/ahead-patches"
   g reflog show "$branch_opt" -n 20 > "$evidence/branch-reflog.txt" 2>/dev/null || true
 
   {
-    echo "mode=branch"
-    echo "repo=$repo"
-    echo "clone=$clone"
-    echo "branch=$branch_opt"
-    echo "upstream=$upstream"
-    echo "branch_before=$branch_before"
-    echo "target=$target_sha"
-    echo "utc=$ts"
-    echo "ahead=$ahead behind=$behind"
-    echo "checked_out=${checked_out:-<detached>}"
-    echo "ticket=${ticket:-none}"
-    echo "lane=$lane"
-    for f in ahead-commits.log branch-reflog.txt; do
-      [[ -f "$evidence/$f" ]] && echo "sha256 $(sha256_of "$evidence/$f")  $f"
-    done
-    find "$evidence/ahead-patches" -type f | sort | while IFS= read -r f; do
-      echo "sha256 $(sha256_of "$f")  ahead-patches/${f#"$evidence/ahead-patches/"}"
-    done
+    printf '%s\n' "mode=branch" "repo=$repo" "clone=$clone" "branch=$branch_opt" "upstream=$upstream" \
+      "branch_before=$branch_before" "target=$target_sha" "utc=$ts" "ahead=$ahead behind=$behind" \
+      "checked_out=${checked_out:-<detached>}" "ticket=${ticket:-none}" "lane=$lane"
+    hash_tree "$evidence"
   } > "$evidence/MANIFEST.txt"
 
   # --- converge: exactly one ref move, nothing else --------------------------
-  g branch -f "$branch_opt" "$target_sha" \
-    || fail "git branch -f $branch_opt $target_sha failed (evidence kept at $evidence)"
+  g branch -f "$branch_opt" "$target_sha" || fail "git branch -f $branch_opt $target_sha failed (evidence kept at $evidence)"
   branch_after="$(g rev-parse "refs/heads/$branch_opt")"
-  [[ "$branch_after" == "$target_sha" ]] \
-    || fail "$branch_opt is $branch_after after branch -f, expected $target_sha"
+  [[ "$branch_after" == "$target_sha" ]] || fail "$branch_opt is $branch_after after branch -f, expected $target_sha"
 
   # --- record -----------------------------------------------------------------
   row="$(date -u +%Y-%m-%dT%H:%M:%SZ) | STATUS | lane=$lane | ticket=${ticket:-$repo} | event=BRANCH-CONVERGED | converge-canonical-clone.sh $repo ($clone): branch $branch_opt upstream $upstream; $branch_opt ${branch_before:0:7} -> ${branch_after:0:7} ($ahead ahead / $behind behind); unique commits preserved at $evidence (ahead-commits.log + per-commit patches); git branch -f $branch_opt $target_sha; checked-out branch '${checked_out:-<detached>}' and working tree untouched. No secrets printed."
@@ -322,6 +315,17 @@ EOF
   exit 0
 fi
 # --- end branch mode ----------------------------------------------------------
+
+# The registry-root mode takes the same flock as onex-commit-lock before it reads anything; fd 9
+# holds it until this script exits. It only ever moves main.
+if (( registry_root )); then
+  [[ "$(g symbolic-ref -q --short HEAD)" == "main" ]] || refuse "HEAD of $clone is not on main"
+  to_branch_opt="main"
+  if (( execute )); then
+    mkdir -p "$clone/.onex_state" && exec 9>>"$clone/.onex_state/commit.lock"
+    python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null || refuse "the registry commit lock is held (or python3 cannot take it)"
+  fi
+fi
 
 # --- resolve the branch HEAD is on, or the one a detached HEAD re-attaches to.
 #
@@ -341,6 +345,9 @@ fi
 # The correct branch is DERIVED, never guessed: `refs/remotes/<remote>/HEAD` is
 # the default branch the REMOTE itself publishes. `--to-branch` overrides it.
 # When neither resolves, the script refuses rather than picking one.
+# A local branch that exists and has an upstream.
+trackable() { g show-ref --verify --quiet "refs/heads/$1" && g rev-parse --abbrev-ref --symbolic-full-name "${1}@{u}" >/dev/null 2>&1; }
+
 detached=0
 off_branch=0
 current_branch=""
@@ -357,13 +364,10 @@ if [[ -z "$branch" ]]; then
     # that no longer resolves is skipped rather than accepted, so a stale entry
     # can never select a dead target.
     while IFS= read -r cand; do
-      [[ -n "$cand" ]] || continue
-      g show-ref --verify --quiet "refs/heads/$cand" || continue
-      g rev-parse --abbrev-ref --symbolic-full-name "${cand}@{u}" >/dev/null 2>&1 || continue
+      [[ -n "$cand" ]] && trackable "$cand" || continue
       branch="$cand"
       break
-    done < <(g reflog show HEAD --format='%gs' 2>/dev/null \
-               | sed -n 's/^checkout: moving from \([^ ]*\) to .*$/\1/p')
+    done < <(g reflog show HEAD --format='%gs' 2>/dev/null | sed -n 's/^checkout: moving from \([^ ]*\) to .*$/\1/p')
     branch_source="derived from HEAD reflog"
 
     # OMN-18567: the reflog is the FIRST source, not the only one. It names the
@@ -383,30 +387,23 @@ if [[ -z "$branch" ]]; then
     # candidate must pass -- so a clone whose branch was deleted still refuses.
     if [[ -z "$branch" ]]; then
       fallback_remote="$(g remote | head -n1)"
-      if [[ -n "$fallback_remote" ]]; then
-        cand="$(g symbolic-ref -q --short "refs/remotes/$fallback_remote/HEAD" 2>/dev/null || true)"
-        cand="${cand#"$fallback_remote/"}"
-        if [[ -n "$cand" ]] \
-           && g show-ref --verify --quiet "refs/heads/$cand" \
-           && g rev-parse --abbrev-ref --symbolic-full-name "${cand}@{u}" >/dev/null 2>&1; then
-          branch="$cand"
-          branch_source="derived from refs/remotes/$fallback_remote/HEAD"
-        fi
+      cand="$(g symbolic-ref -q --short "refs/remotes/$fallback_remote/HEAD" 2>/dev/null || true)"
+      cand="${cand#"$fallback_remote/"}"
+      if [[ -n "$fallback_remote" && -n "$cand" ]] && trackable "$cand"; then
+        branch="$cand"
+        branch_source="derived from refs/remotes/$fallback_remote/HEAD"
       fi
     fi
   fi
   [[ -n "$branch" ]] || refuse "detached HEAD in $clone and no re-attachment target could be derived: the HEAD reflog names no local branch that still exists and has an upstream, and refs/remotes/<remote>/HEAD does not resolve to one either. Name one explicitly: --to-branch <name>"
-  g show-ref --verify --quiet "refs/heads/$branch" \
-    || refuse "detached HEAD in $clone; re-attachment target '$branch' ($branch_source) is not a local branch"
+  g show-ref --verify --quiet "refs/heads/$branch" || refuse "detached HEAD in $clone; re-attachment target '$branch' ($branch_source) is not a local branch"
 else
   current_branch="$branch"
   # The remote this clone answers to: the current branch's own upstream remote
   # when it has one, otherwise the single configured remote. Never hardcoded.
   probe_remote="$(g rev-parse --abbrev-ref --symbolic-full-name "${branch}@{u}" 2>/dev/null || true)"
   probe_remote="${probe_remote%%/*}"
-  if [[ -z "$probe_remote" ]]; then
-    probe_remote="$(g remote | head -n1)"
-  fi
+  probe_remote="${probe_remote:-$(g remote | head -n1)}"
   default_branch=""
   if [[ -n "$to_branch_opt" ]]; then
     default_branch="$to_branch_opt"
@@ -419,10 +416,8 @@ else
   if [[ -n "$default_branch" && "$default_branch" != "$current_branch" ]]; then
     off_branch=1
     branch="$default_branch"
-    g show-ref --verify --quiet "refs/heads/$branch" \
-      || refuse "clone $clone is on '$current_branch', not its own branch '$branch' ($branch_source), and '$branch' is not a local branch here. Name the target explicitly: --to-branch <name>"
-    g rev-parse --abbrev-ref --symbolic-full-name "${branch}@{u}" >/dev/null 2>&1 \
-      || refuse "clone $clone is on '$current_branch', not '$branch' ($branch_source), but '$branch' has no upstream configured; refusing to guess a convergence target. Name one explicitly: --to-branch <name>"
+    g show-ref --verify --quiet "refs/heads/$branch" || refuse "clone $clone is on '$current_branch', not its own branch '$branch' ($branch_source), and '$branch' is not a local branch here. Name the target explicitly: --to-branch <name>"
+    g rev-parse --abbrev-ref --symbolic-full-name "${branch}@{u}" >/dev/null 2>&1 || refuse "clone $clone is on '$current_branch', not '$branch' ($branch_source), but '$branch' has no upstream configured; refusing to guess a convergence target. Name one explicitly: --to-branch <name>"
   elif [[ -z "$default_branch" ]]; then
     # Fail CLOSED. Without a published default branch there is no derived fact
     # that says which branch this clone belongs on, and the failure mode being
@@ -432,8 +427,7 @@ else
   fi
 fi
 
-upstream="$(g rev-parse --abbrev-ref --symbolic-full-name "${branch}@{u}" 2>/dev/null)" \
-  || refuse "branch '$branch' in $clone has no upstream configured; refusing to guess a convergence target"
+upstream="$(g rev-parse --abbrev-ref --symbolic-full-name "${branch}@{u}" 2>/dev/null)" || refuse "branch '$branch' in $clone has no upstream configured; refusing to guess a convergence target"
 remote="${upstream%%/*}"
 
 g fetch --quiet "$remote" || fail "git fetch $remote failed in $clone"
@@ -442,19 +436,94 @@ head_before="$(g rev-parse HEAD)"
 target_sha="$(g rev-parse --verify "${upstream}^{commit}")" || fail "cannot resolve $upstream"
 rollback=0
 if [[ -n "$to_sha_opt" ]]; then
-  if (( detached )); then
-    refuse "--to-sha needs HEAD on its own tracking branch; $clone is detached. Converge it with the default mode first"
-  fi
-  if (( off_branch )); then
-    refuse "--to-sha needs HEAD on its own tracking branch; $clone is on '$current_branch', not '$branch'. Converge it with the default mode first"
-  fi
-  rollback_sha="$(g rev-parse --verify --quiet "${to_sha_opt}^{commit}")" \
-    || refuse "--to-sha $to_sha_opt is not a commit in $clone"
-  g merge-base --is-ancestor "$rollback_sha" "$target_sha" \
-    || refuse "--to-sha $rollback_sha is not an ancestor of $upstream ($target_sha); a rollback only steps back along the clone's own upstream"
+  (( ! detached )) || refuse "--to-sha needs HEAD on its own tracking branch; $clone is detached. Converge it with the default mode first"
+  (( ! off_branch )) || refuse "--to-sha needs HEAD on its own tracking branch; $clone is on '$current_branch', not '$branch'. Converge it with the default mode first"
+  rollback_sha="$(g rev-parse --verify --quiet "${to_sha_opt}^{commit}")" || refuse "--to-sha $to_sha_opt is not a commit in $clone"
+  g merge-base --is-ancestor "$rollback_sha" "$target_sha" || refuse "--to-sha $rollback_sha is not an ancestor of $upstream ($target_sha); a rollback only steps back along the clone's own upstream"
   target_sha="$rollback_sha"
   rollback=1
 fi
+
+# --- registry-root mode (OMN-19912): move the branch and index, not local files
+tree_entry() { g --literal-pathspecs ls-tree "$1" -- "$2" | awk '{print $1" "$3}'; }
+
+disk_entry() {
+  local f="$clone/$1"
+  if [[ -L "$f" ]]; then echo "120000 $(printf '%s' "$(readlink "$f")" | g hash-object --stdin)"
+  elif [[ -f "$f" ]]; then echo "100$([[ -x "$f" ]] && echo 755 || echo 644) $(g hash-object --path="$1" "$f")"
+  elif [[ -e "$f" ]]; then echo other
+  fi
+}
+
+# False when a parent of $1 is a file or symlink: writing there would replace it.
+parents_are_dirs() {
+  local q="$1"
+  while [[ "$q" == */* ]]; do
+    q="${q%/*}"
+    [[ ! -L "$clone/$q" && ( -d "$clone/$q" || ! -e "$clone/$q" ) ]] || return 1
+  done
+}
+
+if (( registry_root )); then
+  for f in index.lock MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply; do
+    [[ ! -e "$clone/.git/$f" ]] || refuse ".git/$f exists: an operation is in progress or the index is locked"
+  done
+  [[ -z "$(g ls-files -u)" ]] || refuse "the index has unmerged paths"
+  [[ -f "$saved_bundle" && ! -L "$saved_bundle" ]] || refuse "--saved-bundle must name a bundle file"
+  bundle="$(abs_dir "$(dirname "$saved_bundle")")/$(basename "$saved_bundle")"
+  [[ "$bundle" != "$clone"/* ]] || refuse "the saved bundle lies inside the root"
+  g bundle verify "$bundle" >/dev/null 2>&1 || refuse "git bundle verify fails for the saved bundle"
+  # what the bundle holds: its heads, less its prerequisites (both from its header)
+  held="$(sed -n -e '/^$/q' -e 's/^-\([0-9a-f]*\).*/^\1/p' -e 's/^\([0-9a-f]\{40,\}\) .*/\1/p' "$bundle" | g rev-list --stdin)" || refuse "cannot list the commits of the saved bundle"
+  local_commits="$(g rev-list "$target_sha..HEAD")"
+  for c in $local_commits; do
+    [[ "$held" == *"$c"* ]] || refuse "the saved bundle does not hold local commit $c"
+  done
+  while IFS= read -r -d '' p; do
+    entry="$(g --literal-pathspecs ls-files -s -- "$p" | awk '{print $1" "$2}')"
+    [[ "$entry" == "$(tree_entry HEAD "$p")" || "$entry" == "$(tree_entry "$target_sha" "$p")" || "$entry" == "$(disk_entry "$p")" ]] || refuse "staged content of $p equals neither HEAD, $upstream nor the file on disk"
+  done < <(g diff --cached --name-only --no-renames -z)
+
+  to_write=() to_remove=() kept=0 written=0
+  while IFS= read -r -d '' p; do
+    if [[ "$(disk_entry "$p")" != "$(tree_entry HEAD "$p")" ]] || { [[ -z "$(tree_entry "$target_sha" "$p")" ]] && ! parents_are_dirs "$p"; }; then kept=$((kept + 1))
+    elif [[ -z "$(tree_entry "$target_sha" "$p")" ]]; then to_remove+=("$p")
+    else to_write+=("$p")
+    fi
+  done < <(g diff --name-only --no-renames -z HEAD "$target_sha")
+
+  if (( ! execute )); then
+    echo "DRY-RUN: would move registry root $clone main $head_before -> $target_sha; write ${#to_write[@]}, remove ${#to_remove[@]}, keep $kept changed path(s). Nothing was changed. Re-run with --execute to perform it."
+    exit 0
+  fi
+  # verify reads only the header; unbundle also checks the pack itself
+  g bundle unbundle "$bundle" >/dev/null 2>&1 || refuse "the saved bundle's pack cannot be read"
+  g reset --quiet --mixed "$target_sha" || fail "git reset --mixed $target_sha failed"
+  for p in ${to_remove[@]+"${to_remove[@]}"}; do
+    rm -f -- "${clone:?}/${p:?}"
+    [[ "$p" != */* ]] || (cd "$clone" && rmdir -p -- "${p%/*}" 2>/dev/null) || true
+  done
+  for p in ${to_write[@]+"${to_write[@]}"}; do
+    if parents_are_dirs "$p"; then
+      g checkout-index --index --force -- "$p" || fail "cannot write $p"
+      written=$((written + 1))
+    else
+      kept=$((kept + 1))
+    fi
+  done
+  [[ "$(g symbolic-ref -q --short HEAD) $(g rev-parse HEAD)" == "main $target_sha" ]] || fail "main is not at $target_sha after the move"
+
+  # evidence and ledger row: shas and counts only
+  evidence="$omni_home_abs/.onex_state/canonical-clone-converge/registry-root-$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p "$evidence"
+  counts="written=$written removed=${#to_remove[@]} kept=$kept"
+  printf '%s\n' "head_before=$head_before" "target=$target_sha" "bundle_sha256=$(sha256_of "$bundle")" \
+    "local_commits=$(count_lines "$local_commits")" $local_commits "$counts" > "$evidence/MANIFEST.txt"
+  append_ledger_row "$(date -u +%Y-%m-%dT%H:%M:%SZ) | STATUS | lane=$lane | ticket=${ticket:-$repo} | event=CONVERGED | converge-canonical-clone.sh --registry-root: HEAD ${head_before:0:7} -> ${target_sha:0:7}; $(count_lines "$local_commits") local commit(s) held by the saved bundle; $counts; evidence at $evidence."
+  echo "CONVERGED: registry root $clone main $head_before -> $target_sha ($counts); evidence $evidence"
+  exit 0
+fi
+
 status="$(g status --porcelain --untracked-files=all)"
 untracked_list="$(g ls-files --others --exclude-standard)"
 dirty_total="$(count_lines "$status")"
@@ -474,15 +543,11 @@ if (( ! detached )) && (( ! off_branch )) && [[ -z "$status" && "$head_before" =
   exit 0
 fi
 
-evidence_root="$OMNI_HOME/.onex_state/canonical-clone-converge"
-
 # Commits reachable only from the detached HEAD. These live nowhere else once
 # HEAD moves (the reflog expires), so they are preserved as patches before the
 # re-attach -- the same guarantee branch mode gives a branch's ahead-commits.
 detached_ahead=0
-if (( detached || off_branch )); then
-  detached_ahead="$(g rev-list --count "${upstream}..HEAD" 2>/dev/null || echo 0)"
-fi
+(( ! detached && ! off_branch )) || detached_ahead="$(g rev-list --count "${upstream}..HEAD" 2>/dev/null || echo 0)"
 
 if (( ! execute )); then
   cat <<EOF
@@ -509,10 +574,7 @@ g diff --binary HEAD > "$evidence/full-vs-HEAD.patch"
 g reflog -n 20 > "$evidence/reflog.txt" || true
 if (( detached || off_branch )); then
   mkdir -p "$evidence/detached-patches"
-  g log --format='%H %ci %s' "${upstream}..HEAD" > "$evidence/detached-commits.log" 2>/dev/null || true
-  if (( detached_ahead > 0 )); then
-    g format-patch --quiet -o "$evidence/detached-patches" "${upstream}..HEAD" >/dev/null || true
-  fi
+  save_commits "${upstream}..HEAD" "$evidence/detached-commits.log" "$evidence/detached-patches" || true
 fi
 while IFS= read -r f; do
   [[ -n "$f" ]] || continue
@@ -521,40 +583,13 @@ while IFS= read -r f; do
 done <<< "$untracked_list"
 
 {
-  echo "repo=$repo"
-  echo "clone=$clone"
-  echo "branch=$branch"
-  echo "detached_before=$detached"
-  echo "off_branch_before=$off_branch"
-  if (( off_branch )); then
-    echo "branch_before=$current_branch"
-  fi
-  if (( detached || off_branch )); then
-    echo "reattach_target_source=$branch_source"
-    echo "detached_only_commits=$detached_ahead"
-  fi
-  echo "upstream=$upstream"
-  echo "head_before=$head_before"
-  echo "target=$target_sha"
-  echo "rollback=$rollback"
-  echo "utc=$ts"
-  echo "dirty_paths=$dirty_total staged=$staged unstaged=$unstaged untracked=$untracked"
-  echo "clean_untracked=$clean_untracked"
-  printf 'ticket=%s\nlane=%s\n' "${ticket:-none}" "$lane"
-  for f in status.txt staged.patch unstaged.patch full-vs-HEAD.patch reflog.txt; do
-    echo "sha256 $(sha256_of "$evidence/$f")  $f"
-  done
-  find "$evidence/untracked" -type f | sort | while IFS= read -r f; do
-    echo "sha256 $(sha256_of "$f")  untracked/${f#"$evidence/untracked/"}"
-  done
-  if [[ -f "$evidence/detached-commits.log" ]]; then
-    echo "sha256 $(sha256_of "$evidence/detached-commits.log")  detached-commits.log"
-  fi
-  if [[ -d "$evidence/detached-patches" ]]; then
-    find "$evidence/detached-patches" -type f | sort | while IFS= read -r f; do
-      echo "sha256 $(sha256_of "$f")  detached-patches/${f#"$evidence/detached-patches/"}"
-    done
-  fi
+  printf '%s\n' "repo=$repo" "clone=$clone" "branch=$branch" "detached_before=$detached" "off_branch_before=$off_branch"
+  (( ! off_branch )) || echo "branch_before=$current_branch"
+  (( ! detached && ! off_branch )) || printf '%s\n' "reattach_target_source=$branch_source" "detached_only_commits=$detached_ahead"
+  printf '%s\n' "upstream=$upstream" "head_before=$head_before" "target=$target_sha" "rollback=$rollback" "utc=$ts" \
+    "dirty_paths=$dirty_total staged=$staged unstaged=$unstaged untracked=$untracked" \
+    "clean_untracked=$clean_untracked" "ticket=${ticket:-none}" "lane=$lane"
+  hash_tree "$evidence"
 } > "$evidence/MANIFEST.txt"
 patch_sha="$(sha256_of "$evidence/full-vs-HEAD.patch")"
 
@@ -565,10 +600,8 @@ patch_sha="$(sha256_of "$evidence/full-vs-HEAD.patch")"
 # detached-only commits were written out as patches. Without --force the
 # checkout aborts on the same dirty tree this script exists to converge.
 if (( detached || off_branch )); then
-  g checkout --force --quiet "$branch" \
-    || fail "git checkout --force $branch failed while moving HEAD to $branch (evidence kept at $evidence)"
-  [[ "$(g symbolic-ref -q --short HEAD)" == "$branch" ]] \
-    || fail "HEAD is not on $branch after checkout (evidence kept at $evidence)"
+  g checkout --force --quiet "$branch" || fail "git checkout --force $branch failed while moving HEAD to $branch (evidence kept at $evidence)"
+  [[ "$(g symbolic-ref -q --short HEAD)" == "$branch" ]] || fail "HEAD is not on $branch after checkout (evidence kept at $evidence)"
 fi
 g reset --hard --quiet "$target_sha" || fail "git reset --hard $target_sha failed (evidence kept at $evidence)"
 clean_note=""
@@ -582,8 +615,7 @@ head_after="$(g rev-parse HEAD)"
 # Assert ATTACHMENT explicitly, not just the sha: a detached HEAD sitting on the
 # upstream tip looks converged by sha and is not -- that is the exact state this
 # ticket exists to repair, and a sha-only check would let it survive.
-[[ "$(g symbolic-ref -q --short HEAD)" == "$branch" ]] \
-  || fail "HEAD is not attached to $branch after converge"
+[[ "$(g symbolic-ref -q --short HEAD)" == "$branch" ]] || fail "HEAD is not attached to $branch after converge"
 if (( rollback )); then
   g merge-base --is-ancestor "$head_after" '@{u}' || fail "HEAD is not an ancestor of @{u} after the rollback"
 else
