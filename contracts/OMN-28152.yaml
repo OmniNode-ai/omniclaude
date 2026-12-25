@@ -1,0 +1,34 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-28152
+title: "Session hooks: the checkpoint hook no longer ends 141, and the session goal hook prints no line for an input nothing declares or writes"
+summary: "On a host with a full checkpoint folder the auto-checkpoint hook ended with 141 and no text, because its retention step piped ls into head under pipefail; the step now starts no pipeline. The session goal hook printed a lab load line with UNKNOWN or weeks-old values where nothing writes the observation, and UNSET lines at every compact start where two inputs are not declared; it now leaves those lines out and still names a malformed observation and a node that did not run."
+delivers: [AC1, AC2]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn28152-session-hooks
+    statement: "Session hooks end without an error and print only what they can read."
+    acceptance:
+      - id: AC1
+        statement: "AC1: with more checkpoints than the retention cap and a slow ls, the auto-checkpoint hook exits 0 and keeps the newest up to the cap -- falsifier: uv run pytest tests/hooks/test_post_tool_use_auto_checkpoint_retention.py -q"
+      - id: AC2
+        statement: "AC2: with no lab-fill observation or one older than a day the goal hook prints no lab load line, and a compact start prints no UNSET line -- falsifier: uv run pytest tests/hooks/test_session_start_goal_surface.py tests/hooks/test_session_start_compact_live_state.py -q"
+evidence_requirements:
+  - kind: tests
+    description: "the three hook test files pass, and five of their cases fail against the scripts before the change"
+    command: "uv run pytest tests/hooks/test_post_tool_use_auto_checkpoint_retention.py tests/hooks/test_session_start_goal_surface.py tests/hooks/test_session_start_compact_live_state.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn28152-session-hooks
+    binds_ac: [AC1, AC2]
+    description: "the retention case and the goal-surface cases pass"
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_post_tool_use_auto_checkpoint_retention.py tests/hooks/test_session_start_goal_surface.py tests/hooks/test_session_start_compact_live_state.py -q --no-cov"
+        cwd: ${OMNI_HOME}/omniclaude

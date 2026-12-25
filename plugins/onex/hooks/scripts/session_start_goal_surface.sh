@@ -34,8 +34,9 @@
 #              morning-ground-state.json          (only when the goal is STALE)
 #            On a compact start (payload source=compact, OMN-27699) also, first:
 #            what omnimarket's node_compact_live_state_effect prints for
-#            $ONEX_ACTIVE_WORK_PATH and $ORCHESTRATOR_LANE (no defaults; the node
-#            names an empty one) from the work-ledger reader node; then the goal
+#            $ONEX_ACTIVE_WORK_PATH and $ORCHESTRATOR_LANE (no defaults; the lines
+#            that only name an empty one are left out, OMN-28152) from the
+#            work-ledger reader node; then the goal
 #            file's age as stale, not the source, and nothing more of it.
 #   Writes:  stdout only. No files, no state, no network, ever.
 #   Blocks:  never. Exit 0 on every user-visible outcome, including a missing
@@ -196,13 +197,14 @@ _json_field() {
         | sed -E 's/\\u00b7/·/g; s/\\"/"/g; s/\\\\/\\/g'
 }
 
-# OMN-17427: the launchd fill publishes its validated measured observation.
+# OMN-17427: the lab fill publishes its validated measured observation.
 # Show it even when GOAL.md is missing, so an absent goal cannot hide idle lab
 # capacity. Keep the hook read-only and interpreter-free. Forty minutes is two
 # fill intervals; an older observation cannot establish that the lab is idle now.
+# OMN-28152: with no observation, or one older than a day, nothing is writing the
+# file on this host, so no line is printed. A present but malformed file is named.
 _LAB_STATE_ROOT="${ONEX_STATE_DIR:-${OMNI_HOME:+$OMNI_HOME/.onex_state}}"
 _LAB_FILE="${_LAB_STATE_ROOT}/morning-workflows/lab-fill-latest.json"
-_LAB_UNKNOWN="lab load=UNKNOWN running-lanes=UNKNOWN free-slots=UNKNOWN approved-work=UNKNOWN"
 if [[ -n "$_LAB_STATE_ROOT" && -r "$_LAB_FILE" ]]; then
     _LAB_LINE="$(_json_field session_line "$_LAB_FILE")"
     _LAB_OBSERVED="$(_json_field observed_at "$_LAB_FILE")"
@@ -213,16 +215,14 @@ if [[ -n "$_LAB_STATE_ROOT" && -r "$_LAB_FILE" ]]; then
         || _LAB_EPOCH=""
     if [[ "$_LAB_VERSION" == 1 && "$_LAB_WORKFLOW" == lab-fill && "$_LAB_LINE" == lab\ * && "$_LAB_OBSERVED" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ && "$_LAB_EPOCH" =~ ^[0-9]+$ ]]; then
         _LAB_AGE=$(( $(date +%s) - _LAB_EPOCH ))
-        if (( _LAB_AGE < 0 || _LAB_AGE > 2400 )); then
+        if (( _LAB_AGE < 0 )) || (( _LAB_AGE > 2400 && _LAB_AGE <= 86400 )); then
             say "${_LAB_LINE% IDLE} STALE observed=${_LAB_OBSERVED}"
-        else
+        elif (( _LAB_AGE <= 2400 )); then
             say "$_LAB_LINE"
         fi
     else
-        say "$_LAB_UNKNOWN result=INVALID"
+        say "lab load: unreadable, ${_LAB_FILE} is not a valid lab-fill observation"
     fi
-else
-    say "$_LAB_UNKNOWN result=MISSING"
 fi
 
 # OMN-27699: after a compaction GOAL.md was the only thing printed, and it was days
@@ -231,8 +231,11 @@ fi
 # list, the lane's open inbox, the rulings of the day); the goal file's age follows
 # as "stale, not the source" and its rows are not printed (after "source:" below).
 if (( _SS_COMPACT )); then
+    # OMN-28152: an input this host never declared is left out, not printed as a
+    # line. The node's other lines pass through, and its own exit status is kept.
     "${ONEX_LEDGER_READER_PYTHON:-${OMNI_HOME:-OMNI_HOME-unset}/.onex-dispatch-venv/bin/python}" -P -m omnimarket.nodes.node_compact_live_state_effect --prefix "$_PREFIX" \
-        --active-work-path "${ONEX_ACTIVE_WORK_PATH:-}" --lane "${ORCHESTRATOR_LANE:-}" 2>/dev/null || say "live state: UNREADABLE (exit $?): node_compact_live_state_effect did not run under ONEX_LEDGER_READER_PYTHON or \$OMNI_HOME/.onex-dispatch-venv"
+        --active-work-path "${ONEX_ACTIVE_WORK_PATH:-}" --lane "${ORCHESTRATOR_LANE:-}" 2>/dev/null | grep -vE '^\[session-goal\] (active-work|inbox): UNSET:'
+    _SS_RC=${PIPESTATUS[0]}; (( _SS_RC == 0 )) || say "live state: UNREADABLE (exit ${_SS_RC}): node_compact_live_state_effect did not run under ONEX_LEDGER_READER_PYTHON or \$OMNI_HOME/.onex-dispatch-venv"
 fi
 
 _TODAY="$(date +%F)"

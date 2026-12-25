@@ -114,6 +114,23 @@ def test_compact_passes_unset_inputs_as_empty_for_the_node_to_name(
     assert args[args.index("--lane") + 1] == ""
 
 
+def test_compact_leaves_out_the_lines_that_only_name_an_unset_input(
+    tmp_path: Path,
+) -> None:
+    """OMN-28152: the node names each undeclared input; the hook does not print it."""
+    python = tmp_path / "py"
+    python.write_text(
+        "#!/bin/bash\n"
+        'echo "$5 active-work: UNSET: env var ONEX_ACTIVE_WORK_PATH names the list"\n'
+        'echo "$5 inbox: UNSET: env var ORCHESTRATOR_LANE names the lane"\n'
+        'echo "$5 rulings: last 24h"\n'
+    )
+    python.chmod(0o755)
+    out = _run(tmp_path, "compact", ONEX_LEDGER_READER_PYTHON=str(python)).stdout
+    assert "[session-goal] rulings: last 24h" in out
+    assert "UNSET" not in out
+
+
 def test_compact_falls_back_to_the_dispatch_venv_under_omni_home(
     tmp_path: Path,
 ) -> None:

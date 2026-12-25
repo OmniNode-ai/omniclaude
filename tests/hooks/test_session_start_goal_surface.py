@@ -856,7 +856,10 @@ def test_lab_load_line_surfaces_headroom_and_approved_work(
     assert len(lab_lines) == 1
 
 
-def test_lab_load_line_marks_old_observation_stale(tmp_path: Path) -> None:
+def _observed_lab_run(
+    tmp_path: Path, age: timedelta
+) -> subprocess.CompletedProcess[str]:
+    """Run the hook against one lab-fill observation of the given age."""
     import json
 
     root = tmp_path / "omni"
@@ -867,13 +870,17 @@ def test_lab_load_line_marks_old_observation_stale(tmp_path: Path) -> None:
             {
                 "version": 1,
                 "workflow": "lab-fill",
-                "observed_at": "2026-01-01T00:00:00Z",
-                "session_line": "lab h202:load=0.1/running=2/free=3 running-lanes=2 free-slots=3 approved-work=2 IDLE",
+                "observed_at": (datetime.now(UTC) - age).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "session_line": "lab h1:load=0.1/running=2/free=3 running-lanes=2 free-slots=3 approved-work=2 IDLE",
             },
             indent=2,
         )
     )
-    result = _run(None, omni_root=str(root))
+    return _run(None, omni_root=str(root))
+
+
+def test_lab_load_line_marks_old_observation_stale(tmp_path: Path) -> None:
+    result = _observed_lab_run(tmp_path, timedelta(hours=1))
     line = next(
         x for x in result.stdout.splitlines() if x.startswith("[session-goal] lab ")
     )
@@ -881,14 +888,30 @@ def test_lab_load_line_marks_old_observation_stale(tmp_path: Path) -> None:
     assert "IDLE" not in line
 
 
-def test_lab_load_line_names_missing_capacity_instead_of_claiming_idle(
+def test_lab_load_line_is_left_out_when_nothing_writes_the_observation(
+    tmp_path: Path,
+) -> None:
+    """OMN-28152: a day-old observation has no writer on this host."""
+    result = _observed_lab_run(tmp_path, timedelta(days=41))
+    assert result.returncode == 0, result.stderr
+    assert "[session-goal] lab " not in result.stdout
+
+
+def test_lab_load_line_is_left_out_when_there_is_no_observation(
     tmp_path: Path,
 ) -> None:
     result = _run(None, omni_root=str(tmp_path))
-    assert (
-        "[session-goal] lab load=UNKNOWN running-lanes=UNKNOWN free-slots=UNKNOWN approved-work=UNKNOWN"
-        in result.stdout
-    )
+    assert result.returncode == 0, result.stderr
+    assert "[session-goal] lab " not in result.stdout
+    assert "lab load" not in result.stdout
+
+
+def test_lab_load_line_names_a_malformed_observation(tmp_path: Path) -> None:
+    state = tmp_path / ".onex_state/morning-workflows"
+    state.mkdir(parents=True)
+    (state / "lab-fill-latest.json").write_text("{}\n")
+    result = _run(None, omni_root=str(tmp_path))
+    assert "[session-goal] lab load: unreadable, " in result.stdout
 
 
 # --------------------------------------------------------------------------- #
