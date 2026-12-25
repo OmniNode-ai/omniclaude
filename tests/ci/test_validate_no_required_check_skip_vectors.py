@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -1531,3 +1532,67 @@ def test_continue_on_error_triage_step_cannot_harden(tmp_path: Path) -> None:
     assert [f.vector for f in findings] == ["vector-6-result-triage-unverifiable"], (
         findings
     )
+
+
+# OMN-26815: the draft rule skips every job on a draft pull request.
+_DRAFT_NAMED = (
+    "${{ github.event.pull_request.draft && 'Required Gate (draft, not run)' "
+    "|| 'Required Gate' }}"
+)
+
+
+def _draft_gate(tmp_path: Path, name: str, condition: str) -> list:
+    workflow = yaml.safe_dump(
+        {
+            "name": "X",
+            "on": {"pull_request": {}},
+            "jobs": {
+                "gate": {
+                    "name": name,
+                    "if": condition,
+                    "runs-on": "ubuntu-latest",
+                    "steps": [{"run": "echo hi"}],
+                }
+            },
+        }
+    )
+    manifest_path, wf_dir = _write(
+        tmp_path, {"gate.yml": workflow}, [_manifest_row("Required Gate")]
+    )
+    return run(manifest_path, wf_dir)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "${{ !github.event.pull_request.draft }}",
+        "${{ !github.event.pull_request.draft && always() }}",
+    ],
+)
+def test_a_draft_named_job_skipped_on_a_draft_is_green(
+    tmp_path: Path, condition: str
+) -> None:
+    assert _draft_gate(tmp_path, _DRAFT_NAMED, condition) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "condition"),
+    [
+        # Skipped under its own name, a draft run would read as passed.
+        ("Required Gate", "${{ !github.event.pull_request.draft }}"),
+        # A second reason to skip is still judged.
+        (
+            _DRAFT_NAMED,
+            "${{ !github.event.pull_request.draft && github.actor != 'x' }}",
+        ),
+        (
+            _DRAFT_NAMED,
+            "${{ !github.event.pull_request.draft && always() || github.actor != 'x' }}",
+        ),
+    ],
+)
+def test_a_draft_term_hides_no_other_skip(
+    tmp_path: Path, name: str, condition: str
+) -> None:
+    findings = _draft_gate(tmp_path, name, condition)
+    assert [f.vector for f in findings] == ["vector-2-ungated-job-if"]

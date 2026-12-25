@@ -147,7 +147,10 @@ def test_control_positive_predicates_read_true_on_the_settled_shape() -> None:
         "known-positive control regressed: hook-edge-lane-gate.yml has grown a "
         "paths filter, which would re-open skip-vector 1 on a REQUIRED context"
     )
-    assert _job_if_condition(workflow, CONTROL_POSITIVE_JOB_ID) == "always()", (
+    assert (
+        _job_if_condition(workflow, CONTROL_POSITIVE_JOB_ID)
+        == "${{ !github.event.pull_request.draft && always() }}"
+    ), (
         "known-positive control regressed: hook-edge-lane-gate's job lost "
         "`if: always()`, re-opening skip-vector 5"
     )
@@ -223,7 +226,7 @@ def test_gate_job_runs_even_when_its_preflight_fails() -> None:
     anyone who could redden the preflight.
     """
     condition = _job_if_condition(_load_workflow(GATE_WORKFLOW), GATE_JOB_ID)
-    assert condition == "always()", (
+    assert condition == "${{ !github.event.pull_request.draft && always() }}", (
         f"{GATE_WORKFLOW} job {GATE_JOB_ID!r} declares `if: {condition}`; with "
         "`needs: occ-preflight` the implicit condition is success(), so a red "
         "preflight skips the gate rather than failing it"

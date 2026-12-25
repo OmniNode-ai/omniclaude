@@ -66,7 +66,12 @@ def _run_guard(base: str, head: str) -> subprocess.CompletedProcess[str]:
 
 def test_the_guard_job_reports_the_required_context_name() -> None:
     workflow = yaml.safe_load(GUARD_WORKFLOW.read_text(encoding="utf-8"))
-    assert workflow["jobs"][GUARD_JOB]["name"] == GUARD_JOB
+    assert (
+        str(workflow["jobs"][GUARD_JOB]["name"])
+        .rsplit("|| '", 1)[-1]
+        .removesuffix("' }}")
+        == GUARD_JOB
+    )
 
 
 def test_a_feature_pr_onto_main_is_refused() -> None:

@@ -17,6 +17,7 @@ name: KB Doc Gate
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [dev]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -27,6 +28,7 @@ concurrency:
 
 jobs:
   kb-doc-gate:
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/kb-doc-gate-reusable.yml
     with:
       # Fallback only — .kb-doc-gate.yaml pins `mode: strict` and the config

@@ -140,7 +140,7 @@ name: Auto-Merge
 
 on:
   pull_request:
-    types: [opened, ready_for_review]
+    types: [opened, ready_for_review, converted_to_draft]
   pull_request_review:
     types: [submitted, dismissed]
   check_suite:
@@ -180,6 +180,7 @@ jobs:
   # block a merge.
   # advisory-automation: OMN-20074 arms auto-merge and enqueues a ready pull request
   auto-merge:
+    if: ${{ !github.event.pull_request.draft }}
     name: Enable Auto-Merge
     runs-on: >-
       ${{

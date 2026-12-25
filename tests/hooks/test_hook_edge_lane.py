@@ -747,7 +747,7 @@ def test_gate_job_fails_closed_when_occ_preflight_does_not_succeed() -> None:
     """
     workflow = _load_gate_workflow()
     job = workflow["jobs"]["hook-edge-lane-gate"]
-    assert job.get("if") == "always()", (
+    assert job.get("if") == "${{ !github.event.pull_request.draft && always() }}", (
         "hook-edge-lane-gate job needs `if: always()` — otherwise a failed "
         "occ-preflight skips it and the skip satisfies branch protection."
     )

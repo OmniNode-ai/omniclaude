@@ -14,7 +14,7 @@ on:
     branches: [main, dev, develop]
     # The validator reads ticket ids from the live PR body, so a body edit
     # must re-run it; without `edited` a red from an old body never clears.
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
 
 concurrency:
   group: validate-pr-contracts-${{ github.ref }}
@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   validate-pr-contracts:
-    name: validate-pr-contracts
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'validate-pr-contracts (draft, not run)' || 'validate-pr-contracts' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 

@@ -36,12 +36,13 @@ name: Reject skip-gate bypass tokens
 on:
   workflow_call:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
 
 jobs:
   # advisory-ok: OMN-20073 enforced in every caller as the required context `<caller job id> / scan / reject-skip-gate-token` (omniclaude: `call-reject-skip-token / scan / reject-skip-gate-token`); this gate sees only job ids and names in this file and cannot see a caller prefix, and the preflight job that used to cover the file by name is what this change removes
   scan-skip-tokens:
+    if: ${{ !github.event.pull_request.draft }}
     name: scan / reject-skip-gate-token
     # OMN-26815: the private arm sits inside the private-caller test, the one
     # shape the public-lab selection check can prove, so a public caller always

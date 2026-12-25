@@ -31,7 +31,7 @@ name: Git env scrub
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read
@@ -42,6 +42,7 @@ concurrency:
 
 jobs:
   git-env-scrub:
+    if: ${{ !github.event.pull_request.draft }}
     name: Git env scrub gate
     runs-on: ${{ fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON || '["ubuntu-latest"]') }}
     steps:

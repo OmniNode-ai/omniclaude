@@ -252,6 +252,23 @@ def test_drain_respects_batch_limit(jdir: Path) -> None:
     assert len(journal.list_pending(jdir)) == 14
 
 
+def test_batch_limit_sets_what_one_cycle_publishes(
+    jdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One listing of the journal pays for as many publishes as asked, in order (OMN-19513)."""
+    _seed(jdir, 501)
+    first = [e.record.event_id for e in journal.list_pending(jdir, limit=500)]
+    emitter = FakeEmitter()
+    monkeypatch.setattr(emitter, "close", lambda: None, raising=False)
+    monkeypatch.setattr(drainer, "_Emitter", lambda **_kwargs: emitter)
+    monkeypatch.setattr(drainer, "apply_declared_lane", lambda: None)
+    monkeypatch.setattr(drainer, "publishable_event_types", lambda: None)
+    argv = ["--journal-dir", str(jdir), "--lock-path", str(jdir.parent / "d.lock")]
+    assert drainer.main([*argv, "--once", "--batch-limit", "500"]) == 0
+    assert emitter.published == first
+    assert len(journal.list_pending(jdir)) == 1
+
+
 # --------------------------------------------------------------------------
 # AC5: zero loss
 # --------------------------------------------------------------------------

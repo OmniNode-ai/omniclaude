@@ -6,6 +6,7 @@ on:
   push:
     branches: [main, develop, 'hotfix/**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev, develop]
   workflow_dispatch:
 
@@ -17,7 +18,8 @@ concurrency:
 
 jobs:
   check-handshake:
-    name: Check architecture handshake
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'Check architecture handshake (draft, not run)' || 'Check architecture handshake' }}
     runs-on: >-
       ${{
         (github.event_name == 'pull_request' &&

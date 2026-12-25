@@ -33,6 +33,7 @@ name: PyPI Pin Resolvability
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
   schedule:
     # 06:23 UTC daily, off the hour and before the 07:11 release train.
@@ -49,7 +50,8 @@ permissions:
 jobs:
   # advisory-ok: OMN-19655 blocks today through the CI Summary layer-5 default-deny sweep (a red check-run in neither registry fails CI Summary); the L4 entry needs the branch-protection row first, an operator change
   pin-resolvability:
-    name: pypi-pin-resolvability
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'pypi-pin-resolvability (draft, not run)' || 'pypi-pin-resolvability' }}
     # OMNI_RUNNER_SELECTOR_V1 - trusted CI defaults to ubuntu-latest;
     # public forks default to ubuntu-latest. The untrusted test is the FORK
     # test and only the fork test (OMN-18205). Read live from the routing

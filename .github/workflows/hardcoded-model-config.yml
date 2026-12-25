@@ -8,6 +8,7 @@ name: Hardcoded Model Config
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [dev]
 
 permissions:
@@ -20,6 +21,7 @@ concurrency:
 
 jobs:
   hardcoded-model-config:
+    if: ${{ !github.event.pull_request.draft }}
     uses: OmniNode-ai/omniclaude/.github/workflows/hardcoded-model-config-reusable.yml@dev-20261023162355-3e657bae8f91
     with:
       core_ref: c0b38edbe005433ded0e31522e18d9cb3d87f278  # pragma: allowlist secret

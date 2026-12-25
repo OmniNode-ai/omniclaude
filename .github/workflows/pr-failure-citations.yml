@@ -11,7 +11,7 @@ name: PR Failure Citations
 on:
   pull_request:
     branches: [main, dev]
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
 
 # Own group: an edit cancels only a superseded run of this workflow.
@@ -27,7 +27,8 @@ env:
 
 jobs:
   pr-failure-citations:
-    name: PR Failure Citations (OMN-18782)
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'PR Failure Citations (OMN-18782) (draft, not run)' || 'PR Failure Citations (OMN-18782)' }}
     # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
     runs-on: ubuntu-24.04
     timeout-minutes: 5

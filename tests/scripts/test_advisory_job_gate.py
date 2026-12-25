@@ -1171,7 +1171,11 @@ class TestAC7NoSkipNoForceNoOverride:
                     f"{path.name}: {trigger} declares inputs"
                 )
             for job in document["jobs"].values():
-                assert "if" not in job, f"{path.name}: a gate job carries `if:`"
+                # OMN-26815: the draft rule is the one condition a gate job carries.
+                assert job.get("if") in (
+                    None,
+                    "${{ !github.event.pull_request.draft }}",
+                ), f"{path.name}: a gate job carries `if:`"
                 for step in job.get("steps", []) or []:
                     if "advisory_job_gate.py" in str(step.get("run", "")):
                         assert "if" not in step, (
@@ -1566,3 +1570,17 @@ def test_runtime_profiles_is_required_not_grandfathered() -> None:
 
     assert "Runtime Profiles" in GATE_JOBS
     assert "Runtime Profiles" in STRICT_SUCCESS_JOBS
+
+
+def test_a_draft_named_job_is_enforced_by_its_ready_name() -> None:
+    """OMN-26815: the draft rule renames a required job while it is skipped."""
+    declared = (
+        "${{ github.event.pull_request.draft && 'Code Quality (draft, not run)' "
+        "|| 'Code Quality' }}"
+    )
+    contexts = gate._job_contexts("quality", declared, False)
+    assert gate.enforced(["Code Quality"], contexts)
+    other = declared.replace("|| 'Code Quality'", "|| 'Other'")
+    assert not gate.enforced(
+        ["Code Quality"], gate._job_contexts("quality", other, False)
+    )

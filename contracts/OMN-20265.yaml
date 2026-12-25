@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: 2026 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+schema_version: "1.0.0"
+ticket_id: OMN-20265
+title: "A hook refusal is not marked recorded unless its ledger row is written"
+summary: >-
+  The recorder commits its dedupe state only after the append reports the row written (merged earlier). The later
+  standard-library fallback writer returned 0 when the writer failed or the registry root was unset; it now returns 1
+  and names the reason on stderr.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers: [AC1, AC2]
+requirements:
+  - id: req-omn20265-state-only-after-row
+    statement: "A refusal whose row is not written leaves the dedupe state unchanged and fails loudly."
+    acceptance:
+      - id: "AC1"
+        statement: |-
+          AC1: The recorder commits the dedupe state only after append_row() reports the row written, and an unresolved registry root or a failed append leaves the state unchanged and exits non-zero with the reason on stderr -- falsifier: uv run pytest -k recorder_state_not_committed_without_row in omniclaude (a test that forces append_row to fail and asserts no state file change)
+      - id: "AC2"
+        statement: |-
+          AC2: A run with ONEX_STATE_DIR unset either resolves the registry's state directory or refuses loudly; it never writes dedupe state under the home-root directory -- falsifier: uv run pytest -k recorder_unset_state_dir in omniclaude
+evidence_requirements:
+  - kind: tests
+    description: "The refusal recorder state tests, fallback writer included, pass."
+    command: uv run pytest tests/hooks/test_refusal_recorder_state_omn20265.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn20265-state-not-committed-without-row
+    description: "AC1: no dedupe state is committed for a row that was not written, on the recorder and the fallback writer."
+    source: manual
+    binds_ac: [AC1]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_refusal_recorder_state_omn20265.py -q --no-cov -k recorder_state_not_committed_without_row
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn20265-unset-state-dir
+    description: "AC2: an unset ONEX_STATE_DIR resolves the registry state directory or refuses."
+    source: manual
+    binds_ac: [AC2]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_refusal_recorder_state_omn20265.py -q --no-cov -k recorder_unset_state_dir
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-deploy
+    description: "The changed fallback handler is read from GitHub at the fix commit; no deployed service is needed on the hosted runner."
+    source: manual
+    checks:
+      - check_type: command
+        check_value: >-
+          gh api 'repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_hook_refusal_record_effect/handlers/handler_hook_refusal_fallback.py?ref=77240835f25e9a04b62a8d2e6202eb945119c91c'
+          --jq '.content' | base64 -d | grep -q 'def _not_written'

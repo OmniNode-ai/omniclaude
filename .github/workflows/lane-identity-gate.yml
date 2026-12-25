@@ -33,6 +33,7 @@ on:
   push:
     branches: [main, dev, 'hotfix/**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, dev]
 
 # OMN-19644: cancel only superseded pull request runs.
@@ -52,8 +53,8 @@ jobs:
     # protection. Requiring this context without `if: always()` would wire a
     # silent-pass bypass into the gate whose whole purpose is that an unproven
     # lane identity cannot pass quietly.
-    if: always()
-    name: Lane Identity Gate
+    if: ${{ !github.event.pull_request.draft && always() }}
+    name: ${{ github.event.pull_request.draft && 'Lane Identity Gate (draft, not run)' || 'Lane Identity Gate' }}
     # OMN-22828: a test job names its image; ubuntu-latest moves on its own.
     runs-on: ubuntu-24.04
     steps:

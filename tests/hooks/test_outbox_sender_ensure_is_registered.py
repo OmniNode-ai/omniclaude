@@ -9,8 +9,10 @@ start and at prompt submit, in the background, with the plugin's interpreter.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -148,3 +150,92 @@ def test_outbox_sender_ensure_is_registered_for_session_start_only_in_capture(
     assert result.returncode == 0, result.stderr
     time.sleep(1)
     assert not calls.exists()
+
+
+@pytest.mark.parametrize("script", sorted(_REGISTERED.values()))
+def test_module_named_by_the_hook_is_importable(script: str) -> None:
+    """The hook runs the module with the locked venv, so the pin must ship it."""
+    assert f"-m {_MODULE}" in (_HOOKS / "scripts" / script).read_text()
+    assert importlib.util.find_spec(f"{_MODULE}.__main__") is not None, (
+        f"{_MODULE} is not in the pinned omnimarket; move the pin in pyproject.toml"
+    )
+
+
+# Stands in for the drainer at the path the node declares under the plugin root:
+# it takes the singleton lock, records its start and stays up.
+_FAKE_SENDER = """
+import fcntl, json, os, sys, time
+args = sys.argv[1:]
+lock = args[args.index("--lock-path") + 1]
+fd = os.open(lock, os.O_CREAT | os.O_RDWR)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    sys.exit(0)
+with open(lock + ".starts", "a") as out:
+    out.write(json.dumps({"argv": args, "pid": os.getpid()}) + "\\n")
+time.sleep(60)
+"""
+
+
+def test_pinned_node_starts_one_sender_that_keeps_the_backlog(tmp_path: Path) -> None:
+    """AC3 on the locked omnimarket: the node the hooks run starts one sender."""
+    from omnimarket.nodes.node_outbox_sender_ensure_effect.handlers.handler_outbox_sender_ensure import (
+        HandlerOutboxSenderEnsure,
+    )
+    from omnimarket.nodes.node_outbox_sender_ensure_effect.models.model_outbox_sender_ensure import (
+        ModelOutboxSenderEnsureCommand,
+    )
+    from omnimarket.nodes.node_outbox_sender_ensure_effect.runtime_outbox_sender_ensure import (
+        load_config,
+    )
+
+    class _NoSettings:
+        async def read(self, folder: str, name: str) -> None:
+            return None
+
+    lib = tmp_path / "plugin" / "hooks" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "hook_emit_drainer.py").write_text(_FAKE_SENDER)
+    state = tmp_path / "state"
+    journal = state / "hook_emit_journal"
+    journal.mkdir(parents=True)
+    records = [journal / f"{time.time_ns() + n:020d}_{n}.json" for n in range(3)]
+    for record in records:
+        record.write_text("{}")
+    handler = HandlerOutboxSenderEnsure(
+        config=load_config(),
+        environ={
+            "ONEX_STATE_DIR": str(state),
+            "CLAUDE_PLUGIN_ROOT": str(tmp_path / "plugin"),
+            "ONEX_EMIT_EFFECT_SPOOL_DIR": str(tmp_path / "emit_spool"),
+            "PATH": os.environ.get("PATH", ""),
+        },
+        appender=lambda row, request_id: (True, ""),
+        settings=_NoSettings(),
+    )
+    starts = state / "hook_emit_drainer.lock.starts"
+
+    def sender_of_journal() -> str:
+        result = handler.handle(ModelOutboxSenderEnsureCommand())
+        return next(o.sender for o in result.outboxes if o.name == "hook_journal")
+
+    first = sender_of_journal()
+    deadline = time.monotonic() + 20
+    while not (starts.exists() and starts.read_text().endswith("\n")):
+        assert time.monotonic() < deadline, "the sender never started"
+        time.sleep(0.05)
+    sender = json.loads(starts.read_text().splitlines()[0])
+    try:
+        assert first == "started"
+        assert sender_of_journal() == "running"
+        assert len(starts.read_text().splitlines()) == 1
+        assert "--preserve-backlog" in sender["argv"]
+        assert (
+            "--preserve-backlog"
+            in (_HOOKS / "lib" / "hook_emit_drainer.py").read_text()
+        )
+        assert all(record.exists() for record in records)
+    finally:
+        os.kill(sender["pid"], signal.SIGKILL)
+        os.waitpid(sender["pid"], 0)

@@ -6,6 +6,7 @@ summary: >
   Deletes the empty plan allowlists and the runtime-profile allowlist, and
   shrinks the noncanonical lifecycle-class and skill backing-node allowlists
   for omniclaude without adding any exception.
+delivers: [AC3]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -30,3 +31,10 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "test ! -f scripts/validation/runtime_profiles_allowlist.yaml"
+  - id: dod-omn20560-baseline-only-shrinks
+    description: "No ratchet baseline gains entries over its parent commit"
+    source: manual
+    binds_ac: [AC3]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/ratchet_burndown/test_omn20560_baseline_only_shrinks.py -q -o addopts="

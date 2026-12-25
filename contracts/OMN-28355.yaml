@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+schema_version: "1.0.0"
+ticket_id: OMN-28355
+title: "The omniclaude normalization-symmetry hook checks again, and the type check step keeps its exit code"
+summary: >-
+  The normalization-symmetry hook runs the checker node's runtime over src, and the type check step of the CI workflow
+  runs the pipeline with pipefail and exits with the type checker's code.
+delivers: [AC1]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn28355-checks-run
+    statement: The repaired commands run their checker and keep its exit code.
+    acceptance:
+      - id: AC1
+        statement: "AC1: the omniclaude normalization-symmetry hook runs its checker and its type check step keeps the exit code of the type checker"
+evidence_requirements:
+  - kind: tests
+    description: Run the tests of the repaired commands.
+    command: uv run --frozen pytest tests/ci/test_ci_checks_run.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn28355-claude-steps-run
+    description: The hook target has a main block, and the type check step keeps the exit code of its type checker.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac: [AC1]
+    checks:
+      - check_type: test_passes
+        check_value: uv run --frozen pytest tests/ci/test_ci_checks_run.py -q --no-cov -k claude_steps_run
+        cwd: .

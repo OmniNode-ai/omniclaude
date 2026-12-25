@@ -7,7 +7,7 @@ summary: >-
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
-delivers: [AC10]
+delivers: [AC13]
 requirements:
   - id: req-omn26815-group-gate-runners
     statement: "A private caller's merge group runs the reusable gate jobs on the runners it keeps for its merge queue."
@@ -15,6 +15,12 @@ requirements:
       - id: "AC10"
         statement: |-
           AC10: in a merge group of a private repository, the reusable receipt, skip-token and doc gates run on the merge queue runners and not on the general runners; a pull request run and a public caller are unchanged -- falsifier: the runner name in the job log of a merge_group gate job of a private caller is one of the general runners
+  - id: req-omn26815-draft-runs-nothing
+    statement: "A draft pull request runs one failing check and nothing else, and marking it ready runs the full set once."
+    acceptance:
+      - id: "AC13"
+        statement: |-
+          AC13: a draft pull request of omniclaude runs one failing check and no other job, marking it ready runs the full set once, and no required context reports success on a draft -- falsifier: uv run pytest tests/ci/test_draft_runs_nothing_omn26815.py -q fails at the merge base and passes on the change
 evidence_requirements:
   - kind: tests
     description: "The runner selection test passes on the branch and fails at the merge base."
@@ -39,4 +45,12 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/workflows/test_merge_group_gate_runners_omn26815.py -q --no-cov
+        cwd: "."
+  - id: dod-omn26815-draft-runs-nothing
+    description: "Every pull request job is skipped on a draft but the one refusing step, no required name is reported by a skipped draft run, and a new workflow or job without the rule is refused."
+    source: manual
+    binds_ac: [AC13]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/ci/test_draft_runs_nothing_omn26815.py -q --no-cov
         cwd: "."

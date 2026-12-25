@@ -22,7 +22,12 @@ def test_required_ci_job_runs_the_caller_floor_check() -> None:
         (_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     )
     job = workflow["jobs"]["refusal-surface"]
-    assert "if" not in job
+    # OMN-26815: the draft rule is the one condition added.
+    assert job.get("if") in (
+        None,
+        "${{ !github.event.pull_request.draft }}",
+        "${{ !github.event.pull_request.draft && always() }}",
+    )
     assert job.get("continue-on-error", False) is False
     commands = [
         step for step in job["steps"] if _FLOOR_TEST in str(step.get("run", ""))

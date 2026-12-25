@@ -23,6 +23,10 @@ two further cells, ``class_key`` and ``key_version``, written between
 omnimarket ``dev-20261106062827-a4798bc9d618``. Strip those two cells from the
 replay and it is still the 8d694c72e capture value for value, which is what
 made them safe to add; anything else the node changes still fails here.
+
+OMN-27481: the pinned node now writes each row's ``detail`` cell whole, as one
+JSON string (OMN-27212), so the golden rows carry that cell in place of the
+quoted, cut one.
 """
 
 from __future__ import annotations

@@ -2,6 +2,7 @@ name: Imperative Contract Guard
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches:
       - main
@@ -17,6 +18,7 @@ permissions:
 
 jobs:
   imperative-contract-guard:
+    if: ${{ !github.event.pull_request.draft }}
     # OMN-21006: the caller owns its unchanged, shrink-only allowlist.
     # self-gating-ok: central guard is intentionally shared across repos; caller PRs do not modify the referenced workflow.
     uses: OmniNode-ai/omnibase_core/.github/workflows/imperative-contract-guard.yml@dev-20261020174236-c6ae5d56d1b6
