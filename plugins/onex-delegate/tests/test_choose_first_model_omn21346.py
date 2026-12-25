@@ -135,9 +135,10 @@ def test_choosing_through_the_skill_lists_that_model_first(home: Path) -> None:
         home,
     )
     assert chosen.returncode == 0, chosen.stderr
-    # omnimarket#5813 labels a local model "Local Model" and names where it is served.
+    # The pinned omnimarket labels a server you run "Local Provider" and names
+    # where it is served.
     assert (
-        f"Delegation now tries Local Model {_SECOND} on http://127.0.0.1:9 first."
+        f"Delegation now tries Local Provider {_SECOND} on http://127.0.0.1:9 first."
         in chosen.stdout
     )
 
@@ -149,7 +150,7 @@ def test_choosing_through_the_skill_lists_that_model_first(home: Path) -> None:
     text = _run(_command("onex models list"), home)
     assert text.returncode == 0, text.stderr
     first_line = text.stdout.splitlines()[0]
-    assert first_line.startswith("Local Model")
+    assert first_line.startswith("Local Provider")
     assert f"tried first: {_SECOND}" in first_line
 
     cleared = _run(_command("onex models first --clear"), home)

@@ -67,3 +67,11 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_outbox_sender_ensure_is_registered.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn27481-delegate-label-on-new-pin
+    description: >-
+      The delegate skill's model choice reads back the provider label the newly pinned omnimarket prints.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest plugins/onex-delegate/tests/test_choose_first_model_omn21346.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
