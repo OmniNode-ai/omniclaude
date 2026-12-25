@@ -1,0 +1,32 @@
+schema_version: "1.0.0"
+ticket_id: OMN-20120
+title: "omnibase-core cannot install on Intel macOS: the cryptography floor has no x86_64 wheels, and no public surface states which platforms are supported"
+summary: >
+  The delegate skill, in both plugin copies, now says Intel Macs are not
+  supported yet: before offering the install it checks the platform, tells an
+  Apple Silicon Mac under Rosetta apart, and on an Intel Mac points at the
+  Linux container steps in the supported platforms guide instead of a
+  from-source build. This is the plugin-hint half of AC2; the install.sh half
+  merged in OmniNode-ai/omnibase#32. The session-start pin-check hook does not
+  change: nothing registers it, so no customer runs it.
+delivers: [AC2]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+evidence_requirements:
+  - kind: tests
+    description: The skill's Intel Mac case fails at the merge base, whose skill names a from-source build, and passes at the pushed head.
+    command: uv run pytest plugins/onex-delegate/tests/test_delegate_skill_outside_user.py -q -p no:cacheprovider -k test_intel_mac_is_pointed_at_the_container_path
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn20120-ac2-skill-hint
+    description: "AC2, the plugin-hint half: the delegate skill's supported platforms section says Intel Macs are not supported yet, names the Rosetta check and points at the Linux container steps in the supported platforms guide, with no from-source path. The case fails at the merge base, whose skill names a from-source build."
+    source: manual
+    binds_ac: [AC2]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest plugins/onex-delegate/tests/test_delegate_skill_outside_user.py -q -p no:cacheprovider -k test_intel_mac_is_pointed_at_the_container_path
+        cwd: .
