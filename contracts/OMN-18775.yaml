@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+---
+schema_version: "1.0.0"
+ticket_id: OMN-18775
+title: The advisory-job baseline keys a step by its name, not its position
+summary: >-
+  A step added in front of a grandfathered continue-on-error step moved its positional key, and the gate
+  reported a new setting. A step is now keyed by its name, else uses, else first run line. This change
+  binds no acceptance criterion of the epic; the AC3 census is re-run at epic close.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn18775-stepkey
+    statement: The advisory-job gate keys a grandfathered step by name, so a step added in front of it moves no key.
+    acceptance: []
+evidence_requirements:
+  - kind: tests
+    description: The advisory-job gate tests pass, including the inserted-step and shrink-only tests.
+    command: "uv run pytest tests/scripts/test_advisory_job_gate.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn18775-stepkey
+    description: >-
+      An inserted step leaves the gate green, a new or second same-named advisory step is refused, and the
+      committed baseline is no larger than the census.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_advisory_job_gate.py -q --no-cov -k 'StepKeys or only_shrank or no_more_than_the_census'"

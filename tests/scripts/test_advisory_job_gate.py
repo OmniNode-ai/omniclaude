@@ -434,18 +434,18 @@ class TestAC4BaselineNamesEveryLine:
             "onex_change_control",
         }
 
-    def test_the_committed_baseline_carries_the_sixty_four_census_settings(
+    def test_the_committed_baseline_carries_no_more_than_the_census(
         self,
     ) -> None:
-        """The census in OMN-18775 counted 64. A baseline that silently carried
-        fewer would leave the remainder failing every caller's CI, and one that
-        carried more would be grandfathering something nobody counted."""
+        """The census in OMN-18775 counted 64. The list only shrinks: these are
+        the entries whose setting was still at the repository's dev when the
+        step keys became names."""
         payload = yaml.safe_load(BASELINE.read_text(encoding="utf-8"))
         per_repo = {
             slug.split("/")[-1]: len(repo.get("advisory", []))
             for slug, repo in payload["repos"].items()
         }
-        assert per_repo == {
+        census = {
             "omnibase_core": 5,
             "omnibase_infra": 28,
             "omnimarket": 9,
@@ -453,7 +453,9 @@ class TestAC4BaselineNamesEveryLine:
             "omninode_infra": 11,
             "onex_change_control": 7,
         }
-        assert sum(per_repo.values()) == 64
+        assert per_repo.keys() == census.keys()
+        assert all(per_repo[name] <= census[name] for name in census)
+        assert sum(per_repo.values()) == 34
 
     BRANCH_PROTECTION_AUDIT = """\
 name: Branch Protection Audit
@@ -476,15 +478,15 @@ jobs:
         run: echo parity
 """
 
-    def test_the_infra_branch_protection_audit_parity_step_is_keyed_at_its_current_position(
+    def test_the_infra_branch_protection_audit_parity_step_is_keyed_by_its_name(
         self, tmp_path: Path
     ) -> None:
         """OMN-20955: omnibase_infra dropped the change-control fetch and the
         shared-audit step from branch-protection-audit.yml, which moved its
         report-only parity step from step 6 to step 4. The baseline keys that
-        step by position, so the old key left the step unnamed and the gate red
-        on omnibase_infra. The committed baseline must name the step where it
-        now sits, and must not keep the old key as a second entry."""
+        step by position, so the positional key left the step unnamed and the gate
+        red on omnibase_infra. The step is no longer advisory at omnibase_infra
+        dev, so the committed baseline now carries no entry for that file."""
         root = _repo(
             tmp_path, {"branch-protection-audit.yml": self.BRANCH_PROTECTION_AUDIT}
         )
@@ -492,7 +494,8 @@ jobs:
             root / ".github" / "workflows" / "branch-protection-audit.yml", root
         )
         assert [o.key for o in occurrences] == [
-            ".github/workflows/branch-protection-audit.yml::audit::step[4]"
+            ".github/workflows/branch-protection-audit.yml::audit::"
+            "step:Required-context parity report (REPORT-ONLY, non-blocking)"
         ]
         payload = yaml.safe_load(BASELINE.read_text(encoding="utf-8"))
         keys = {
@@ -500,7 +503,7 @@ jobs:
             for entry in payload["repos"]["OmniNode-ai/omnibase_infra"]["advisory"]
             if entry["path"] == ".github/workflows/branch-protection-audit.yml"
         }
-        assert keys == {occurrences[0].key}
+        assert keys == set()
 
 
 class TestAC5UnenforcedVerificationJobFails:
@@ -1584,3 +1587,174 @@ def test_a_draft_named_job_is_enforced_by_its_ready_name() -> None:
     assert not gate.enforced(
         ["Code Quality"], gate._job_contexts("quality", other, False)
     )
+
+
+class TestStepKeysAreNames:
+    """OMN-18775: a step is keyed by what it is called, not by where it sits.
+
+    Measured on omnibase_core#2480: a step added in front of a baselined one
+    moved it from step[2] to step[3] and the gate reported a new setting."""
+
+    HEAD = """\
+name: CI
+on:
+  pull_request:
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pytest -q
+"""
+    REPORT = """\
+      - name: Report
+        continue-on-error: true
+        run: echo report
+"""
+    KEY = ".github/workflows/ci.yml::unit-tests::step:Report"
+
+    def _verdict(self, tmp_path: Path, text: str) -> int:
+        payload = {
+            "repos": {
+                "OmniNode-ai/fixture": {
+                    "advisory": [
+                        {
+                            "path": ".github/workflows/ci.yml",
+                            "line": 10,
+                            "key": self.KEY,
+                        }
+                    ]
+                }
+            }
+        }
+        return _run(
+            _repo(tmp_path, {"ci.yml": text}),
+            baseline=_baseline(tmp_path, payload),
+            contexts=_contexts(tmp_path, ["unit-tests"]),
+        )
+
+    def test_a_step_inserted_in_front_leaves_the_gate_green(
+        self, tmp_path: Path
+    ) -> None:
+        inserted = "      - name: Added later\n        run: echo added\n"
+        assert self._verdict(tmp_path, self.HEAD + inserted + self.REPORT) == 0
+
+    def test_a_new_advisory_step_still_refuses(self, tmp_path: Path) -> None:
+        added = self.REPORT.replace("Report", "Another")
+        assert self._verdict(tmp_path, self.HEAD + self.REPORT + added) == 1
+
+    def test_a_second_step_of_the_same_name_is_not_covered(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert self._verdict(tmp_path, self.HEAD + self.REPORT + self.REPORT) == 1
+        assert f"key: {self.KEY}::#2" in capsys.readouterr().out
+
+    def test_a_non_advisory_step_of_the_same_name_takes_no_key(
+        self, tmp_path: Path
+    ) -> None:
+        plain = "      - name: Report\n        run: echo plain\n"
+        assert self._verdict(tmp_path, self.HEAD + plain + self.REPORT) == 0
+
+    def test_an_entry_still_positional_is_honored(self, tmp_path: Path) -> None:
+        """onex_change_control's entries are not rewritten yet; a caller there
+        must not go red on settings it already grandfathers."""
+        self.KEY = ".github/workflows/ci.yml::unit-tests::step[1]"
+        assert self._verdict(tmp_path, self.HEAD + self.REPORT) == 0
+
+    def test_the_label_is_the_name_else_uses_else_the_first_run_line(
+        self, tmp_path: Path
+    ) -> None:
+        steps = """\
+      - uses: actions/cache@v4
+        continue-on-error: true
+      - continue-on-error: true
+        run: |
+          echo first
+          echo second
+      - name: "Report::#2"
+        continue-on-error: true
+        run: echo odd
+"""
+        text = self.HEAD + steps + self.REPORT + self.REPORT
+        root = _repo(tmp_path, {"ci.yml": text})
+        occurrences, _ = gate.scan_workflow(
+            root / ".github" / "workflows" / "ci.yml", root
+        )
+        keys = [o.key.split("::", 2)[2] for o in occurrences]
+        assert keys == [
+            "step:actions/cache@v4",
+            "step:echo first",
+            "step:Report::#2",
+            "step:Report",
+            "step:Report::#3",
+        ]
+
+
+# Every step-keyed advisory entry of the committed baseline, mapped to the
+# positional key it replaces. The values are the census keys, so a new key that
+# grandfathers something the census did not cannot be added without a red test.
+STEP_KEYS_REPLACED: dict[str, str] = {
+    ".github/workflows/release.yml::report-partial-state::step:Download preserved dist artifacts": ".github/workflows/release.yml::report-partial-state::step[0]",
+    ".github/workflows/ci.yml::onex-validation::step:Run imperative-orchestrator ratchet report (ARCH-004)": ".github/workflows/ci.yml::onex-validation::step[9]",
+    ".github/workflows/ci.yml::migration-conflict-check::step:Mint onexbot-occ-writer app token": ".github/workflows/ci.yml::migration-conflict-check::step[0]",
+    ".github/workflows/ci.yml::test-failure-ratchet::step:Download all JUnit XML shards (attempt 1)": ".github/workflows/ci.yml::test-failure-ratchet::step[4]",
+    ".github/workflows/ci.yml::test-failure-ratchet::step:Download all JUnit XML shards (attempt 2)": ".github/workflows/ci.yml::test-failure-ratchet::step[6]",
+    ".github/workflows/ci.yml::test-failure-ratchet::step:Download all JUnit XML shards (attempt 3)": ".github/workflows/ci.yml::test-failure-ratchet::step[8]",
+    ".github/workflows/ci.yml::application-database-domain-enforcement::step:Mint onexbot-occ-writer app token": ".github/workflows/ci.yml::application-database-domain-enforcement::step[1]",
+    ".github/workflows/dev-lane-liveness.yml::saturation-record::step:Download this run's lab half": ".github/workflows/dev-lane-liveness.yml::saturation-record::step[2]",
+    ".github/workflows/dev-lane-liveness.yml::saturation-record::step:Download prior records for the sustain window": ".github/workflows/dev-lane-liveness.yml::saturation-record::step[3]",
+    ".github/workflows/dev-lane-liveness.yml::saturation-record::step:Fetch the most recent route decision's reason": ".github/workflows/dev-lane-liveness.yml::saturation-record::step[4]",
+    ".github/workflows/omni-standards-compliance.yml::type-safety::step:Mint onexbot-occ-writer app token": ".github/workflows/omni-standards-compliance.yml::type-safety::step[1]",
+    ".github/workflows/omni-standards-compliance.yml::type-union-check::step:Mint onexbot-occ-writer app token": ".github/workflows/omni-standards-compliance.yml::type-union-check::step[1]",
+    ".github/workflows/release-train-nightly.yml::decide::step:Fetch the canonical deploy-path classifier": ".github/workflows/release-train-nightly.yml::decide::step[3]",
+    ".github/workflows/runner-route-reusable.yml::route::step:Download the most recent lab-load record": ".github/workflows/runner-route-reusable.yml::route::step[2]",
+    ".github/workflows/dep-health-gate.yml::dep-health::step:Dep health sweep (advisory)": ".github/workflows/dep-health-gate.yml::dep-health::step[3]",
+    ".github/workflows/pr-arch-review.yml::arch-lint::step:Post architectural lint summary as PR comment": ".github/workflows/pr-arch-review.yml::arch-lint::step[2]",
+    ".github/workflows/ci.yml::test::step:Upload coverage artifact": ".github/workflows/ci.yml::test::step[9]",
+    ".github/workflows/ci.yml::test::step:Upload test results": ".github/workflows/ci.yml::test::step[10]",
+    ".github/workflows/security-scan.yml::dependency-scan::step:Run Dependency Review": ".github/workflows/security-scan.yml::dependency-scan::step[4]",
+    ".github/workflows/staging-green-bar.yml::staging-green-bar::step:Checkout the dashboard source tree leg 8 scans": ".github/workflows/staging-green-bar.yml::staging-green-bar::step[1]",
+    ".github/workflows/staging-green-bar.yml::staging-green-bar::step:Mint the cross-repository read token the collector uses": ".github/workflows/staging-green-bar.yml::staging-green-bar::step[12]",
+    ".github/workflows/terraform-plan.yml::plan::step:Configure AWS credentials (OIDC -> omninode-github-actions-plan-role, read-only plan)": ".github/workflows/terraform-plan.yml::plan::step[2]",
+    ".github/workflows/terraform-plan.yml::plan::step:Terraform plan": ".github/workflows/terraform-plan.yml::plan::step[6]",
+}
+
+JOB_KEYS_AT_THE_CENSUS: list[str] = [
+    ".github/workflows/call-occ-companion-author.yml::occ-companion-author::JOB",
+    ".github/workflows/call-occ-companion-observe.yml::occ-companion-observe::JOB",
+    ".github/workflows/ci.yml::shadow-compare::JOB",
+    ".github/workflows/ci.yml::version-pin-check::JOB",
+    ".github/workflows/docker-build.yml::docker-integration-tests::JOB",
+    ".github/workflows/fresh-deploy-fitness.yml::pinned-wheel-skew::JOB",
+    ".github/workflows/occ-behavior-proof-backfill.yml::backfill::JOB",
+    ".github/workflows/occ-receipt-runner.yml::occ-receipt-runner::JOB",
+    ".github/workflows/publish-downstream-pin-bump.yml::bump::JOB",
+    ".github/workflows/release-on-merge.yml::sync-main::JOB",
+    ".github/workflows/seed-provenance-check.yml::seed-provenance-check::JOB",
+]
+
+# Not yet rewritten to names: onex_change_control's census entries.
+POSITIONAL_KEYS_AT_THE_CENSUS: list[str] = [
+    ".github/workflows/ci.yml::url-authority-gate::step[2]",
+    ".github/workflows/ci.yml::no-new-os-environ::step[2]",
+    ".github/workflows/ci.yml::contract-compliance::step[7]",
+    ".github/workflows/ci.yml::contract-compliance::step[8]",
+    ".github/workflows/release-staleness-gate.yml::release-staleness::step[3]",
+    ".github/workflows/staleness-monitor.yml::check::step[8]",
+    ".github/workflows/staleness-monitor.yml::check::step[9]",
+]
+
+
+def test_the_grandfathered_set_only_shrank_when_the_keys_changed() -> None:
+    payload = yaml.safe_load(BASELINE.read_text(encoding="utf-8"))
+    assert len(set(STEP_KEYS_REPLACED.values())) == len(STEP_KEYS_REPLACED)
+    for slug, repo in payload["repos"].items():
+        keys = [entry["key"] for entry in repo.get("advisory", [])]
+        assert len(keys) == len(set(keys)), slug
+        for key in keys:
+            if key.endswith("::JOB"):
+                assert key in JOB_KEYS_AT_THE_CENSUS, key
+            elif "::step:" in key:
+                old_job = STEP_KEYS_REPLACED[key].split("::")[:2]
+                assert old_job == key.split("::")[:2], key
+            else:
+                assert key in POSITIONAL_KEYS_AT_THE_CENSUS, key

@@ -171,6 +171,7 @@ class Occurrence:
     line: int
     key: str
     where: str
+    positional: str = ""  # how onex_change_control's entries are still spelled
 
 
 @dataclass(frozen=True)
@@ -226,15 +227,9 @@ def _scalar(node: Any) -> str | None:
 
 
 def _is_true(node: Any) -> bool:
-    """A literal true. An expression is a shape this gate does not read, and is
-    reported as unreadable rather than silently treated as false."""
+    """A literal true. An expression is a shape this gate does not read."""
     value = _scalar(node)
     return value is not None and value.strip().lower() == "true"
-
-
-def _plain(text: str) -> Any:
-    """The same document as plain data, for the parts that need no line."""
-    return yaml.safe_load(text)
 
 
 # --------------------------------------------------------------------------
@@ -286,12 +281,15 @@ def _triggers(document: Any, where: str) -> set[str]:
     raise _fail(f"{where}: unreadable `on:` block")
 
 
-def _step_label(step: Any, index: int) -> str:
-    name = _get(step, "name") or _get(step, "uses") or _get(step, "run")
-    label = _scalar(name[1]) if name else None
-    if label:
-        label = label.strip().splitlines()[0][:60]
-    return f"step[{index}] {label}" if label else f"step[{index}]"
+def _step_key(step: Any, index: int, taken: set[str]) -> str:
+    """Name, else uses, else run line. A repeat takes `::#2`: one entry, one step."""
+    found = _get(step, "name") or _get(step, "uses") or _get(step, "run")
+    label = (_scalar(found[1]) or "").strip() if found else ""
+    base = f"step:{label.splitlines()[0]}" if label else f"step[{index}]"
+    spellings = (base, *(f"{base}::#{n}" for n in range(2, len(taken) + 2)))
+    key = next(spelling for spelling in spellings if spelling not in taken)
+    taken.add(key)
+    return key
 
 
 def _job_contexts(job_id: str, name: str | None, has_uses: bool) -> tuple[str, ...]:
@@ -316,7 +314,6 @@ def _job_contexts(job_id: str, name: str | None, has_uses: bool) -> tuple[str, .
 def scan_workflow(path: Path, repo_root: Path) -> tuple[list[Occurrence], list[Job]]:
     relative = path.relative_to(repo_root).as_posix()
     text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
     document = _compose(text, relative)
     triggers = _triggers(document, relative)
     pr_reachable = bool(triggers & set(PR_TRIGGERS))
@@ -353,25 +350,26 @@ def scan_workflow(path: Path, repo_root: Path) -> tuple[list[Occurrence], list[J
             else []
         )
         run_text: list[str] = []
+        taken: set[str] = set()
         for index, step in enumerate(step_values):
             if not isinstance(step, yaml.MappingNode):
                 raise _fail(f"{relative}: job `{job_id}` step {index} is not a mapping")
             step_level = _get(step, "continue-on-error")
             if step_level is not None and _is_true(step_level[1]):
+                step_key = _step_key(step, index, taken)
                 occurrences.append(
                     Occurrence(
                         path=relative,
                         line=step_level[0].start_mark.line + 1,
-                        key=f"{relative}::{job_id}::step[{index}]",
-                        where=f"job `{job_id}`, {_step_label(step, index)}",
+                        key=f"{relative}::{job_id}::{step_key}",
+                        where=f"job `{job_id}`, step[{index}]",
+                        positional=f"{relative}::{job_id}::step[{index}]",
                     )
                 )
             for field in ("run", "uses"):
                 found = _get(step, field)
-                if found is not None:
-                    value = _scalar(found[1])
-                    if value:
-                        run_text.append(value)
+                if found is not None and (value := _scalar(found[1])):
+                    run_text.append(value)
 
         needs_node = _get(job_node, "needs")
         needs: tuple[str, ...] = ()
@@ -391,11 +389,8 @@ def scan_workflow(path: Path, repo_root: Path) -> tuple[list[Occurrence], list[J
         name_node = _get(job_node, "name")
         name = _scalar(name_node[1]) if name_node is not None else None
         uses_node = _get(job_node, "uses")
-        has_uses = uses_node is not None
-        if uses_node is not None:
-            uses = _scalar(uses_node[1])
-            if uses:
-                run_text.append(uses)
+        if uses_node is not None and (uses := _scalar(uses_node[1])):
+            run_text.append(uses)
 
         verification = bool(
             VERIFICATION_WORDS.search(job_id)
@@ -412,7 +407,7 @@ def scan_workflow(path: Path, repo_root: Path) -> tuple[list[Occurrence], list[J
                 key=f"{relative}::{job_id}",
                 job_id=job_id,
                 name=name,
-                contexts=_job_contexts(job_id, name, has_uses),
+                contexts=_job_contexts(job_id, name, uses_node is not None),
                 needs=needs,
                 verification=verification,
                 pr_reachable=pr_reachable,
@@ -420,8 +415,6 @@ def scan_workflow(path: Path, repo_root: Path) -> tuple[list[Occurrence], list[J
             )
         )
 
-    # Every occurrence needs its annotation read from the raw lines, which the
-    # node tree has thrown away.
     return occurrences, jobs
 
 
@@ -870,8 +863,9 @@ def scan(
                 )
 
         for occurrence in occurrences:
-            seen_advisory.add(occurrence.key)
-            if occurrence.key in baseline_advisory:
+            spellings = {occurrence.key, occurrence.positional}
+            seen_advisory |= spellings
+            if spellings & baseline_advisory:
                 continue
             annotated, malformed = _annotation(lines, occurrence.line)
             if annotated:
