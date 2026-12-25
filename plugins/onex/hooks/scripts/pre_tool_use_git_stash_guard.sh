@@ -186,7 +186,7 @@ fi
 
 if ! TOOL_NAME=$(echo "$TOOL_INFO" | jq -er '.tool_name // empty' 2>/dev/null); then
     _block "unparseable hook JSON mentioning stash" \
-        "BLOCKED: the PreToolUse payload for this Bash call mentions git stash but is not readable JSON, so the guard cannot tell whether it mutates the shared stash ref (OMN-17334). An unverifiable stash mutation is refused, never assumed safe. To disable this guard: onex hooks disable SWEEP_PREFLIGHT"
+        "BLOCKED (payload_chars=${#TOOL_INFO}): the PreToolUse payload for this Bash call mentions git stash but is not readable JSON, so the guard cannot tell whether it mutates the shared stash ref (OMN-17334). An unverifiable stash mutation is refused, never assumed safe. To disable this guard: onex hooks disable SWEEP_PREFLIGHT"
 fi
 
 if [[ "$TOOL_NAME" != "Bash" ]]; then
@@ -230,7 +230,7 @@ _resolve_python() {
 
 if ! GUARD_PYTHON="$(_resolve_python)"; then
     _block "no python interpreter" \
-        "BLOCKED: no Python interpreter could be resolved to run the OMN-17334 git-stash admission gate, so this command cannot be checked. Repair the plugin install, or disable the guard deliberately: onex hooks disable SWEEP_PREFLIGHT"
+        "BLOCKED: no Python interpreter could be resolved (guard=${GUARD_PY}) to run the OMN-17334 git-stash admission gate, so this command cannot be checked. Repair the plugin install, or disable the guard deliberately: onex hooks disable SWEEP_PREFLIGHT"
 fi
 
 # OMN-20118: the decision core runs through onex_guard_core, which runs it in its
