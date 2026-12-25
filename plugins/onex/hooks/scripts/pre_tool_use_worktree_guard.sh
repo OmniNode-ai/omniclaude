@@ -208,7 +208,7 @@ if [[ "$_JUDGE" -eq 1 ]]; then
     if [[ -n "${OMNIBASE_INTERNAL_HOME:-}" ]]; then
         if [[ "$OMNIBASE_INTERNAL_HOME" != /* || ! -d "$OMNIBASE_INTERNAL_HOME" ]]; then
             _block "invalid internal registry root" \
-                "BLOCKED: OMNIBASE_INTERNAL_HOME must name an absolute existing canonical registry directory; the declared root cannot be judged."
+                "BLOCKED ($([[ $OMNIBASE_INTERNAL_HOME == /* ]] && echo no-such-directory || echo relative-path)): OMNIBASE_INTERNAL_HOME must name an absolute existing canonical registry directory; the declared root cannot be judged."
         fi
         _internal_root="${OMNIBASE_INTERNAL_HOME%/}/omni_worktrees"
         if [[ -d "$_internal_root" ]]; then
