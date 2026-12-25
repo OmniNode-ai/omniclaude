@@ -383,9 +383,18 @@ jobs:
       - name: Mypy type checking
         working-directory: ${{ github.workspace }}
         run: |
+          set -o pipefail
+          set +e
           uv run mypy src/ --config-file mypy.ini 2>&1 | tee mypy-output.txt
-          ERROR_COUNT=$(grep -c "error:" mypy-output.txt 2>/dev/null || echo "0")
+          EXIT_CODE=$?
+          set -e
+          # grep -c prints 0 and exits 1 on a clean run.
+          ERROR_COUNT=$(grep -c "error:" mypy-output.txt || true)
           echo "MyPy Summary: $ERROR_COUNT type errors found"
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "::error::MyPy exited with code $EXIT_CODE ($ERROR_COUNT type errors)"
+            exit $EXIT_CODE
+          fi
           if [ "$ERROR_COUNT" -gt "0" ]; then
             echo "::error::MyPy found $ERROR_COUNT type errors"
             exit 1
