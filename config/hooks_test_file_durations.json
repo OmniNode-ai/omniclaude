@@ -151,6 +151,7 @@
   "tests/hooks/test_plugin_deploy_readback.py": 1.97,
   "tests/hooks/test_post_tool_use_agent_result_verifier_sh.py": 0.24,
   "tests/hooks/test_post_tool_use_aislop_gate.py": 0.05,
+  "tests/hooks/test_post_tool_use_auto_checkpoint_retention.py": 1.0,
   "tests/hooks/test_post_tool_use_secret_redact_guard.py": 0.55,
   "tests/hooks/test_post_tool_use_trajectory.py": 0.14,
   "tests/hooks/test_pr_body_stamp_guard.py": 2.41,

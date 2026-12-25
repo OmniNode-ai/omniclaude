@@ -110,15 +110,15 @@ CHECKPOINT_EOF
 # -----------------------------------------------------------------------
 # Retention: keep the last CHECKPOINT_RETENTION checkpoints
 # -----------------------------------------------------------------------
-CHECKPOINT_COUNT=$(ls -1 "${CHECKPOINT_DIR}"/checkpoint-*.md 2>/dev/null | wc -l | tr -d '[:space:]')
+# No pipeline here (OMN-28152): `ls | head` under `set -o pipefail` ends the hook
+# with 141 and no text when `head` closes the pipe before `ls` has written every
+# name. A glob sorts by name (= by timestamp) and starts no process.
+shopt -s nullglob
+CHECKPOINTS=("${CHECKPOINT_DIR}"/checkpoint-*.md)
 RETENTION="${OMNICLAUDE_CHECKPOINT_RETENTION:-200}"
-if [[ "$CHECKPOINT_COUNT" -gt "$RETENTION" ]]; then
-    # Delete oldest checkpoints (sorted by name = sorted by timestamp)
-    DELETE_COUNT=$((CHECKPOINT_COUNT - RETENTION))
-    ls -1 "${CHECKPOINT_DIR}"/checkpoint-*.md 2>/dev/null | head -n "$DELETE_COUNT" | while read -r old_file; do
-        rm -f "$old_file" 2>/dev/null || true
-    done
-fi
+for (( i = 0; i < ${#CHECKPOINTS[@]} - RETENTION; i++ )); do
+    rm -f "${CHECKPOINTS[i]}" 2>/dev/null || true
+done
 
 # -----------------------------------------------------------------------
 # Emit NOTHING. Plain PostToolUse stdout is debug-log-only
