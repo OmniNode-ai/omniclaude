@@ -75,12 +75,16 @@ model or the attempts, or when the error line alone cannot diagnose the failure.
 |---|---|
 | macOS on Apple Silicon | the PyPI install below |
 | Linux | the PyPI install below |
-| macOS on Intel | build from source; the PyPI install below does not work there yet, see the quickstart |
+| macOS on Intel | not supported yet: run the Linux install inside a container, see the supported platforms guide |
 
-Docker is not required. Before offering to install, check the platform with `uname -sm`.
-`Darwin x86_64` is Intel macOS: do not offer the PyPI install, point at the quickstart's
-from-source instructions instead. Anything else in the table may be offered the install
-below.
+Docker is not required on the supported platforms. Before offering to install, check the
+platform with `uname -sm`. `Darwin x86_64` is Intel macOS, unless
+`sysctl -n sysctl.proc_translated` prints `1`: that is an Apple Silicon Mac whose shell runs
+under Rosetta, and it may be offered the install from a native (arm64) terminal. On an Intel
+Mac do not offer the PyPI install: say Intel Macs are not supported yet and point at the
+Linux container steps in the supported platforms guide (`guides/supported-platforms.md` in
+the `OmniNode-ai/knowledge_base` repository). Anything else in the table may be offered the
+install below.
 
 ## Prerequisite: install the `onex` tool
 

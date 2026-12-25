@@ -69,7 +69,7 @@ permissions:
 jobs:
   repo-evidence:
     if: ${{ !github.event.pull_request.draft }}
-    uses: OmniNode-ai/omnibase_core/.github/workflows/receipt-gate.yml@dev-20261108023315-fe0d8082717e # omnibase_core dev-merge tag
+    uses: OmniNode-ai/omnibase_core/.github/workflows/receipt-gate.yml@dev-20261225210340-05fe4425848a # omnibase_core dev-merge tag
     with:
       evidence-source: caller
       verifier-tag: dev-20261101000200-949993edf3b7
