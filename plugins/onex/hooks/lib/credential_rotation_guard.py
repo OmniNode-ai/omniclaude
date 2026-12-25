@@ -1,99 +1,25 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
-r"""Fail-closed credential-rotation admission gate (OMN-17957).
+r"""Fail-closed credential admission gate (OMN-17957, OMN-28346).
 
-Why this exists
----------------
-Operator ruling, 2026-09-05, firm: agents kept rotating credentials because a
-value seen in their own transcript was taken for a leak. On 2026-08-30 such a
-rotation, with no exposure and one consumer not restarted, froze managed secret
-sync cluster-wide for five days. A command typed in a session reaches no
-pre-commit hook or CI job, so this guard REFUSES the tool call.
+Operator ruling, 2026-09-05: a value seen in a local transcript, log or ledger is NOT exposure. A
+rotation needs real exposure recorded first, approval by the operator or Jake, and every consumer
+restarted in the same action. A shell segment matching a configured rotation shape is refused
+unless the command carries ``ROTATION-CONSENT: docs/tracking/ROLLING_WORK_LEDGER.md@<row time>``
+naming an ``OPERATOR-CONSENT`` row with ``approved_by=``, an APPROVED SCOPE naming the credential
+and an OUT OF SCOPE list. Reads of a secret store, and ``kubectl rollout restart``, are not gated.
 
-The bar, and the approvers
---------------------------
-* A value in a local transcript, log, scratch file or ledger is **NOT
-  exposure**. No rotation.
-* Rotation only for **real exposure** -- pushed to a remote, posted to
-  Slack/Linear/GitHub, printed into CI logs, or handed outside -- with the
-  exposure path recorded **first**.
-* Every rotation needs explicit approval by **the operator or Jake**. No agent,
-  lane or codex message is approval.
-* Every rotation enumerates and restarts/re-reads **every consumer in the same
-  action**, with readback.
+Matching is by program plus tokens, never raw text (rule 15). A heredoc body is data unless its
+program runs it or is a rotation surface (OMN-18175). A script FILE run later is not read.
 
-What it refuses, and what it deliberately does not
---------------------------------------------------
-A shell segment whose tokens match a configured rotation shape is refused unless
-the command carries::
+``gh secret set --body -`` stores the one character ``-`` and is refused (OMN-28150).
 
-    ROTATION-CONSENT: docs/tracking/ROLLING_WORK_LEDGER.md@<row timestamp>
+A command run inside a pod or container that reads its login or environment is refused with or
+without consent; the declared read-only reading (OMN-18505) is the route (OMN-28346).
 
-resolving to an ``OPERATOR-CONSENT`` row -- rule 18 of the workspace doctrine,
-extended by rule 22 with ``approved_by=<operator|jake>`` -- whose APPROVED SCOPE
-names the credential the command names, and which carries an OUT OF SCOPE list.
-Both lists are required: the OUT OF SCOPE half is the one that BOUNDS the grant,
-and a row missing it looks identical to a valid one to the next lane that cites
-it.
-
-**Reads are never gated.** Every shape lists only mutating subcommands, so
-``get``, ``describe``, ``list`` and a ``curl`` with no mutating method match
-none. ``kubectl rollout restart`` is outside them too: it is the consumer
-restart the ruling requires.
-
-Token matching, not substring matching
---------------------------------------
-Each shell segment is matched by program plus tokens, never by raw text, so
-``echo`` or ``grep`` of the vocabulary is not a rotation (workspace
-CLAUDE.md rule 15). The consent citation is read from the raw command text,
-where an inline assignment or a trailing ``#`` comment carries it.
-
-The selection surface is the command and its arguments (OMN-18175)
-------------------------------------------------------------------
-A heredoc **body** is data the command writes, not a command the shell runs, so
-it is removed before the command is tokenised: prose in a document (an ordinary
-apostrophe) once read as an unbalanced quote and refused the write.
-
-What the tokeniser sees, and the safety argument is entirely in this list:
-
-* **The command line and its arguments**, byte for byte.
-* **A body redirected to a program that runs it** (a shell, ``ssh``, ``docker``,
-  ``podman``) is tokenised as a command, and refused when it cannot be.
-* **A body redirected to a credential-surface program**, such as ``psql``, is one
-  argument of that segment.
-* **Nothing else.** Any other body is dropped, and the drop is logged with the
-  delimiter, byte count and program, never the content.
-
-The guard reads no file. A path named by ``--append-file``, ``--body-file`` or
-any other flag is a string in the argument list and stays one; what a lane later
-writes from that file is not this command.
-
-An unquoted newline ends a segment; an escaped one (a line continuation) joins
-two lines. ``shlex`` does neither on its own, and both once admitted rotations.
-
-Residual: a rotation written into a file and run later (``bash /tmp/x.sh``) is
-invisible here -- the tool seam sees one command at a time.
-
-Fail-closed boundary, stated deliberately
------------------------------------------
-* A command with none of the rotation vocabulary never reaches this module (the
-  shell wrapper's pre-filter drops it), so a bug here cannot brick other traffic.
-* A command that carries it and cannot be evaluated (untokenisable, unreadable
-  policy or ledger, unnamed credential) is REFUSED, never assumed clean.
-
-A lone dash is never stored (OMN-28150)
-----------------------------------------
-``gh secret set --body -`` stores the one character ``-``: gh reads stdin only
-when ``--body`` is absent. That spelling, and a stdin that is only a dash, is
-refused with or without consent, in the command and in an inline script
-(``bash -c``, ``ssh``, an executed heredoc). A script FILE is not read.
-
-What this cannot do, stated rather than implied
------------------------------------------------
-No file can prove a human said the words. The gate establishes that a citable
-row naming the credential and an authorised approver exists **before** the
-rotation runs: an auditable artifact, not authenticity.
+A command carrying rotation vocabulary that cannot be evaluated is refused, never assumed clean.
+The gate proves a citable approval row exists, not that a human said the words.
 """
 
 from __future__ import annotations
@@ -203,13 +129,11 @@ _OUT_OF_SCOPE: Final[str] = "OUT OF SCOPE:"
 _REQUIRED_APPROVER_COUNT: Final[int] = 2
 
 
+# Raised rather than defaulting to a permissive policy: a policy that cannot
+# be parsed is an unknown policy, and an unknown policy that admits everything
+# is a gate reporting green while enforcing nothing.
 class PolicyError(RuntimeError):
-    """The rotation policy could not be read.
-
-    Raised rather than defaulting to a permissive policy: a policy that cannot
-    be parsed is an unknown policy, and an unknown policy that admits everything
-    is a gate reporting green while enforcing nothing.
-    """
+    """The rotation policy could not be read."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,14 +174,12 @@ class Heredoc:
     body: str
 
 
+# ``code`` is stable and machine-greppable; ``reason`` says what is wrong and
+# ``fix`` says what to do about it. Both are rendered, because a refusal that
+# names a problem without naming its remedy is a refusal a lane routes around.
 @dataclass(frozen=True, slots=True)
 class Finding:
-    """One failing admission rule.
-
-    ``code`` is stable and machine-greppable; ``reason`` says what is wrong and
-    ``fix`` says what to do about it. Both are rendered, because a refusal that
-    names a problem without naming its remedy is a refusal a lane routes around.
-    """
+    """One failing admission rule."""
 
     code: str
     shape_id: str
@@ -360,13 +282,11 @@ def _load_shape(raw: Any, source: Path) -> RotationShape:
     )
 
 
+# There is no default policy in code. A missing or malformed config refuses
+# every rotation until it is repaired, which is loud, rather than silently
+# widening what may rotate, which is not.
 def load_policy(path: Path | None = None) -> Policy:
-    """Read the rotation vocabulary, or raise.
-
-    There is no default policy in code. A missing or malformed config refuses
-    every rotation until it is repaired, which is loud, rather than silently
-    widening what may rotate, which is not.
-    """
+    """Read the rotation vocabulary, or raise."""
     source = path or DEFAULT_POLICY_PATH
     try:
         raw = json.loads(source.read_text(encoding="utf-8"))
@@ -421,17 +341,21 @@ def load_policy(path: Path | None = None) -> Policy:
 # ---------------------------------------------------------------------------
 
 
+#: The wrapper's rotation pre-filter. An exec with none of it is judged for pod reads only.
+_ROTATION_VOCABULARY: Final[re.Pattern[str]] = re.compile(
+    r"secret|access-key|access_key|kcadm|alter\s+(?:role|user)", re.IGNORECASE
+)
+
+
 class _Untokenisable(RuntimeError):
     """The command carries rotation vocabulary and cannot be tokenised."""
 
 
+# ``<<EOF``, ``<<'EOF'``, ``<<"EOF"`` and ``<<\EOF`` all delimit on ``EOF``;
+# the quoting decides whether the shell expands the body, which is irrelevant
+# here because the body is never executed by this guard.
+# Read the heredoc delimiter word at ``index``, resolving its quoting.
 def _read_delimiter(line: str, index: int) -> tuple[str, int]:
-    """Read the heredoc delimiter word at ``index``, resolving its quoting.
-
-    ``<<EOF``, ``<<'EOF'``, ``<<"EOF"`` and ``<<\\EOF`` all delimit on ``EOF``;
-    the quoting decides whether the shell expands the body, which is irrelevant
-    here because the body is never executed by this guard.
-    """
     parts: list[str] = []
     length = len(line)
     while index < length:
@@ -456,16 +380,14 @@ def _read_delimiter(line: str, index: int) -> tuple[str, int]:
     return "".join(parts), index
 
 
+# Returns the rewritten line, the heredocs it opened in order, and the quoting
+# state at end of line. Only text on THIS line is rewritten: a heredoc body
+# lives on the lines that follow, so a single-line command comes back
+# byte-identical.
+# Replace each heredoc redirection on ``line`` with a marker token.
 def _scan_line(
     line: str, quote: str | None, next_index: int
 ) -> tuple[str, list[tuple[str, bool, str]], str | None]:
-    """Replace each heredoc redirection on ``line`` with a marker token.
-
-    Returns the rewritten line, the heredocs it opened in order, and the quoting
-    state at end of line. Only text on THIS line is rewritten: a heredoc body
-    lives on the lines that follow, so a single-line command comes back
-    byte-identical.
-    """
     out: list[str] = []
     pending: list[tuple[str, bool, str]] = []
     index = 0
@@ -512,26 +434,22 @@ def _scan_line(
     return "".join(out), pending, quote
 
 
+# An even count is an escaped backslash, which ends the line for real.
+# True when ``line`` ends in an odd number of backslashes.
 def _is_continuation(line: str) -> bool:
-    """True when ``line`` ends in an odd number of backslashes.
-
-    An even count is an escaped backslash, which ends the line for real.
-    """
     return (len(line) - len(line.rstrip("\\"))) % 2 == 1
 
 
+# Returns the visible text -- the command and its arguments, with each heredoc
+# redirection replaced by a marker token -- and the bodies by marker. The body
+# lines and the terminator line are removed entirely.
+#
+# The scan tracks quoting the way a shell does, and it does NOT track quoting
+# through a body: a body is consumed verbatim from the newline to its
+# delimiter. That is what makes an apostrophe in prose harmless here -- it is
+# never read as a quote, because the body is never read as shell at all.
 def split_heredocs(command: str) -> tuple[str, dict[str, Heredoc]]:
-    """Lift every heredoc body out of ``command`` (OMN-18175).
-
-    Returns the visible text -- the command and its arguments, with each heredoc
-    redirection replaced by a marker token -- and the bodies by marker. The body
-    lines and the terminator line are removed entirely.
-
-    The scan tracks quoting the way a shell does, and it does NOT track quoting
-    through a body: a body is consumed verbatim from the newline to its
-    delimiter. That is what makes an apostrophe in prose harmless here -- it is
-    never read as a quote, because the body is never read as shell at all.
-    """
+    """Lift every heredoc body out of ``command`` (OMN-18175)."""
     lines = command.split("\n")
     rendered: list[str] = []
     heredocs: dict[str, Heredoc] = {}
@@ -564,13 +482,11 @@ def split_heredocs(command: str) -> tuple[str, dict[str, Heredoc]]:
     return "\n".join(rendered), heredocs
 
 
+# A body can carry a credential value, so the note names the delimiter the
+# author chose, the size, and the program the body was handed to -- the three
+# facts that make the decision auditable -- and nothing from inside it.
+# Record a body that was NOT evaluated, without echoing a byte of it.
 def _dropped_body_note(doc: Heredoc, program: str) -> str:
-    """Record a body that was NOT evaluated, without echoing a byte of it.
-
-    A body can carry a credential value, so the note names the delimiter the
-    author chose, the size, and the program the body was handed to -- the three
-    facts that make the decision auditable -- and nothing from inside it.
-    """
     return (
         f"NOT SELECTED: heredoc body with delimiter {doc.delimiter!r} "
         f"({len(doc.body.encode('utf-8'))} bytes) was redirected to {program!r}, "
@@ -580,15 +496,13 @@ def _dropped_body_note(doc: Heredoc, program: str) -> str:
     )
 
 
+# ``shlex`` in POSIX mode resolves quoting for us, so a separator inside a
+# quoted string is a token of that string rather than a segment boundary, and
+# a quoted rotation verb never becomes the program of a segment.
+# Split ``command`` into shell segments, as token lists.
 def _segments(
     command: str, separators: frozenset[str] = _SEPARATORS
 ) -> list[list[str]]:
-    """Split ``command`` into shell segments, as token lists.
-
-    ``shlex`` in POSIX mode resolves quoting for us, so a separator inside a
-    quoted string is a token of that string rather than a segment boundary, and
-    a quoted rotation verb never becomes the program of a segment.
-    """
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
     try:
@@ -607,12 +521,10 @@ def _segments(
     return [segment for segment in out if segment]
 
 
+# Leading ``VAR=value`` assignments and wrapper programs are stripped, so an
+# inline environment assignment or a ``sudo`` prefix cannot hide the shape.
+# Return the program basename and the remaining tokens.
 def _program_of(segment: list[str]) -> tuple[str, list[str]]:
-    """Return the program basename and the remaining tokens.
-
-    Leading ``VAR=value`` assignments and wrapper programs are stripped, so an
-    inline environment assignment or a ``sudo`` prefix cannot hide the shape.
-    """
     index = 0
     while index < len(segment):
         token = segment[index]
@@ -671,15 +583,13 @@ def _credential_of(shape: RotationShape, tokens: list[str]) -> str:
     return ""
 
 
+# With ``credential_skips_flag_values`` a flag and the value that follows it
+# are both skipped. kubectl needs that: without it ``-n demo-ns`` makes the
+# NAMESPACE look like the credential, so a grant scoped to the credential is
+# checked against the wrong name and a correct rotation is refused. psql must
+# NOT set it -- there the credential lives inside the ``-c`` flag's own value.
+# The tokens the credential may be read from.
 def _credential_candidates(shape: RotationShape, tokens: list[str]) -> list[str]:
-    """The tokens the credential may be read from.
-
-    With ``credential_skips_flag_values`` a flag and the value that follows it
-    are both skipped. kubectl needs that: without it ``-n onex-dev`` makes the
-    NAMESPACE look like the credential, so a grant scoped to the credential is
-    checked against the wrong name and a correct rotation is refused. psql must
-    NOT set it -- there the credential lives inside the ``-c`` flag's own value.
-    """
     if not shape.credential_skips_flag_values:
         return tokens
     out: list[str] = []
@@ -704,8 +614,8 @@ _SHELL_LEADERS: Final[frozenset[str]] = frozenset(
 )
 
 
+# The value of ``gh secret set``'s ``-b``/``--body``, or ``None`` when absent.
 def _body_flag(tokens: list[str]) -> str | None:
-    """The value of ``gh secret set``'s ``-b``/``--body``, or ``None`` when absent."""
     for index, token in enumerate(tokens):
         if token in ("-b", "--body"):
             return tokens[index + 1] if index + 1 < len(tokens) else None
@@ -771,6 +681,168 @@ _LONE_DASH: Final[Finding] = Finding(
 
 
 # ---------------------------------------------------------------------------
+# A login or environment read inside a pod or container (OMN-28346)
+# ---------------------------------------------------------------------------
+
+_EXEC_CLIENTS: Final = re.compile(
+    r"(?:kubectl|oc|docker(?:-compose)?|podman|nerdctl|crictl)$"
+)
+_SHELLS: Final = re.compile(r"(?:ba|z|da|a|k)?sh$")
+_SCRIPT_RUNNERS: Final[re.Pattern[str]] = re.compile(
+    r"(?:(?:ba|z|da|a|k)?sh|python[\d.]*|node|ruby|perl)$"
+)
+#: Tokens that may stand before the exec client without making it an argument.
+_EXEC_PREFIX: Final[re.Pattern[str]] = re.compile(
+    r"(?:[A-Za-z_]\w*=.*|-.*|\d+[smhd]?|sudo|doas|env|command|time|timeout|nohup|nice"
+    r"|xargs|stdbuf|k3s|do|then|else|elif|if|while|until|!|\{|\$)$",
+    re.DOTALL,
+)
+_VALUE_FLAGS: Final = re.compile(
+    r"(?:-[ncseuwpfH]|--(?:namespace|container|context|kubeconfig|cluster|server|env|env-file"
+    r"|user|workdir|project-name|file|profile|index))$"
+)
+_ENV_READ: Final[re.Pattern[str]] = re.compile(
+    r"os\.(?:environ|getenv)|from\s+os\s+import\b[^\n;]*(?:environ|getenv)|process\.env"
+    r"|\bENV(?:\[|\.fetch)|System\.getenv|/proc/[^/\s]+/environ"
+    r"|\$\{?\w*(?:PASSWORD|SASL|DB_URL|DATABASE_URL)"
+    r"|\b(?=PG|[A-Z0-9]*_)[A-Z0-9_]*(?:PASSWORD|SASL|DB_URL|DATABASE_URL)"
+)
+_SUBSTITUTION: Final[re.Pattern[str]] = re.compile(r"(?:\$\(|`)(.*)(?:\)|`)", re.DOTALL)
+_SHELL_BREAKS: Final[frozenset[str]] = _SEPARATORS | {"(", ")"}
+
+
+def _dumps_environment(words: list[str]) -> bool:
+    """True when this one shell command prints the environment it runs in."""
+    while words and (words[0] in _SHELL_LEADERS or _ASSIGNMENT.match(words[0])):
+        words = words[1:]
+    if not words:
+        return False
+    program, args = os.path.basename(words[0]), words[1:]
+    if program == "env":
+        while args and (args[0].startswith("-") or _ASSIGNMENT.match(args[0])):
+            args = args[2 if args[0] == "-u" else 1 :]
+        return not args or args[0][0] in "<>" or _dumps_environment(args)
+    if program in ("set", "export", "declare", "typeset"):
+        return not args or args[0] in ("-p", "-x", "-xp")
+    return program == "printenv" or (
+        program == "compgen" and args[:1] in (["-e"], ["-v"])
+    )
+
+
+def _script_reads(script: str, depth: int = 0) -> bool:
+    """True when a shell script run inside a container reads its login or environment."""
+    if _ENV_READ.search(script):
+        return True
+    visible, heredocs = split_heredocs(script)
+    for words in _segments(visible, _SHELL_BREAKS):
+        nested = [
+            b for a, b in pairwise(words) if a.startswith("-") and a.endswith("c")
+        ]
+        if _dumps_environment(words) or (
+            depth < _MAX_BODY_DEPTH
+            and any(_script_reads(text, depth + 1) for text in nested)
+        ):
+            return True
+    return any(_script_reads(d.body, depth + 1) for d in heredocs.values() if depth < 1)
+
+
+def _after_flags(tokens: list[str]) -> list[str]:
+    while tokens and tokens[0].startswith("-") and tokens[0] != "--":
+        tokens = tokens[2 if _VALUE_FLAGS.match(tokens[0]) else 1 :]
+    return tokens
+
+
+def _exec_arguments(words: list[str], remote: bool) -> list[str] | None:
+    """What follows ``exec`` when this command runs an exec client, else ``None``."""
+    for index, word in enumerate(words):
+        if _EXEC_CLIENTS.match(os.path.basename(word)):
+            rest = _after_flags(words[index + 1 :])
+            if rest[:1] in (["compose"], ["container"]):
+                rest = _after_flags(rest[1:])
+            return rest[1:] if rest[:1] == ["exec"] else None
+        if not remote and not _EXEC_PREFIX.match(word):
+            return None
+    return None
+
+
+def _exec_reads(args: list[str], feeds: list[str]) -> bool:
+    """True when the in-container part of an exec, or the script fed to it, reads."""
+    if "--" in args:
+        inner = args[args.index("--") + 1 :]
+    else:
+        inner = _after_flags(args)[1:]
+    for index, token in enumerate(inner):
+        if token[:1] in ("<", ">") or token.startswith("@@onex-heredoc-"):
+            inner = inner[:index]
+            break
+    if _dumps_environment(inner) or _ENV_READ.search(" ".join(inner)):
+        return True
+    runners = [
+        os.path.basename(t) for t in inner if _SCRIPT_RUNNERS.match(os.path.basename(t))
+    ]
+    if not runners:
+        return False
+    if not _SHELLS.match(runners[0]):
+        return any(_ENV_READ.search(text) for text in feeds)
+    inline = [b for a, b in pairwise(inner) if a.startswith("-") and a.endswith("c")]
+    return any(_script_reads(text) for text in inline + feeds)
+
+
+def _reads_pod_login(command: str, depth: int = 0) -> bool:
+    """True when ``command`` execs into a container and reads its login or environment."""
+    visible, heredocs = split_heredocs(command)
+    for pipeline in _segments(visible, _SHELL_BREAKS - {"|"}):
+        piped: list[str] = []
+        for is_pipe, group in groupby(pipeline, "|".__eq__):
+            if is_pipe:
+                continue
+            words = list(group)
+            bodies = [heredocs[t].body for t in words if t in heredocs]
+            program = _program_of([w for w in words if w not in _SHELL_LEADERS])[0]
+            args = _exec_arguments(words, program == "ssh")
+            if args is not None:
+                feeds = bodies + piped + [b for a, b in pairwise(args) if a == "<<<"]
+                if "<" in args or "cat" in piped:
+                    # A script written by a heredoc earlier in this command, then fed.
+                    feeds += [d.body for d in heredocs.values()]
+                if _exec_reads(args, feeds):
+                    return True
+            nested = [m.group(1) for w in words if (m := _SUBSTITUTION.search(w))]
+            if program == "ssh" or _SHELLS.match(program):
+                nested += bodies + [w for w in words if " " in w]
+            if depth < _MAX_BODY_DEPTH and any(
+                "exec" in text and _reads_pod_login(text, depth + 1) for text in nested
+            ):
+                return True
+            piped += [" ".join(words), *bodies, program]
+    return False
+
+
+_POD_LOGIN: Final[Finding] = Finding(
+    code="pod_login_read",
+    shape_id="in_pod_exec",
+    credential="",
+    reason=(
+        "this runs a command or script inside a running pod or container that reads "
+        "its login or environment"
+    ),
+    fix=(
+        "use the declared read-only reading (OMN-18505) instead; if it does not answer "
+        "your question, report that. An exec that reads no login and no environment "
+        "variable is allowed"
+    ),
+)
+
+
+def _pod_login_findings(command: str) -> list[Finding]:
+    try:
+        hit = _reads_pod_login(command)
+    except _Untokenisable:
+        hit = bool(re.search(r"\bexec\b", command) and _ENV_READ.search(command))
+    return [_POD_LOGIN] if hit else []
+
+
+# ---------------------------------------------------------------------------
 # The consent row
 # ---------------------------------------------------------------------------
 
@@ -822,12 +894,10 @@ class _ConsentReadError(Exception):
     """The reader node did not answer; the consent row cannot be told present or absent."""
 
 
+# Never opens a ledger file. A node that did not answer raises ``_ConsentReadError``;
+# zero rows is a real answer (absent), and more than one is the caller's ambiguity.
 def _consent_rows_at(stamp: str, root: Path) -> list[str]:
-    """Every OPERATOR-CONSENT row stamped ``stamp``, from the work-ledger reader node.
-
-    Never opens a ledger file. A node that did not answer raises ``_ConsentReadError``;
-    zero rows is a real answer (absent), and more than one is the caller's ambiguity.
-    """
+    """Every OPERATOR-CONSENT row stamped ``stamp``, from the work-ledger reader node."""
     python = f"{root}/.onex-dispatch-venv/bin/python"
     try:
         done = subprocess.run(
@@ -854,23 +924,19 @@ def _consent_rows_at(stamp: str, root: Path) -> list[str]:
     return [line for line in done.stdout.splitlines() if line.strip()]
 
 
+# First field, not "contains": a row body routinely quotes other rows'
+# timestamps, and matching those would resolve a citation to a row that merely
+# mentions the one meant.
+# Every row whose FIRST field is exactly ``stamp``.
 def _rows_with_stamp(rows: list[str], stamp: str) -> list[str]:
-    """Every row whose FIRST field is exactly ``stamp``.
-
-    First field, not "contains": a row body routinely quotes other rows'
-    timestamps, and matching those would resolve a citation to a row that merely
-    mentions the one meant.
-    """
     return [row for row in rows if row.split("|", 1)[0].strip() == stamp]
 
 
+# Echoing the author's own form matters: telling someone their line citation
+# is wrong by quoting a timestamp they never typed sends them looking in the
+# wrong place.
+# The citation as the author wrote it, for use in refusal text.
 def _cited_ref(cited: str, match: re.Match[str]) -> str:
-    """The citation as the author wrote it, for use in refusal text.
-
-    Echoing the author's own form matters: telling someone their line citation
-    is wrong by quoting a timestamp they never typed sends them looking in the
-    wrong place.
-    """
     stamp = match.group("stamp")
     return f"{cited}@{stamp}" if stamp is not None else f"{cited}:{match.group('line')}"
 
@@ -1010,8 +1076,8 @@ def _read_consent_row(
     return _ConsentVerdict(code=None, reason="", fix="", scope=scope)
 
 
+# True when ``scope`` names ``credential``, matched on word boundaries.
 def _scope_names(scope: str, credential: str) -> bool:
-    """True when ``scope`` names ``credential``, matched on word boundaries."""
     if not credential:
         return False
     return (
@@ -1027,29 +1093,24 @@ def _scope_names(scope: str, credential: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+# ``notes`` carries every heredoc body that was NOT evaluated. It is written
+# to the hook log on the allow path so a non-selection is auditable rather
+# than invisible: a guard that silently narrows what it looks at is
+# indistinguishable from a guard that is not running.
 @dataclass(frozen=True, slots=True)
 class Decision:
-    """The verdict for one Bash command, and what was left out of it.
-
-    ``notes`` carries every heredoc body that was NOT evaluated. It is written
-    to the hook log on the allow path so a non-selection is auditable rather
-    than invisible: a guard that silently narrows what it looks at is
-    indistinguishable from a guard that is not running.
-    """
+    """The verdict for one Bash command, and what was left out of it."""
 
     findings: list[Finding]
     notes: list[str]
 
 
+# Raises ``_Untokenisable`` when the command and its arguments -- or the body
+# of a heredoc that is executed -- cannot be parsed.
 def _selection_surface(
     command: str, policy: Policy, depth: int = 0
 ) -> tuple[list[tuple[str, list[str]]], list[str], list[str]]:
-    """Return the ``(program, tokens)`` segments to match, the notes, and the
-    text a consent citation may be written in.
-
-    Raises ``_Untokenisable`` when the command and its arguments -- or the body
-    of a heredoc that is executed -- cannot be parsed.
-    """
+    """Return the ``(program, tokens)`` segments to match, the notes, and the text a consent citation may be written in."""
     visible, heredocs = split_heredocs(command)
     shape_programs = {
         program for shape in policy.rotation_shapes for program in shape.programs
@@ -1091,13 +1152,11 @@ def _selection_surface(
     return segments, notes, citation_text
 
 
+# An empty list admits the command. A command matching no rotation shape --
+# every read, and every unrelated command -- returns an empty list without
+# ever touching the ledger.
 def check_bash_command(command: Any, policy: Policy, omni_home: Path) -> list[Finding]:
-    """Return every failing rule for one Bash command.
-
-    An empty list admits the command. A command matching no rotation shape --
-    every read, and every unrelated command -- returns an empty list without
-    ever touching the ledger.
-    """
+    """Return every failing rule for one Bash command."""
     return evaluate_bash_command(command, policy, omni_home).findings
 
 
@@ -1125,6 +1184,8 @@ def evaluate_bash_command(command: Any, policy: Policy, omni_home: Path) -> Deci
         segments, notes, citation_parts = _selection_surface(command, policy)
         dash = [_LONE_DASH] if _stores_lone_dash(command) else []
     except _Untokenisable as exc:
+        if not _ROTATION_VOCABULARY.search(command):
+            return Decision(findings=_pod_login_findings(command), notes=[])
         return Decision(
             findings=[
                 Finding(
@@ -1155,6 +1216,7 @@ def evaluate_bash_command(command: Any, policy: Policy, omni_home: Path) -> Deci
                 hits.append((shape, _credential_of(shape, tokens)))
                 break
 
+    dash += _pod_login_findings(command)
     if not hits:
         return Decision(findings=dash, notes=notes)
 
@@ -1236,12 +1298,16 @@ def evaluate_bash_command(command: Any, policy: Policy, omni_home: Path) -> Deci
 
 
 def render_block_reason(findings: list[Finding], policy: Policy) -> str:
-    """Render one refusal that states the ruling, the bar, and every failure.
-
-    Every rule at once, not the first: a guard that reports one problem per
-    attempt turns a single fix into several round trips, and each round trip is
-    a chance for the lane to reach for a surface the gate does not see.
-    """
+    """Render one refusal that states the ruling, the bar, and every failure."""
+    pod = [
+        f"BLOCKED (OMN-28346): {f.reason}.\n      fix: {f.fix}\nTo disable this guard "
+        f"deliberately: onex hooks disable {GATE_BIT_NAME}"
+        for f in findings
+        if f.code == _POD_LOGIN.code
+    ]
+    findings = [f for f in findings if f.code != _POD_LOGIN.code]
+    if not findings:
+        return "\n".join(pod)
     approvers = policy.approver_display
     lines = [
         f"BLOCKED: this looks like a credential rotation, re-issue or revoke, "
@@ -1287,6 +1353,7 @@ def render_block_reason(findings: list[Finding], policy: Policy) -> str:
                 "all pass untouched."
             ),
             f"To disable this guard deliberately: onex hooks disable {GATE_BIT_NAME}",
+            *pod,
         ]
     )
     return "\n".join(lines)
@@ -1298,14 +1365,12 @@ def _block(reason: str) -> int:
     return 3
 
 
+# Exit codes: ``0`` allow, ``3`` block (payload on stdout), ``1`` the guard
+# itself could not decide. The shell wrapper treats ``1`` as a block too -- a
+# command carrying rotation vocabulary that cannot be evaluated is refused,
+# never assumed clean.
 def main(argv: list[str] | None = None) -> int:
-    """Hook entry point. Reads the PreToolUse JSON on stdin.
-
-    Exit codes: ``0`` allow, ``3`` block (payload on stdout), ``1`` the guard
-    itself could not decide. The shell wrapper treats ``1`` as a block too -- a
-    command carrying rotation vocabulary that cannot be evaluated is refused,
-    never assumed clean.
-    """
+    """Hook entry point. Reads the PreToolUse JSON on stdin."""
     parser = argparse.ArgumentParser(description="credential-rotation admission gate")
     parser.add_argument(
         "--policy",
