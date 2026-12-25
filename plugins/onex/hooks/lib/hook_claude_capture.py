@@ -282,9 +282,8 @@ def _scan_once(entry: Path | None, parent: Path, leaf: str) -> list[Path]:
     except OSError:
         pass
     found.sort()
-    _remember_run(
-        entry, found[0].parent.name if found else f"{_MISS_MARK} {time.time()}"
-    )
+    run = found[0].parent.name if found else f"{_MISS_MARK} {time.time()}"
+    _remember_run(entry, run)
     return found
 
 
@@ -374,9 +373,8 @@ def read_sidecar(
             continue
         if not isinstance(raw, dict):
             continue
-        fields = raw | {"workflow_run_id": None}
-        if path.parent.parent.name == "workflows":
-            fields["workflow_run_id"] = path.parent.name
+        run = path.parent.name if path.parent.parent.name == "workflows" else None
+        fields = raw | {"workflow_run_id": run}
         try:
             return contract.ModelSubagentSidecar.model_validate(fields)
         except ValueError as exc:
@@ -550,6 +548,8 @@ def _str(value: object) -> str | None:
 def _transcript(stdin: Mapping[str, object], journal_dir: Path) -> str | None:
     """The payload's transcript path, else the indexed session's: attribution then never globs every project."""
     path, sid = _str(stdin.get("transcript_path")), _str(stdin.get("session_id"))
+    own = _str(stdin.get("agent_transcript_path")) or ""
+    path = own if own.endswith(f"agent-{stdin.get('agent_id')}.jsonl") else path
     if path or not sid:
         return path
     found = _find_session_dirs(sid, sidecar_index_dir_for(journal_dir))

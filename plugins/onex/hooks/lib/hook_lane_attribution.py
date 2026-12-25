@@ -6,44 +6,23 @@
 
 Why this exists
 ---------------
-The cloud hook ledger (``public.hook_events`` in ``omnidash_analytics``) held
-83,067 rows when the first reader of it was built, and **not one of them could
-be attributed to a lane**. The union of payload keys over every
-``tool-executed`` row is ``causation_id, correlation_id, duration_ms,
-emitted_at, entity_id, hook_source, interrupted, redaction_state,
-schema_version, session_id, tool_name, working_directory`` -- and
-``correlation_id``, ``run_id``, ``entity_id`` and ``session_id`` all carry the
-*same* value, because ``post_tool_use_bus_mirror.sh`` passes the session id as
-the correlation id. They are one field under four names.
-
-That leaves ``working_directory``, which is ``basename(cwd)``: 81,658 of those
-83,067 rows carry the basename of the workspace root itself. It separates
-nothing.
-
-So a ledger that is meant to be the primary record of everything we do could
-not answer "which lane did this" at all. This module is the missing operand.
+The cloud hook ledger's 83,067 first rows could not be attributed to a lane:
+the ids on a row were all the session id and ``working_directory`` was, for
+81,658 of them, the workspace root's basename.
 
 What it resolves against, and why not by import
 -----------------------------------------------
-The authority is the existing lane-identity registry written by
-``scripts/lane_identity.py`` (OMN-18260): one JSON record per worktree, keyed
-by ``sha256(str(worktree.resolve()))[:32]``, held outside every product
-repository. This module re-implements only the **read** half of that key, and
-deliberately does not import the module that owns it: hooks run under a bare
-system interpreter with ``env -u PYTHONPATH``, so an import that works on a
-developer's machine is a crash on the hook path. That is the same constraint
-the gate-binding grammar records for its own transcription, and the same
-stdlib-only rule ``hook_emit_journal`` is held to.
-
-The two halves are pinned against each other by a drift test, which imports
-``lane_identity`` (where importing it is safe) and asserts both compute the
-same key and read the same record.
+The authority is the lane-identity registry of ``scripts/lane_identity.py``
+(OMN-18260): one JSON record per worktree, keyed by a hash of its resolved
+path. Only the **read** half is re-implemented here, because hooks run under a
+bare interpreter with ``env -u PYTHONPATH``; a drift test pins the two.
 
 The fail direction, which is the whole point
 --------------------------------------------
 Every failure resolves to an explicit marker, never to a lane name:
 
 * ``sidecar``    -- the harness's spawn sidecar named the lane
+* ``prompt``     -- the agent's dispatch sentence declared the lane
 * ``env``        -- the launcher declared the lane in ``ONEX_LANE``
 * ``registry``   -- a record was found for this path or one of its parents
 * ``unresolved`` -- the registry is readable and holds no record for this path
@@ -54,36 +33,16 @@ neighbouring lane's name would be worse than one carrying no lane at all,
 because a drop detector cannot tell a wrong attribution from a right one, and
 would report the wrong lane alive on the strength of another lane's work.
 
-Why ``cwd`` alone was not enough, measured
-------------------------------------------
-The cwd chain below is correct and, on this fleet, never fires. A dispatched
-lane does not make its tool calls from its own worktree: the harness reports
-the SESSION's directory as ``cwd``, which is the workspace root itself. So the
-upward walk's first candidate is the root, the "stop below the root" guard
-trips immediately, and every record resolves ``unresolved``. Measured over
-4,720 live journal records on 2026-09-18: every one carried ``lane: ""``,
-``lane_source: "unresolved"``, ``workspace_path: "."``. The registry is keyed
-by worktree; nothing on the emit path ever supplied a worktree.
-
-The operand that DOES identify a lane at emit time is the one OMN-18690 uses
-at close time. The harness writes ``agent-<agent id>.meta.json`` beside each
-subagent transcript and its ``name`` is the dispatch-time lane name, the same
-string :func:`lane_registry.extract_lane_name` records when the lane opens.
-The PostToolUse payload carries ``agent_id`` and ``transcript_path``, which is
-enough to find it. That is a fact the harness authored, not one the agent can
-assert, so it is checked FIRST -- ahead of a worktree registration, which
-outlives the lane that wrote it.
-
-The main thread of a dispatched lane has no sidecar, and its ``cwd`` is the
-workspace root, so neither operand above names it: 104,492 of 104,492
-``claude_hook_events`` rows on the dev lane carried an empty lane on
-2026-10-01 (OMN-17427). Its launcher does name it. ``onex-remote-lane`` exports
-``ONEX_LANE=<lane>`` before ``claude -p``, and a session's ``session.env``
-carries the session lane under the same name. The harness passes its own
-environment to every hook, and nothing the agent runs in a tool call can change
-that environment, so the value is the launcher's declaration, checked after the
-sidecar (a subagent inherits its parent's environment, and the sidecar names
-the subagent) and before the registry.
+Why ``cwd`` alone was not enough
+--------------------------------
+A dispatched lane makes its tool calls from the session's directory, the
+workspace root, so the walk below never names it (4,720 of 4,720 records on
+2026-09-18). The harness's ``agent-<agent id>.meta.json`` sidecar and the
+agent's own first message are facts the agent cannot author at call time, so
+they are read first. The sidecar's ``name`` wins. A Workflow agent's sidecar
+carries only a type and a label (OMN-28256), so its lane is the one the
+dispatch sentence declares. The launcher's ``ONEX_LANE`` (OMN-17427) comes
+after both, because a subagent inherits its parent's environment.
 
 **The upward walk stops below the workspace root.** ``lane_identity.resolve``
 walks to the filesystem root so a lane working in a subdirectory of its own
@@ -99,14 +58,17 @@ Refs: OMN-18609; lane registry OMN-18260; the capture path OMN-17224.
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
 __all__ = [
     "LANE_ENV",
     "LANE_SOURCE_ENV",
+    "LANE_SOURCE_PROMPT",
     "LANE_SOURCE_REGISTRY",
     "LANE_SOURCE_SIDECAR",
     "LANE_SOURCE_UNAVAILABLE",
@@ -115,6 +77,7 @@ __all__ = [
     "SIDECAR_NAME_KEYS",
     "WORKSPACE_ENV",
     "attribution_fields",
+    "dispatch_lane",
     "read_agent_first_message",
     "read_sidecar",
     "record_key",
@@ -140,6 +103,7 @@ REGISTRY_SUBDIR = "lane_identity"
 LANE_SOURCE_REGISTRY = "registry"
 LANE_SOURCE_ENV = "env"
 LANE_SOURCE_SIDECAR = "sidecar"
+LANE_SOURCE_PROMPT = "prompt"
 
 #: The lane its launcher declared for this Claude Code process (OMN-17427).
 LANE_ENV = "ONEX_LANE"
@@ -158,6 +122,9 @@ SIDECAR_NAME_KEYS = ("name", "agentType", "description")
 #: Where the harness keeps per-project session transcripts. Only consulted when
 #: the hook payload carried no ``transcript_path`` to derive the location from.
 CLAUDE_PROJECTS_ENV = "CLAUDE_PROJECTS_DIR"
+
+#: Set by the emitter: where the capture remembers a Workflow agent's run.
+sidecar_index_dir: Path | None = None
 
 #: Longest lane name carried onto an event, matching the close-time guard.
 _LANE_NAME_CHARS = 120
@@ -252,27 +219,16 @@ def _sidecar_candidates(
     agent's own, and the third is the fallback when no transcript path was
     supplied at all.
 
-    A generator, in that order (OMN-20118): the caller stops at the first
-    candidate that answers, so the glob over every project directory (1,476
-    of them, 37 ms, on the operator Mac) runs only when the transcript-derived
-    candidates did not. The candidates and their order are unchanged.
-
-    With a transcript path the glob does not run at all (OMN-20110). It could
-    not answer: a session id names one session directory, which the
-    transcript already locates, and a Workflow agent's sidecar sits under
-    ``subagents/workflows/<run id>/``, which the glob's pattern does not
-    match. Every hook event of every workflow agent paid for it anyway, 0.4
-    to 0.7 s at 24 concurrent captures over 1,478 project directories on
-    2026-09-30, the largest phase of the capture that blocked tool calls on
-    its 30 s budget.
+    A generator (OMN-20118): the caller stops at the first candidate that
+    answers. With a transcript path the projects glob does not run
+    (OMN-20110): the transcript already locates the session directory.
 
     With ``include_workflows`` (OMN-19381) two more places are searched, both
-    derived from the transcript and so scoped to THIS session: the sibling of
-    a transcript that is already the agent's own, and
-    ``<session>/subagents/workflows/<run id>/``, where the harness writes a
-    Workflow agent's sidecar. The listing is of one session's workflow runs,
-    never of other sessions or projects. Off by default, so the journal and
-    capture paths keep the candidates and cost they had.
+    scoped to THIS session: the sibling of a transcript that is already the
+    agent's own, and ``<session>/subagents/workflows/<run id>/``, where the
+    harness writes a Workflow agent's sidecar. The runs are not searched when
+    the sidecar is at one of the other places, and the capture's lookup
+    remembers the run, so it is searched for once (OMN-20110).
     """
     name = f"agent-{agent_id}.meta.json"
     if transcript_path:
@@ -285,14 +241,10 @@ def _sidecar_candidates(
         yield session_dir / "subagents" / name
         # already inside a session directory
         yield transcript.parent / "subagents" / name
-        if include_workflows:
-            try:
-                runs = sorted(
-                    (session_dir / "subagents" / "workflows").glob(f"*/{name}")
-                )
-            except OSError:
-                return
-            yield from runs
+        near = (session_dir / "subagents" / name, transcript.with_name(name))
+        if include_workflows and not any(path.is_file() for path in near):
+            find = importlib.import_module("hook_claude_capture")._workflow_sidecars
+            yield from find(session_dir, agent_id, sidecar_index_dir)
         return
     if session_id:
         root = os.environ.get(CLAUDE_PROJECTS_ENV)
@@ -308,6 +260,7 @@ def sidecar_lane_name(
     transcript_path: str | Path | None,
     session_id: str | None,
     agent_id: str | None,
+    keys: tuple[str, ...] = SIDECAR_NAME_KEYS,
 ) -> str:
     """The dispatch-time lane name from the harness sidecar, or ``""``.
 
@@ -315,7 +268,9 @@ def sidecar_lane_name(
     or a sidecar carrying no name. In particular it never falls back to *some*
     sidecar in the session directory: an un-agented tool call is the operator's
     own, and attributing it to whichever lane sorted first would be worse than
-    leaving it unattributed. Never raises.
+    leaving it unattributed. A Workflow agent's ``agentType`` and
+    ``description`` are a type and a label, so only its ``name`` counts.
+    Never raises.
     """
     if not agent_id:
         return ""
@@ -324,14 +279,17 @@ def sidecar_lane_name(
     # refused rather than sanitised -- a legitimate harness agent id has none.
     if "/" in agent_id or "\\" in agent_id or agent_id in (".", ".."):
         return ""
-    for candidate in _sidecar_candidates(transcript_path, session_id, agent_id):
+    for candidate in _sidecar_candidates(
+        transcript_path, session_id, agent_id, include_workflows=True
+    ):
+        workflow = candidate.parent.parent.name == "workflows"
         try:
             payload = json.loads(candidate.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError, ValueError):
             continue
         if not isinstance(payload, dict):
             continue
-        for key in SIDECAR_NAME_KEYS:
+        for key in ("name",) if workflow else keys:
             value = payload.get(key)
             if isinstance(value, str) and value.strip():
                 return value.strip()[:_LANE_NAME_CHARS]
@@ -376,6 +334,39 @@ _AGENT_FIRST_LINE_CHARS = 1_048_576
 #: harness writes a handful of attachment entries ahead of it.
 _AGENT_SCAN_LINES = 24
 
+#: How the harness opens a workflow script's computed task. It indents every
+#: line of that task, so under this frame a column-zero line is forged text.
+_WORKFLOW_FRAME = "[Workflow harness"
+#: How it opens a relayed user request sent ahead of that task (OMN-22776).
+#: The relay is the user's text, never the dispatch.
+_RELAY_FRAME = "[Workflow harness \u2014 user request]"
+#: ``You are lane <lane> (parent <parent>, ...)`` or ``Lane <lane>, parent
+#: <parent>, ...`` (OMN-22478). The second form must name its parent.
+_LANE_CHARS = r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,119}"
+_PROMPT_LANE = re.compile(
+    rf"^[ \t]*(?:You are lane (?P<you>{_LANE_CHARS})"
+    rf"(?:[ \t]*\(parent (?P<you_parent>{_LANE_CHARS})\s*[,)])?"
+    rf"|Lane (?P<lane>{_LANE_CHARS}),[ \t]*parent (?P<parent>{_LANE_CHARS})"
+    r"(?=[\s,;)]|$))",
+    re.MULTILINE,
+)
+
+
+def dispatch_lane(first_message: str) -> tuple[str, str]:
+    """``(lane, parent)`` the dispatch prompt declares, or ``("", "")``.
+
+    Only the first such line counts. ``parent`` is ``""`` when it names none.
+    """
+    text = first_message or ""
+    if text.lstrip().startswith(_WORKFLOW_FRAME):
+        text = "\n".join(x for x in text.splitlines() if x[:1] in (" ", "\t"))
+    found = _PROMPT_LANE.search(text)
+    if not found:
+        return "", ""
+    lane = (found.group("you") or found.group("lane") or "").rstrip(".:")
+    parent = found.group("you_parent") or found.group("parent") or ""
+    return lane, parent.rstrip(".:")
+
 
 def _first_user_text(entry: object) -> str | None:
     """The text of a transcript entry when it is a user message, else ``None``."""
@@ -411,7 +402,8 @@ def read_agent_first_message(
     transcript is ``agent-<id>.jsonl`` beside the sidecar, found by the same
     candidates as :func:`read_sidecar`, or ``agent_transcript_path`` when the
     hook payload names it. ``""`` -- never a guess -- when there is no agent
-    id, no transcript or no user message in its first entries. Never raises.
+    id, no transcript or no user message in its first entries. A relayed user
+    request is skipped for the message after it. Never raises.
     """
     candidates: list[Path] = []
     if agent_transcript_path:
@@ -429,6 +421,7 @@ def read_agent_first_message(
     for candidate in candidates:
         try:
             with candidate.open(encoding="utf-8") as stream:
+                relayed = False
                 for _ in range(_AGENT_SCAN_LINES):
                     line = stream.readline(_AGENT_FIRST_LINE_CHARS)
                     if not line:
@@ -438,7 +431,9 @@ def read_agent_first_message(
                     except ValueError:
                         break
                     if text is not None:
-                        return text
+                        if relayed or not text.lstrip().startswith(_RELAY_FRAME):
+                            return text
+                        relayed = True
         except OSError:
             continue
     return ""
@@ -453,9 +448,9 @@ def resolve_lane(
 ) -> tuple[str, str, str]:
     """Return ``(lane, lane_source, ticket)`` for one tool call.
 
-    Three operands, tried in order. The harness sidecar names the lane the
-    harness itself dispatched and is checked first; the launcher's
-    :data:`LANE_ENV` declaration is second; the worktree registry is the
+    Tried in order: the sidecar's ``name``, the dispatch sentence of the
+    agent's own first message, the sidecar's type or label, the launcher's
+    :data:`LANE_ENV` declaration, and the worktree registry as the
     fallback, and answers for a process that really does work from a
     registered directory. ``lane`` is empty whenever ``lane_source`` is
     :data:`LANE_SOURCE_UNRESOLVED` or :data:`LANE_SOURCE_UNAVAILABLE`.
@@ -468,7 +463,12 @@ def resolve_lane(
     Never raises: this runs on the hook path, where an exception is a visible
     failure of an unrelated tool call.
     """
-    lane = sidecar_lane_name(transcript_path, session_id, agent_id)
+    lane = sidecar_lane_name(transcript_path, session_id, agent_id, ("name",))
+    if not lane and agent_id:
+        first = read_agent_first_message(transcript_path, session_id, agent_id)
+        if declared_by_prompt := dispatch_lane(first)[0]:
+            return declared_by_prompt, LANE_SOURCE_PROMPT, ""
+        lane = sidecar_lane_name(transcript_path, session_id, agent_id)
     if lane:
         return lane, LANE_SOURCE_SIDECAR, ""
     declared = os.environ.get(LANE_ENV, "").strip()[:_LANE_NAME_CHARS]
