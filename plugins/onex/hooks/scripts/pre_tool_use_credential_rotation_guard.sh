@@ -213,8 +213,8 @@ _OMNICLAUDE_HOOK_PAYLOAD="$TOOL_INFO"
 # is decided by credential_rotation_guard.py, which tokenises the command. A
 # command with none of this vocabulary cannot be any configured rotation shape,
 # so it never pays for an interpreter start.
-if ! printf '%s' "$TOOL_INFO" | grep -Eqi 'secret|access-key|access_key|kcadm|alter[[:space:]]+(role|user)'; then
-    _hook_status "PASS" "no credential-rotation vocabulary" "0" 2>/dev/null || true
+if ! printf '%s' "$TOOL_INFO" | grep -Eqi -e 'secret|access-key|access_key|kcadm|alter[[:space:]]+(role|user)' -e '(kubectl|docker|podman|nerdctl|crictl|(^|[^a-z])oc[[:space:]]).*exec'; then
+    _hook_status "PASS" "no credential-rotation or container-exec vocabulary" "0" 2>/dev/null || true
     exit 0
 fi
 
