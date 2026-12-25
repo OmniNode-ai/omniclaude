@@ -19,6 +19,7 @@ mis-resolved directory reports a dead lane alive on another lane's work.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -986,3 +987,29 @@ def test_a_generic_subagent_type_yields_to_the_dispatch_sentence(
     payload = _recorded_tool_event(transcript, tmp_path / "journal", workspace)
 
     assert (payload["lane"], payload["lane_source"]) == ("wf-lane-0355", "prompt")
+
+
+def test_a_workflow_lane_run_is_searched_once_across_tool_events(
+    workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The emit path remembers the run, so a later event lists no run directory."""
+    transcript = _workflow_lane(
+        tmp_path / "projects", {"agentType": "workflow-subagent"}, _WF_DISPATCH
+    )
+    searched: list[str] = []
+    original = os.scandir
+
+    def counting(path: str | Path = ".") -> object:
+        if Path(path).name == "workflows":
+            searched.append(str(path))
+        return original(path)
+
+    monkeypatch.setattr(os, "scandir", counting)
+    argv = ["--event-type", "tool.executed", "--cwd", str(workspace)]
+    argv += ["--journal-dir", str(tmp_path / "journal"), "--session-id", _WF_SESSION]
+    argv += ["--transcript-path", str(transcript), "--agent-id", _WF_AGENT]
+
+    for _ in range(3):
+        assert hook_emit_append.main(argv) == 0
+
+    assert len(searched) == 1

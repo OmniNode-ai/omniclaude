@@ -58,6 +58,7 @@ Refs: OMN-18609; lane registry OMN-18260; the capture path OMN-17224.
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -121,6 +122,9 @@ SIDECAR_NAME_KEYS = ("name", "agentType", "description")
 #: Where the harness keeps per-project session transcripts. Only consulted when
 #: the hook payload carried no ``transcript_path`` to derive the location from.
 CLAUDE_PROJECTS_ENV = "CLAUDE_PROJECTS_DIR"
+
+#: Set by the emitter: where the capture remembers a Workflow agent's run.
+sidecar_index_dir: Path | None = None
 
 #: Longest lane name carried onto an event, matching the close-time guard.
 _LANE_NAME_CHARS = 120
@@ -222,7 +226,9 @@ def _sidecar_candidates(
     With ``include_workflows`` (OMN-19381) two more places are searched, both
     scoped to THIS session: the sibling of a transcript that is already the
     agent's own, and ``<session>/subagents/workflows/<run id>/``, where the
-    harness writes a Workflow agent's sidecar.
+    harness writes a Workflow agent's sidecar. The runs are not searched when
+    the sidecar is at one of the other places, and the capture's lookup
+    remembers the run, so it is searched for once (OMN-20110).
     """
     name = f"agent-{agent_id}.meta.json"
     if transcript_path:
@@ -235,13 +241,10 @@ def _sidecar_candidates(
         yield session_dir / "subagents" / name
         # already inside a session directory
         yield transcript.parent / "subagents" / name
-        if include_workflows:
-            try:
-                with os.scandir(session_dir / "subagents" / "workflows") as runs:
-                    found_runs = sorted(Path(run.path) / name for run in runs)
-            except OSError:
-                return
-            yield from (path for path in found_runs if path.is_file())
+        near = (session_dir / "subagents" / name, transcript.with_name(name))
+        if include_workflows and not any(path.is_file() for path in near):
+            find = importlib.import_module("hook_claude_capture")._workflow_sidecars
+            yield from find(session_dir, agent_id, sidecar_index_dir)
         return
     if session_id:
         root = os.environ.get(CLAUDE_PROJECTS_ENV)
@@ -336,7 +339,7 @@ _AGENT_SCAN_LINES = 24
 _WORKFLOW_FRAME = "[Workflow harness"
 #: How it opens a relayed user request sent ahead of that task (OMN-22776).
 #: The relay is the user's text, never the dispatch.
-_WORKFLOW_RELAY_FRAME = "[Workflow harness \u2014 user request]"
+_RELAY_FRAME = "[Workflow harness \u2014 user request]"
 #: ``You are lane <lane> (parent <parent>, ...)`` or ``Lane <lane>, parent
 #: <parent>, ...`` (OMN-22478). The second form must name its parent.
 _LANE_CHARS = r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,119}"
@@ -427,11 +430,10 @@ def read_agent_first_message(
                         text = _first_user_text(json.loads(line))
                     except ValueError:
                         break
-                    if text is None:
-                        continue
-                    if relayed or not text.lstrip().startswith(_WORKFLOW_RELAY_FRAME):
-                        return text
-                    relayed = True
+                    if text is not None:
+                        if relayed or not text.lstrip().startswith(_RELAY_FRAME):
+                            return text
+                        relayed = True
         except OSError:
             continue
     return ""

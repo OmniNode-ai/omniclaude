@@ -33,7 +33,7 @@ dod_evidence:
     binds_ac: [AC3]
     checks:
       - check_type: test_passes
-        check_value: "uv run pytest tests/unit/hooks/test_hook_lane_attribution.py::test_a_workflow_lane_tool_event_records_its_declared_name tests/unit/hooks/test_hook_lane_attribution.py::test_a_generic_subagent_type_yields_to_the_dispatch_sentence -q --no-cov"
+        check_value: "uv run pytest tests/unit/hooks/test_hook_lane_attribution.py -k 'workflow_lane_tool_event or generic_subagent_type_yields' -q --no-cov"
   - id: dod-omn28256-deploy-lane-parse
     description: In a fresh Python container holding only the hook library, the dispatch sentence parser the changed node handler
       and the emit path both load names the declared lane.
@@ -43,6 +43,6 @@ dod_evidence:
       - check_type: command
         cwd: "."
         check_value: >-
-          docker run --rm --volume "$PWD/plugins/onex/hooks/lib:/lib28256:ro" python:3.12-slim
+          env docker run --rm --volume "$PWD/plugins/onex/hooks/lib:/lib28256:ro" python:3.12-slim
           python -B -c "import sys; sys.path.insert(0, '/lib28256'); import hook_lane_attribution as a;
           assert a.dispatch_lane('You are lane a-1 (parent p-1, ticket T).') == ('a-1', 'p-1')"
