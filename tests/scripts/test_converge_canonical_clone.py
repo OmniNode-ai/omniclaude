@@ -12,6 +12,7 @@ drive the script as a subprocess.
 
 from __future__ import annotations
 
+import fcntl
 import os
 import subprocess
 from collections.abc import Mapping
@@ -1110,3 +1111,226 @@ def test_to_sha_refuses_an_unknown_commit_and_mode_combinations(
     assert proc.returncode == 2 and "is not a commit" in proc.stderr
     proc = scratch.run("omnimarket", "--to-sha", scratch.old_head, "--to-branch", "dev")
     assert proc.returncode == 2 and "cannot be combined" in proc.stderr
+
+
+# --- --registry-root (OMN-19912) ----------------------------------------------
+#
+# The registry root carried one local commit (saved in a bundle outside it) and
+# was far behind. No allowed path could move it: it is not a direct child of
+# $OMNI_HOME, and a hard reset would destroy the locally changed files.
+
+_SECRET_LINE = "content of the local commit\n"
+
+
+@dataclass(frozen=True)
+class RegistryRoot:
+    scratch: Scratch
+    root: Path
+    bundle: Path
+    upstream_head: str
+    local_head: str
+
+    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return self.scratch.run(
+            str(self.root),
+            "--registry-root",
+            *args,
+            extra_env={"OMNI_HOME": str(self.root)},
+        )
+
+    def execute(self) -> subprocess.CompletedProcess[str]:
+        return self.run("--saved-bundle", str(self.bundle), "--execute")
+
+    def head(self) -> str:
+        return git(self.scratch.env, self.root, "rev-parse", "HEAD")
+
+    def files(self) -> dict[str, bytes]:
+        return {
+            p.relative_to(self.root).as_posix(): p.read_bytes()
+            for p in self.root.rglob("*")
+            if p.is_file()
+            and p.relative_to(self.root).parts[0] not in {".git", ".onex_state"}
+        }
+
+
+def _write(base: Path, files: Mapping[str, str]) -> None:
+    for name, text in files.items():
+        (base / name).parent.mkdir(parents=True, exist_ok=True)
+        (base / name).write_text(text, encoding="utf-8")
+
+
+@pytest.fixture
+def registry(scratch: Scratch, tmp_path: Path) -> RegistryRoot:
+    env = scratch.env
+    remote, seed = tmp_path / "registry.git", tmp_path / "registry-seed"
+    root = scratch.home / "registry"
+    git(env, tmp_path, "init", "--bare", "-b", "main", str(remote))
+    git(env, tmp_path, "clone", "-q", str(remote), str(seed))
+    git(env, seed, "checkout", "-q", "-b", "main")
+    names = (
+        "moved.txt",
+        "equal.txt",
+        "diverged.txt",
+        "gone.txt",
+        "deleted-here.txt",
+        "steady.txt",
+        "bycommit.txt",
+        "dir/nested-gone.txt",
+    )
+    _write(seed, {".gitignore": ".onex_state/\n", **dict.fromkeys(names, "v0\n")})
+    git(env, seed, "add", "-A")
+    git(env, seed, "commit", "-q", "-m", "c0")
+    git(env, seed, "push", "-q", "-u", "origin", "main")
+    git(env, tmp_path, "clone", "-q", str(remote), str(root))
+    base = git(env, root, "rev-parse", "HEAD")
+
+    _write(root, {"private.txt": _SECRET_LINE, "bycommit.txt": _SECRET_LINE})
+    git(env, root, "add", "-A")
+    git(env, root, "commit", "-q", "-m", "local commit")
+    local_head = git(env, root, "rev-parse", "HEAD")
+    bundle = tmp_path / "saved.bundle"
+    git(env, root, "bundle", "create", str(bundle), f"{base}..main")
+
+    changed = ("moved.txt", "equal.txt", "diverged.txt", "deleted-here.txt")
+    _write(seed, dict.fromkeys(changed, "v1\n"))
+    _write(seed, {"added.txt": "v1\n", "clash.txt": "upstream\n"})
+    git(env, seed, "rm", "-q", "gone.txt", "dir/nested-gone.txt")
+    git(env, seed, "add", "-A")
+    git(env, seed, "commit", "-q", "-m", "c1")
+    git(env, seed, "push", "-q", "origin", "main")
+
+    _write(
+        root,
+        {
+            "equal.txt": "v1\n",
+            "diverged.txt": "mine\n",
+            "steady.txt": "mine too\n",
+            "clash.txt": "untracked, other content\n",
+            "untracked.txt": "draft\n",
+        },
+    )
+    (root / "deleted-here.txt").unlink()
+    git(env, root, "add", "equal.txt")
+    return RegistryRoot(
+        scratch=scratch,
+        root=root,
+        bundle=bundle,
+        upstream_head=git(env, seed, "rev-parse", "HEAD"),
+        local_head=local_head,
+    )
+
+
+@pytest.mark.unit
+def test_registry_root_dry_run_moves_nothing(registry: RegistryRoot) -> None:
+    before = registry.files()
+    proc = registry.run("--saved-bundle", str(registry.bundle))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "DRY-RUN" in proc.stdout
+    assert registry.head() == registry.local_head
+    assert registry.files() == before
+    assert not (registry.root / ".onex_state").exists()
+
+
+@pytest.mark.unit
+def test_registry_root_execute_moves_and_keeps_local_files(
+    registry: RegistryRoot,
+) -> None:
+    proc = registry.execute()
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    env, root = registry.scratch.env, registry.root
+    assert registry.head() == registry.upstream_head
+    assert git(env, root, "symbolic-ref", "--short", "HEAD") == "main"
+    assert git(env, root, "diff", "--cached", "--name-only") == ""
+    assert registry.files() == {
+        ".gitignore": b".onex_state/\n",
+        "moved.txt": b"v1\n",
+        "added.txt": b"v1\n",
+        "bycommit.txt": b"v0\n",
+        "equal.txt": b"v1\n",
+        "diverged.txt": b"mine\n",
+        "steady.txt": b"mine too\n",
+        "clash.txt": b"untracked, other content\n",
+        "untracked.txt": b"draft\n",
+    }
+    assert not (root / "dir").exists()
+    state = root / ".onex_state"
+    assert not list(state.rglob("*.patch"))
+    written = [p.read_text(encoding="utf-8") for p in state.rglob("*") if p.is_file()]
+    row = registry.scratch.ledger.read_text(encoding="utf-8")
+    assert "event=REGISTRY-ROOT-CONVERGED" in row
+    assert registry.local_head in "".join(written)
+    for text in [row, *written]:
+        assert _SECRET_LINE.strip() not in text
+        assert "private.txt" not in text
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("no-bundle", "--saved-bundle"),
+        ("missing-commit", "does not hold"),
+        ("truncated", "bundle"),
+        ("inside-root", "inside"),
+        ("index-lock", "index.lock"),
+        ("merge-in-progress", "in progress"),
+        ("staged-unique", "staged"),
+        ("not-main", "main"),
+        ("child-clone", "workspace root"),
+    ],
+)
+def test_registry_root_refuses(registry: RegistryRoot, case: str, message: str) -> None:
+    env, root = registry.scratch.env, registry.root
+    args = ["--saved-bundle", str(registry.bundle), "--execute"]
+    if case == "no-bundle":
+        args = ["--execute"]
+    elif case == "missing-commit":
+        git(env, root, "commit", "-q", "--allow-empty", "-m", "not bundled")
+    elif case == "truncated":
+        registry.bundle.write_bytes(registry.bundle.read_bytes()[:-30])
+    elif case == "inside-root":
+        inside = root / "saved.bundle"
+        inside.write_bytes(registry.bundle.read_bytes())
+        args[1] = str(inside)
+    elif case == "index-lock":
+        (root / ".git" / "index.lock").write_text("", encoding="utf-8")
+    elif case == "merge-in-progress":
+        (root / ".git" / "MERGE_HEAD").write_text(registry.local_head + "\n")
+    elif case == "staged-unique":
+        (root / "steady.txt").write_text("only in the index\n", encoding="utf-8")
+        git(env, root, "add", "steady.txt")
+        (root / "steady.txt").write_text("mine too\n", encoding="utf-8")
+    elif case == "not-main":
+        git(env, root, "checkout", "-q", "-b", "side")
+    head, before = registry.head(), registry.files()
+    if case == "child-clone":
+        proc = registry.scratch.run("omnimarket", "--registry-root", *args)
+    else:
+        proc = registry.run(*args)
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert message in proc.stderr
+    assert registry.head() == head
+    assert registry.files() == before
+    assert "CONVERGED" not in registry.scratch.ledger.read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
+def test_registry_root_waits_for_the_commit_lock(registry: RegistryRoot) -> None:
+    lock = registry.root / ".onex_state" / "commit.lock"
+    lock.parent.mkdir()
+    with lock.open("w", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        proc = registry.scratch.run(
+            str(registry.root),
+            "--registry-root",
+            "--saved-bundle",
+            str(registry.bundle),
+            "--execute",
+            extra_env={
+                "OMNI_HOME": str(registry.root),
+                "ONEX_CONVERGE_LOCK_WAIT_S": "1",
+            },
+        )
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "commit lock" in proc.stderr
+    assert registry.head() == registry.local_head

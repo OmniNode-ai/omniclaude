@@ -1,0 +1,41 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-19912
+title: The converge script can move the registry root when its local commit is saved in a bundle
+summary: converge-canonical-clone.sh gains one explicit mode, --registry-root --saved-bundle, that accepts only the
+  workspace root, moves main and the index to the upstream with a mixed reset, writes or removes only the files that
+  equalled the old HEAD and keeps every locally changed and untracked file. No patch or content of the local commits is
+  written. It is dry unless --execute.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC4
+requirements:
+  - id: req-omn19912-registry-root-converge
+    statement: The converge script moves a registry root whose local commits are bundled outside it and keeps the locally
+      changed and untracked files byte for byte.
+    acceptance:
+      - id: AC4
+        statement: "AC4: isolated: converge-canonical-clone.sh takes the registry root in one new explicit mode and moves a
+          copy whose local commit is saved in a bundle outside it to the upstream, keeping every locally changed and
+          untracked file byte for byte -- falsifier: uv run pytest tests/scripts/test_converge_canonical_clone.py -k
+          registry_root fails at the merge base and passes on the change."
+evidence_requirements:
+  - kind: tests
+    description: The registry-root tests pass on scratch copies.
+    command: "uv run pytest tests/scripts/test_converge_canonical_clone.py -k registry_root -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn19912-registry-root-converge
+    description: On scratch copies the mode moves the root, keeps the local files byte for byte and refuses without a
+      complete bundle outside the root.
+    source: manual
+    binds_ac: [AC4]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest -q --no-cov tests/scripts/test_converge_canonical_clone.py -k registry_root"
+        cwd: "${OMNI_HOME}/omniclaude"
