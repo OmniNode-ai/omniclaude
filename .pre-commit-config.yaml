@@ -1887,7 +1887,7 @@ repos:
 
       - id: normalization-symmetry
         name: normalization-symmetry
-        entry: uv run python -m omnibase_core.validation.checker_normalization_symmetry
+        entry: uv run python -m omnibase_core.nodes.node_normalization_symmetry_check_compute.runtime_normalization_symmetry_check src
         language: system
         pass_filenames: false
 
