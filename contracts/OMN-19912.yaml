@@ -1,0 +1,39 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-19912
+title: The converge script moves the workspace root to its upstream when its local commits are saved in a bundle
+summary: A workspace root with a local commit saved elsewhere could not be moved to its upstream by any allowed way. The
+  converge script takes it in one new explicit mode that moves the branch and index and writes only the files that
+  equalled the old HEAD.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC4
+requirements:
+  - id: req-omn19912-registry-root
+    statement: The converge script moves the workspace root to its upstream and keeps every locally changed and untracked
+      file.
+    acceptance:
+      - id: AC4
+        statement: "AC4: isolated: converge-canonical-clone.sh takes the registry root in one new explicit mode and moves a
+          copy whose local commit is saved in a bundle outside it to the upstream, keeping every locally changed and
+          untracked file byte for byte -- falsifier: uv run pytest tests/scripts/test_converge_canonical_clone.py -k
+          registry_root fails at the merge base and passes on the change."
+evidence_requirements:
+  - kind: tests
+    description: The registry-root tests of the converge script pass.
+    command: "uv run pytest tests/scripts/test_converge_canonical_clone.py -k registry_root -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn19912-registry-root
+    description: In scratch repositories the mode moves a bundled workspace root to its upstream, keeps local and untracked
+      files byte for byte, writes no patch file and refuses the unsafe cases.
+    source: manual
+    binds_ac: [AC4]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_converge_canonical_clone.py -k registry_root -q --no-cov"
