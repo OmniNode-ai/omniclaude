@@ -34,124 +34,49 @@ it does not reroute untrusted code to a credential-bearing fleet runner.
 Callers must keep their trust isolation when removing hosted placements.
 
 A `uses:` JOB IS JUDGED WHERE THE RUN IS BILLED, NOT WHERE THE WORKFLOW LIVES.
-A job that calls a reusable workflow has no `runs-on` of its own, and the
-called workflow's `runs-on` is evaluated in the CALLER's variable scopes, not
-the defining repository's. Reading the placement in the repository that DEFINES
-the workflow is therefore the wrong reading twice over: that repository is
-usually public, where a hosted label is the correct answer, while the run the
-label places is billed to the private caller. Measured on omnistream, whose
-REQUIRED `kb-doc-gate` job calls a public reusable, resolves the trusted seam
-in omnistream's own scope (no repository shadow, organisation value hosted),
-lands on a hosted label in a private repository and does not start at all --
-three seconds, no runner, no steps, failing every run since 2026-09-02 while
-this gate reported the repository green.
-
-So a `uses:` job is RESOLVED: the called workflow is fetched at the ref its
-caller pins, each of its jobs' `runs-on` is resolved against the CALLER's
-variables, and the verdict is reported against the caller's job. Nesting is
-followed to GitHub's own limit and refused beyond it. A called workflow that
-cannot be fetched, or whose jobs cannot be parsed, is a REFUSAL -- a gate that
-cannot see where a required job lands has not passed, it has not run.
-
-A mutable ref (`@main`, `@dev`, a tag) is RESOLVED rather than refused, and the
-commit it resolved to is printed beside the verdict. Refusing it was considered
-and rejected: the content at a mutable ref is exactly what the next run will
-execute, so resolving it is the true reading, and four of the seven private
-repositories pin a required gate that way today -- refusing them would take the
-enforcement surface down over a supply-chain concern that is not this gate's
-subject. What the printed commit buys is that a verdict can be re-derived: it
-names the bytes it judged.
+The called workflow is fetched at the ref its caller pins and each of its jobs'
+`runs-on` is resolved against the CALLER's variables. Nesting is followed to
+GitHub's own limit and refused beyond it; a called workflow that cannot be
+fetched or parsed is a REFUSAL. A mutable ref (`@main`, `@dev`, a tag) is
+resolved rather than refused, and the commit it resolved to is printed.
 
 PLACEMENT IS DECIDED PER TRIGGER EVENT, BECAUSE A SELECTOR IS A FUNCTION OF THE
-EVENT (OMN-18205 residual 4). A `runs-on` expression does not have one answer.
-`A && X || Y` places the run on X or on Y depending on whether A holds, and A
-is nearly always a question about the EVENT -- which means the same job lands
-on a different runner class under a pull request than under a push. Reading the
-arms without ever asking which event reaches them is the shape of blindness
-this gate shipped with, and it had a measured cost: 21 expressions in
-omninode_infra tested `github.event.pull_request.head.repo.full_name` against
-`github.repository` with no event test in front of it. On any event carrying no
-pull-request payload that field is null, the inequality holds, and the run took
-the PUBLIC HOSTED arm. Every push, `workflow_dispatch`, `repository_dispatch`
-and `schedule` run in a private repository with no hosted budget therefore
-acquired no machine at all: empty `runner_name`, `labels: ["ubuntu-latest"]`,
-zero steps. `main`-push CI was ungreenable for nine days (OMN-18616) while this
-gate reported the repository green, because it exempted every one of those arms
-on a textual fork-test match and never asked when the guard was true.
+EVENT (OMN-18205 residual 4, OMN-18616). Each job's arms are EVALUATED, once per
+event, against a fixed matrix of event contexts; no spelling of a fork guard is
+excused by matching its text.
 
-So each job's arms are now EVALUATED, once per event, against a fixed matrix of
-event contexts -- and the guard is evaluated, not matched. The two spellings of
-"is a fork" are no longer a regex carve-out: under a fork pull request the fork
-guard is TRUE and the hosted arm it selects is a FINDING. Under a push
-the same guard can be TRUE for the wrong reason and is a FINDING there too.
-One mechanism, both readings, no list of blessed spellings to keep in step
-with the estate.
+THE EVALUATOR FAILS CLOSED ON ANY SHAPE IT CANNOT READ. It understands `&&`,
+`||`, `!`, `==`, `!=`, `contains()`, `fromJSON()`, literals and the `github.*`
+fields that decide routing. A test of a `needs.*.outputs.*` value, or of a
+variable inside a guard, is tried both ways (OMN-28440), so a hosted arm
+reachable either way is a finding. Anything else is a REFUSAL naming the
+workflow and the job, never a pass.
 
-THE EVALUATOR FAILS CLOSED ON ANY SHAPE IT CANNOT READ. It understands the
-subset this estate writes: `&&`, `||`, `!`, `==`, `!=`, `contains()`,
-`fromJSON()`, string and boolean literals, and the handful of `github.*`
-context fields that decide routing. Anything else -- an ordering comparison, an
-unmodelled context field, a function it has not been taught -- is a REFUSAL
-naming the workflow and the job, never a pass. A gate that cannot tell which
-arm an event reaches has not judged the job.
-
-THE VERDICT IS SCOPED TO THE EVENTS THE WORKFLOW DECLARES, and that is a
-deliberate narrowing rather than an oversight. A job cannot run under a trigger
-its workflow does not carry, so a hosted resolution under an undeclared event
-is latent, not live -- and the pull request that ADDS the trigger is judged by
-this same gate at that moment, which is the mechanism rather than the hope.
-`infra-consistency-check.yml`'s own comment had predicted the failure in those
-exact terms: "Harmless while this workflow has only a pull_request trigger, and
-a live defect the day somebody adds a push trigger." A latent cell is still
-PRINTED, on every run, under LATENT -- visibility over the whole matrix,
-enforcement over the declared subset. A workflow whose `on:` block declares an
-event outside the fixed matrix is modelled with no pull-request payload, which
-is the one property every non-pull-request event shares; a `workflow_call`
-workflow is judged over the WHOLE matrix, because the event that reaches it is
-whatever its caller fired and this gate cannot know it.
+THE VERDICT IS SCOPED TO THE EVENTS THE WORKFLOW DECLARES. A hosted resolution
+under an undeclared event is printed as LATENT and judged when the trigger is
+added. A `workflow_call` workflow is judged over the whole matrix.
 
 THERE IS NO ESCAPE HATCH (OMN-17427, operator 2026-10-19: "make it
 impossible to run private repos actions on github"). The per-job annotation
-`# private-repo-hosted-ok: <reason> (<OMN-nnnnn>)` that used to excuse a
-hosted pin excuses nothing now and is only named in the output; the
-hosted-eligible declaration below survives as machinery, but its registry is
-empty, so every entry is refused. And an expression that is on the fleet today
-only because its variable is set -- `fromJSON(vars.X || '["ubuntu-latest"]')`
--- is a finding: the day X is unset at every scope it runs hosted, which is how
-two private repositories spent Enterprise minutes until 2026-10-19.
+`# private-repo-hosted-ok:` excuses nothing and is only named in the output;
+the hosted-eligible registry is empty, so every declaration is refused. A
+variable set today with a hosted fallback --
+`fromJSON(vars.X || '["ubuntu-latest"]')` -- is a finding.
 
-THE HOSTED-ELIGIBLE REGISTRY IS EMPTY. The earlier ruling that permitted
-selected private jobs on hosted runners was withdrawn on 2026-10-19. A
-`.github/hosted-eligible-jobs.yaml` declaration citing it is refused against
-`config/private_repo_hosted_rulings.yaml`, read at the gate's pinned SHA.
-
-A HOST THAT CANNOT READ GETS A DATED SNAPSHOT, NEVER A PASS (OMN-17427). A lab-host
-lane cannot read Actions variables (HTTP 403 at both scopes) and its GitHub reads
-are refused by the lane read guard, so visibility and the variable scopes cannot be
-read live there. Set `PRRP_VARIABLES_SNAPSHOT` (or pass `--variables-snapshot`) to a
-file written by `--write-variables-snapshot` from a host whose credential CAN read
-them. A lane outside Actions reads a supplied snapshot without GitHub (OMN-19998);
-other callers consult it after a failed live read. A snapshot older than
-`--snapshot-max-age-hours` (24), dated ahead, missing,
-unparseable, or silent about the repository or scope asked for is a REFUSAL, exit 2,
-and every such refusal names the missing input and the sanctioned remedy (OMN-20141):
-the lab hosts' copy is published by omnimarket's `onex-prrp-snapshot-publish` (one
-gate read per registry repository, merged into one schema-1 file), and the lane
-runner exports `PRRP_VARIABLES_SNAPSHOT` at it. With neither the flag nor the
-variable set, the publisher's own destination on this host,
-`~/.omninode/prrp/variables-snapshot.json`, is read when it exists (OMN-20074), so a
-lane needs no exported environment; every refusal above applies to it unchanged.
-The file format is that publisher's contract, so it stays schema 1.
+A HOST THAT CANNOT READ GETS A DATED SNAPSHOT, NEVER A PASS (OMN-17427). Set
+`PRRP_VARIABLES_SNAPSHOT` (or `--variables-snapshot`) to a file written by
+`--write-variables-snapshot`; omnimarket's `onex-prrp-snapshot-publish` publishes
+`~/.omninode/prrp/variables-snapshot.json` (schema 1), read when neither is set
+(OMN-20074). A lane outside Actions reads it without GitHub (OMN-19998); other
+callers only after a failed live read. A snapshot older than
+`--snapshot-max-age-hours` (24), dated ahead, missing, unparseable or silent
+about what was asked is a REFUSAL, exit 2, naming the remedy (OMN-20141). Inside
+Actions snapshot inputs are refused and the gate resolves live.
 
 A CALLED WORKFLOW PINNED TO A SHA OR TAG IS READ FROM A LOCAL CLONE WHEN THE LIVE
-READ FAILS (OMN-20074). A `uses:` job is judged by its called workflow's runs-on,
-and a lane cannot fetch it. Outside Actions, a full commit sha or a tag present
-in the clone's refs/tags is answered from a clone of the called repository under
-`$OMNI_HOME` or beside this repository's canonical clone, when its origin names
-that repository and one of its origin branches holds the resolved commit: a sha
-names one tree, so the bytes are the ones the contents API serves. A branch pin,
-an absent tag, a commit nobody pushed and a clone of another repository answer
-nothing, and the refusal says so.
+READ FAILS (OMN-20074), outside Actions only: the clone's origin must name the
+called repository and one of its origin branches must hold the commit. A branch
+pin, an absent tag or an unpushed commit answers nothing, and the refusal says so.
 A hosted snapshot value is judged like a live value. Inside Actions snapshot
 inputs are refused and the gate resolves live. Set the environment variable, not
 hook `args`, so the same hook runs unchanged inside Actions.
@@ -173,6 +98,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from importlib import resources
 from io import BytesIO
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -324,6 +250,15 @@ class _Ambiguous:
         return "<a branch name this gate cannot know>"
 
 
+# Operands whose value the tree cannot give: a job output exists only at run
+# time, and a variable read in a guard can change under the run. Neither is
+# assumed; every test of one is tried both ways (OMN-28440).
+UNKNOWABLE = re.compile(
+    r"needs\.[a-z0-9_-]+\.outputs\.[a-z0-9_-]+|vars\.[a-z0-9_]+", re.IGNORECASE
+)
+MAX_UNKNOWN_TESTS = 6
+
+
 # Fields carrying a ref. Split by whether the event has a pull request: on a
 # non-pull-request event `github.base_ref` and `github.head_ref` are empty,
 # which IS knowable, while `github.ref` always carries a value and never is.
@@ -357,6 +292,8 @@ class EventContext:
     # finding. That is fail-closed in the direction that matters -- if some
     # pull request can reach the hosted arm, some pull request will.
     unknown_ref_matches: bool = False
+    # The tests of an UNKNOWABLE operand that hold in this cell.
+    unknown_true: frozenset[str] = frozenset()
 
     def head_field(self, name: str, slug: str) -> object:
         if self.head == "absent":
@@ -630,6 +567,44 @@ def _value(fragment: str, context: EventContext, slug: str, where: str) -> objec
     raise _unreadable(fragment, where)
 
 
+def _unknown_test(fragment: str) -> tuple[str, list[str], bool] | None:
+    """`(key, operands, negated)` when one test reads an UNKNOWABLE operand."""
+    kind, operands = "truthy", [fragment]
+    for operator in ("!=", "=="):
+        parts = _split_top_level(fragment, operator)
+        if len(parts) == 2:
+            kind, operands = operator, parts
+            break
+    else:
+        args = _call_args(fragment, "contains")
+        if args is not None and len(args) == 2:
+            kind, operands = "contains", args
+    operands = [_strip_parens(item) for item in operands]
+    if not any(UNKNOWABLE.fullmatch(item) for item in operands):
+        return None
+    # `!=` shares the key of `==` and negates it, so the two never both hold.
+    named = [item.lower() for item in operands]
+    ordered = named if kind == "contains" else sorted(named)
+    shared = "==" if kind == "!=" else kind
+    return f"{shared} {' '.join(ordered)}", operands, kind == "!="
+
+
+def _unknown_tests(guard: str) -> set[str]:
+    """The keys of every UNKNOWABLE test in a guard, walked as `_guard` does."""
+    guard = _strip_parens(guard)
+    leaves = [
+        leaf
+        for clause in _split_top_level(guard, "||")
+        for leaf in _split_top_level(clause, "&&")
+    ]
+    if leaves != [guard]:
+        return set().union(*map(_unknown_tests, leaves))
+    if guard.startswith("!") and not guard.startswith("!="):
+        return _unknown_tests(guard[1:])
+    found = _unknown_test(guard)
+    return {found[0]} if found else set()
+
+
 def _term(fragment: str, context: EventContext, slug: str, where: str) -> bool:
     """Evaluate one conjunct of a guard to a boolean.
 
@@ -650,6 +625,14 @@ def _term(fragment: str, context: EventContext, slug: str, where: str) -> bool:
         return _guard(fragment, context, slug, where)
     if fragment.startswith("!") and not fragment.startswith("!="):
         return not _term(fragment[1:], context, slug, where)
+
+    unknown = _unknown_test(fragment)
+    if unknown:
+        key, operands, negated = unknown
+        for operand in operands:
+            if not UNKNOWABLE.fullmatch(operand):
+                _value(operand, context, slug, where)  # still refuses the rest
+        return (key in context.unknown_true) != negated
 
     for operator, negate in (("!=", True), ("==", False)):
         parts = _split_top_level(fragment, operator)
@@ -694,6 +677,31 @@ QUOTED = re.compile(r"'([^']*)'")
 
 
 def _variants(
+    context: EventContext, branches: list[Branch], refs: RefNames
+) -> tuple[EventContext, ...]:
+    """The cell, split again for every way the UNKNOWABLE tests can come out."""
+    keys = sorted(set().union(*(_unknown_tests(branch.guard) for branch in branches)))
+    cells = _ref_variants(context, branches, refs)
+    if not keys:
+        return cells
+    if len(keys) > MAX_UNKNOWN_TESTS:
+        raise GateError(
+            f"the runs-on guards test {len(keys)} values this gate cannot know, "
+            f"more than {MAX_UNKNOWN_TESTS}. THE GATE DID NOT RUN."
+        )
+    return tuple(
+        replace(
+            cell,
+            key=f"{cell.key} (holds: {', '.join(held) or 'none'})",
+            unknown_true=frozenset(held),
+        )
+        for cell in cells
+        for size in range(len(keys) + 1)
+        for held in combinations(keys, size)
+    )
+
+
+def _ref_variants(
     context: EventContext, branches: list[Branch], refs: RefNames
 ) -> tuple[EventContext, ...]:
     """The cell, split in two when a guard reads a ref this gate cannot know.

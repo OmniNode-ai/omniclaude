@@ -1,0 +1,41 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-28440
+title: The runner placement gate judges a runs-on guard that reads a needs output
+summary: >-
+  The private-repository runner placement gate refused a runs-on guard that reads a needs output, so a job could not
+  keep a hosted arm beside one. Each test of a needs output, and of a variable inside a guard, is now tried both ways,
+  and a hosted arm reachable either way is still a finding.
+delivers:
+  - AC6
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn28440-gate-needs-output
+    statement: A needs output in a runs-on guard is tried both ways and never assumed.
+    acceptance:
+      - id: AC6
+        statement: >-
+          AC6: isolated: the private-repository runner placement gate judges a runs-on arm guarded by a needs output by trying the guard both ways, so a job with no reachable hosted arm passes and a job whose hosted arm is reachable under either value is still refused -- falsifier: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q -k needs_output fails at the merge base and passes on the change
+evidence_requirements:
+  - kind: tests
+    description: The placement gate tests pass.
+    command: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn28440-ac6-needs-output
+    description: >-
+      The restored hosted arm passes, and a hosted arm reachable under either value is refused. Fails at the merge base,
+      where the gate exits 2 on the needs output.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC6
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_private_repo_runner_placement_gate.py -q --no-cov -k needs_output
+        cwd: ${OMNI_HOME}/omniclaude
