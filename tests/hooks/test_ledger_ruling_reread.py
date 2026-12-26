@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from omniclaude.handlers import ruling_reread_rows as rr
 from omniclaude.nodes.node_git_effect.handlers import handler_git_admission as guard
 from omniclaude.nodes.node_git_effect.handlers.handler_git_subprocess import (
     HandlerGitSubprocess,
@@ -245,7 +246,12 @@ def test_no_reader_interpreter_refuses(
     assert reason and "no interpreter for the work-ledger reader node" in reason
 
 
-def test_missing_claim_or_unreadable_ledger_refuses(ledger_env: dict[str, str]) -> None:
+def test_missing_claim_or_unreadable_ledger_refuses(
+    ledger_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(rr, "_sleep", slept.append)
+    monkeypatch.setattr(rr, "_monotonic", lambda: float(sum(slept)))
     path = Path(ledger_env["FAKE_LEDGER_ROWS"])
     path.write_text(RULING + "\n", encoding="utf-8")
     assert "CLAIM" in (guard.ruling_reread_refusal(os.environ) or "")

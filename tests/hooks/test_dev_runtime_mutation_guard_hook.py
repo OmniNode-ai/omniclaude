@@ -52,11 +52,11 @@ def _env(tmp_path: Path, ledger: Path | None = None) -> dict[str, str]:
         HOME=str(tmp_path),
     )
     if ledger is not None:
-        env["ONEX_LEDGER_PATH"] = str(ledger)
+        env["FAKE_LEDGER_ROWS"] = str(ledger)
         # omnimarket reads grants through the ledger reader interpreter, not the
         # file: a stand-in interpreter prints the fixture ledger's rows.
         reader = tmp_path / "ledger-reader"
-        reader.write_text('#!/bin/sh\ncat "$ONEX_LEDGER_PATH"\n', encoding="utf-8")
+        reader.write_text('#!/bin/sh\ncat "$FAKE_LEDGER_ROWS"\n', encoding="utf-8")
         reader.chmod(0o755)
         env["ONEX_LEDGER_BUS_APPEND_COMMAND"] = str(reader)
     return env
@@ -102,7 +102,7 @@ def test_ac1_live_grant_admits(tmp_path: Path) -> None:
     now = datetime.now(UTC).replace(microsecond=0)
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     until = (now + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    ledger = tmp_path / "ROLLING_WORK_LEDGER.md"
+    ledger = tmp_path / "ledger_rows.txt"
     ledger.write_text(
         f"{stamp} | OPERATOR-CONSENT | lane=orchestrator | ticket=OMN-21795 | "
         f"grant=compose:omnibase-infra until={until} | APPROVED SCOPE: restart the dev runtime\n",

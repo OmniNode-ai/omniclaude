@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from omniclaude.handlers import ruling_reread_rows as rr
 from omniclaude.handlers.ruling_reread_rows import (
     JOURNAL,
     JOURNAL_SOURCE,
@@ -138,14 +139,18 @@ def test_the_journal_floor_stops_at_the_thirty_day_ceiling(
     assert "--since 2026-10-25T11:30:00Z" in calls(reader_env)[0]
 
 
-def test_a_lane_with_no_claim_makes_one_read_and_gets_no_rows(
-    reader_env: dict[str, str],
+def test_a_lane_with_no_claim_repeats_the_lookup_and_gets_no_rows(
+    reader_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(rr, "_sleep", slept.append)
+    monkeypatch.setattr(rr, "_monotonic", lambda: float(sum(slept)))
     Path(reader_env["FAKE_LEDGER_ROWS"]).write_text(
         OTHER_CLAIM + "\n", encoding="utf-8"
     )
     assert ruling_reread_rows("r", LANE, environ=os.environ, now=NOW) == []
-    assert len(calls(reader_env)) == 1
+    made = calls(reader_env)
+    assert len(made) == 13 and all("--query ruling-since" in call for call in made)
 
 
 def test_a_lookup_that_does_not_answer_is_unavailable(

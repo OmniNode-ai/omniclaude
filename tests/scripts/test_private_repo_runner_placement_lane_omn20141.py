@@ -152,6 +152,7 @@ def _run_hook(
         for key, value in os.environ.items()
         if key not in {"GITHUB_ACTIONS", "PRRP_VARIABLES_SNAPSHOT", "GITHUB_REPOSITORY"}
         and key not in LANE_MARKERS
+        and not key.endswith("LEDGER_PATH")
     }
     if lane is not None:
         env[marker] = lane
@@ -162,7 +163,6 @@ def _run_hook(
     env["STUB_GH_LOG"] = str(tmp_path / "gh-calls.log")
     env["STUB_GH_LANE_REFUSAL"] = LANE_REFUSAL
     env["GH_TOKEN"] = "stub-session-token"
-    env["ONEX_LEDGER_PATH"] = ""
     if snapshot is not None:
         env["PRRP_VARIABLES_SNAPSHOT"] = str(snapshot)
     return subprocess.run(
@@ -514,13 +514,13 @@ def _read_only_run(tmp_path: Path, fleet: str) -> subprocess.CompletedProcess[st
         for key, value in os.environ.items()
         if key not in {"GITHUB_ACTIONS", "PRRP_VARIABLES_SNAPSHOT", "GITHUB_REPOSITORY"}
         and key not in LANE_MARKERS
+        and not key.endswith("LEDGER_PATH")
     }
     env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
     env["HOME"] = str(tmp_path / "home")
     env["STUB_GH_LOG"] = str(tmp_path / "gh-calls.log")
     env["GH_TOKEN"] = "stub-session-token"
     env["GH_TOKEN_VARIABLES"] = "stub-repository-variables-read-only"
-    env["ONEX_LEDGER_PATH"] = ""
     env["STUB_ORG_VARIABLE_PAGE_1"] = json.dumps(
         {"name": "UNRELATED_VARIABLE", "value": "x"}
     )

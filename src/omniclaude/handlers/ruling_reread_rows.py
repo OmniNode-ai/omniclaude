@@ -125,35 +125,11 @@ def journal_floor(lane: str, environ: Mapping[str, str], now: datetime) -> str:
     return max(min(stamps), ceiling)
 
 
-#: The environment variable naming the lane's own copy of the ledger, which decides only whether to wait.
-LEDGER_COPY_ENV = "ONEX_LEDGER_PATH"
-#: The reader accepts a projection this far behind the ledger, in seconds, when its READER line names no bound.
-DEFAULT_MAX_AGE_S = 900
-#: How often, and for how long, a lookup without the lane's CLAIM is repeated while the lane's own ledger copy holds one.
+#: How often, and for how long, a lookup that answers without the lane's CLAIM is repeated.
 CLAIM_RETRY_INTERVAL_S = 15.0
 CLAIM_RETRY_BOUND_S = 180.0
 _sleep = time.sleep
 _monotonic = time.monotonic
-
-
-def own_claim_age_s(lane: str, environ: Mapping[str, str], now: datetime) -> int | None:
-    """Seconds since the newest CLAIM of ``lane`` in the lane's own ledger copy, or None when it holds none.
-
-    This decides only whether the lane waits for the reader's projection to catch up. It is never the
-    answer: the guard's rows come from the reader node alone, and the file is read for nothing else.
-    """
-    path = environ.get(LEDGER_COPY_ENV, "").strip()
-    if not path:
-        return None
-    try:
-        text = Path(path).expanduser().read_text(encoding="utf-8")
-    except OSError:
-        return None
-    stamp = newest_claim_stamp(text.splitlines(), lane)
-    if not stamp:
-        return None
-    opened = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
-    return max(0, int((now - opened).total_seconds()))
 
 
 class RereadRows:
@@ -202,12 +178,10 @@ def ruling_reread_answer(
 ) -> RereadRows:
     """:func:`ruling_reread_rows` with the lane's CLAIM waited for when the reader's projection lags it.
 
-    A reader node without the lookup gets the ruling scan instead (:func:`ruling_scan_rows`). When the
-    lookup answers ok with no CLAIM of the lane, and the lane's own ledger copy holds a CLAIM of this
-    lane younger than the reader's ``max_age_s``, the projection may simply be behind (it is allowed 900 s):
-    the lookup is repeated every 15 s for up to 180 s. The copy only decides whether to wait. If the CLAIM
-    still has not appeared, the rows come back as they were with a detail naming the reader's watermark age
-    and the CLAIM's age, for the refusal.
+    A reader node without the lookup gets the ruling scan instead (:func:`ruling_scan_rows`). The reader
+    accepts a projection up to 900 s behind the ledger, so a lookup can answer ok with no CLAIM of a lane
+    that claimed minutes ago: the lookup is repeated every 15 s for up to 180 s. If the CLAIM still has not
+    appeared, the rows come back as they were with a detail naming the reader's watermark age, for the refusal.
     """
     moment = now or datetime.now(UTC)
     floor = journal_floor(lane, environ, moment)
@@ -225,33 +199,19 @@ def ruling_reread_answer(
         rows = [*answer.rows, *queued_ack_rows(lane, environ)]
         if newest_claim_stamp(rows, lane):
             return RereadRows(rows)
-        elapsed = _monotonic() - started
-        claim_age = own_claim_age_s(lane, environ, moment + timedelta(seconds=elapsed))
-        cap = answer.max_age_s if answer.max_age_s is not None else DEFAULT_MAX_AGE_S
-        if (
-            claim_age is None
-            or claim_age >= cap
-            or elapsed + CLAIM_RETRY_INTERVAL_S > CLAIM_RETRY_BOUND_S
-        ):
-            return RereadRows(rows, _missing_detail(answer, claim_age, waited))
+        if _monotonic() - started + CLAIM_RETRY_INTERVAL_S > CLAIM_RETRY_BOUND_S:
+            return RereadRows(rows, _missing_detail(answer, waited))
         _sleep(CLAIM_RETRY_INTERVAL_S)
         waited = True
 
 
-def _missing_detail(
-    answer: ModelLookupAnswer, claim_age_s: int | None, waited: bool
-) -> str:
+def _missing_detail(answer: ModelLookupAnswer, waited: bool) -> str:
     """The facts of a lookup that answered with no CLAIM, for the refusal text."""
     watermark = (
         "unreported" if answer.watermark_age_s is None else answer.watermark_age_s
     )
-    claim = (
-        "no CLAIM in the lane's ledger copy"
-        if claim_age_s is None
-        else f"own CLAIM {claim_age_s} s old"
-    )
     bound = f" after retrying for {CLAIM_RETRY_BOUND_S:g} s" if waited else ""
-    return f"watermark_age_s={watermark}, {claim}{bound}"
+    return f"watermark_age_s={watermark}{bound}"
 
 
 def ruling_scan_rows(
