@@ -123,10 +123,6 @@ jobs:
           ref: ${{ steps.pin.outputs.sha }}
           path: .omniclaude-advisory-job-gate
           persist-credentials: false
-          sparse-checkout: |
-            scripts/advisory_job_gate.py
-            config/advisory_job_baseline.yaml
-          sparse-checkout-cone-mode: false
 
       - name: Assert the advisory-job-gate checkout is at the pin
         if: github.repository != 'OmniNode-ai/omniclaude'
@@ -164,9 +160,8 @@ jobs:
                 || 'scripts/advisory_job_gate.py' }}
         run: |
           set -euo pipefail
-          # A sparse checkout of a path absent at the requested ref SUCCEEDS
-          # and leaves an empty side path, so a bad pin surfaces here as an
-          # exit-2 that reads like a verdict but is "the gate never ran".
+          # A pin that predates the gate surfaces here, and not as an exit-2
+          # that reads like a verdict but is "the gate never ran".
           if [ ! -f "${SCRIPT_PATH}" ]; then
             echo "::error::advisory-job gate not found at ${SCRIPT_PATH}." \
                  "Pin this caller's 'uses:' to an omniclaude commit that" \

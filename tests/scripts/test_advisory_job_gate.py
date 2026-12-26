@@ -1584,3 +1584,198 @@ def test_a_draft_named_job_is_enforced_by_its_ready_name() -> None:
     assert not gate.enforced(
         ["Code Quality"], gate._job_contexts("quality", other, False)
     )
+
+
+# OMN-28420: a test job in its own workflow, and the required job that finds its
+# run, fails with it, or runs the same tests itself.
+OUTSIDE = """\
+name: Outside tests
+on:
+  pull_request: {}
+jobs:
+  outside_tests:
+    runs-on: outside-pool
+    steps:
+      - uses: actions/checkout@v7
+      - run: >-
+          uv run pytest tests/scripts -q
+          --junitxml=report.xml
+"""
+
+READER = """\
+name: CI
+on:
+  pull_request:
+jobs:
+  db-tests:
+    runs-on: own-pool
+    steps:
+      - name: Wait for the outside run
+        id: answer
+        env:
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          QUERY="head_sha=$HEAD_SHA&event=pull_request&per_page=1"
+          RUN="$(gh api "repos/$REPO/actions/workflows/outside.yml/runs?$QUERY" --jq '.workflow_runs[0].id')"
+          [ -n "$RUN" ] || { echo "answered=no" >> "$GITHUB_OUTPUT"; exit 0; }
+          printf 'answered=yes\\nrun_id=%s\\n' "$RUN" >> "$GITHUB_OUTPUT"
+      - name: Accept the outside result
+        if: steps.answer.outputs.answered == 'yes'
+        env:
+          REPO: ${{ github.repository }}
+          RUN: ${{ steps.answer.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          RESULT="$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[0].conclusion')"
+          [ "$RESULT" = success ] || { echo "::error::outside run ended $RESULT"; exit 1; }
+      - name: Run the suite here
+        if: steps.answer.outputs.answered != 'yes'
+        run: >-
+          uv run pytest tests/scripts
+          -q --junitxml=report.xml
+  gate:
+    needs: [db-tests]
+    runs-on: own-pool
+    steps:
+      - run: echo ok
+"""
+
+ACCEPT_IF = "        if: steps.answer.outputs.answered == 'yes'\n"
+RESULT_LINE = '          [ "$RESULT" = success ] ||'
+# name -> (file, text to replace, replacement). Each breaks exactly one link.
+BROKEN_LINKS = {
+    "another_workflow_is_read": (
+        "ci.yml",
+        "workflows/outside.yml/runs",
+        "workflows/other.yml/runs",
+    ),
+    "workflow_named_only_in_a_comment": (
+        "ci.yml",
+        '          RUN="$(gh api',
+        '          # RUN="$(gh api',
+    ),
+    "run_not_selected_by_commit": (
+        "ci.yml",
+        "head_sha=$HEAD_SHA&event",
+        "branch=dev&event",
+    ),
+    "commit_is_not_the_pull_request_head": (
+        "ci.yml",
+        "github.event.pull_request.head.sha || github.sha",
+        "github.sha",
+    ),
+    "conclusion_never_read": ("ci.yml", ".jobs[0].conclusion", ".jobs[0].status"),
+    "conclusion_defaults_to_success": (
+        "ci.yml",
+        ".jobs[0].conclusion",
+        '.jobs[0].conclusion // \\"success\\"',
+    ),
+    "conclusion_overwritten": (
+        "ci.yml",
+        RESULT_LINE,
+        "          RESULT=success\n" + RESULT_LINE,
+    ),
+    "failure_only_printed": (
+        "ci.yml",
+        'ended $RESULT"; exit 1; }',
+        'ended $RESULT"; }',
+    ),
+    "failure_exits_zero": (
+        "ci.yml",
+        'ended $RESULT"; exit 1; }',
+        'ended $RESULT"; exit 0; }',
+    ),
+    "leaves_before_the_check": (
+        "ci.yml",
+        RESULT_LINE,
+        "          exit 0\n" + RESULT_LINE,
+    ),
+    "check_inside_a_condition": (
+        "ci.yml",
+        RESULT_LINE,
+        "          if false; then\n  " + RESULT_LINE,
+    ),
+    "check_only_in_a_comment": (
+        "ci.yml",
+        RESULT_LINE,
+        '          # [ "$RESULT" = success ] ||',
+    ),
+    "check_only_in_a_here_document": (
+        "ci.yml",
+        RESULT_LINE,
+        "          cat <<'EOF'\n" + RESULT_LINE,
+    ),
+    "reading_step_swallows_failure": (
+        "ci.yml",
+        ACCEPT_IF,
+        ACCEPT_IF + "        continue-on-error: true\n",
+    ),
+    "reading_step_may_swallow_failure": (
+        "ci.yml",
+        ACCEPT_IF,
+        ACCEPT_IF + "        continue-on-error: ${{ vars.SOFT }}\n",
+    ),
+    "reading_job_swallows_failure": (
+        "ci.yml",
+        "  db-tests:\n",
+        "  db-tests:\n    continue-on-error: true\n",
+    ),
+    "reading_step_under_another_condition": (
+        "ci.yml",
+        ACCEPT_IF,
+        "        if: github.actor == 'someone'\n",
+    ),
+    "no_own_run_in_the_opposite_case": (
+        "ci.yml",
+        "outputs.answered != 'yes'",
+        "outputs.answered == 'never'",
+    ),
+    "own_run_tests_something_else": (
+        "ci.yml",
+        "uv run pytest tests/scripts\n",
+        "uv run pytest tests/other\n",
+    ),
+    "reader_is_not_enforced": ("ci.yml", "needs: [db-tests]", "needs: []"),
+    "outside_job_swallows_failure": (
+        "outside.yml",
+        "    runs-on: outside-pool\n",
+        "    runs-on: outside-pool\n    continue-on-error: true\n",
+    ),
+    "outside_workflow_has_a_second_job": (
+        "outside.yml",
+        "jobs:\n",
+        "jobs:\n  first:\n    runs-on: own-pool\n    steps:\n      - run: echo hi\n",
+    ),
+}
+
+
+def _outside_verdict(tmp_path: Path, files: dict[str, str]) -> list[str]:
+    root = _repo(tmp_path, files)
+    findings, _ = gate.scan(root, set(), set(), ["gate"])
+    return [item.key for item in findings if item.kind == "UNENFORCED_VERIFICATION_JOB"]
+
+
+def test_outside_run_enforced_when_a_required_job_fails_with_it(tmp_path: Path) -> None:
+    assert _outside_verdict(tmp_path, {"outside.yml": OUTSIDE, "ci.yml": READER}) == []
+
+
+def test_outside_run_enforced_when_the_reading_step_always_runs(tmp_path: Path) -> None:
+    reader = READER.replace(ACCEPT_IF, "")
+    assert _outside_verdict(tmp_path, {"outside.yml": OUTSIDE, "ci.yml": reader}) == []
+
+
+@pytest.mark.parametrize("link", sorted(BROKEN_LINKS))
+def test_outside_run_refused_when_one_link_is_broken(tmp_path: Path, link: str) -> None:
+    files = {"outside.yml": OUTSIDE, "ci.yml": READER}
+    name, before, after = BROKEN_LINKS[link]
+    assert files[name].count(before) == 1
+    files[name] = files[name].replace(before, after)
+    assert ".github/workflows/outside.yml::outside_tests" in _outside_verdict(
+        tmp_path, files
+    )
+
+
+def test_outside_run_refused_when_nothing_reads_it(tmp_path: Path) -> None:
+    keys = _outside_verdict(tmp_path, {"outside.yml": OUTSIDE, "ci.yml": CLEAN})
+    assert ".github/workflows/outside.yml::outside_tests" in keys

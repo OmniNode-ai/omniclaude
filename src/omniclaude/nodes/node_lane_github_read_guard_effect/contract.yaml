@@ -66,6 +66,13 @@ handler_routing:
       event_model:
         name: ModelRunnerPlacementSnapshotRequest
         module: omniclaude.models.model_runner_placement_snapshot_request
+    # OMN-28420: called in process by scripts/advisory_job_gate.py; no topic carries it.
+    - handler:
+        name: handle
+        module: omniclaude.nodes.node_lane_github_read_guard_effect.handlers.handler_advisory_enforcement
+      event_model:
+        name: ModelAdvisoryEnforcementRequest
+        module: omniclaude.models.model_advisory_enforcement_request
 
 descriptor:
   node_archetype: effect
