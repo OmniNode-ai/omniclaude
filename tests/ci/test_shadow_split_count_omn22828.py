@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+"""The shadow unit suite runs in enough parts to fit its 20 minute cap (OMN-22828).
+
+With two parts, part 2 of ``tests+coverage (shadow)`` was cancelled at the cap
+on three pull requests, with pytest at 97 to 99 percent after about 1190 s.
+Part 1 of the same runs took 916 to 1029 s of pytest, and 1104 s on a fourth.
+The figures below come from those job logs. The cap stays where it is; the
+number of parts is what has to hold.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+pytestmark = pytest.mark.unit
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SHADOW_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "product-readiness-shadow.yml"
+
+CAP_MINUTES = 20
+#: Slowest measured part 1 (1104 s) plus the longest cut-off part 2 (1190 s).
+SUITE_PYTEST_SECONDS = 1104 + 1190
+#: Checkout, sync, node generation and collection, before the first test.
+SETUP_SECONDS = 90
+#: Parts are cut by test count, so one part can be slower than the mean.
+SLOWEST_OVER_MEAN = 1.3
+#: A part may use this share of the cap; the rest is room for the suite to grow.
+CAP_SHARE = 0.8
+
+
+def slowest_part_seconds(parts: int) -> float:
+    return SETUP_SECONDS + SUITE_PYTEST_SECONDS / parts * SLOWEST_OVER_MEAN
+
+
+def _job() -> dict[str, Any]:
+    workflow = yaml.safe_load(SHADOW_WORKFLOW.read_text(encoding="utf-8"))
+    job: dict[str, Any] = workflow["jobs"]["tests-shadow"]
+    return job
+
+
+def _parts() -> list[int]:
+    parts: list[int] = _job()["strategy"]["matrix"]["split"]
+    return parts
+
+
+def _pytest_command() -> str:
+    commands = [
+        step["run"]
+        for step in _job()["steps"]
+        if "uv run pytest" in step.get("run", "")
+    ]
+    assert len(commands) == 1
+    command: str = commands[0]
+    return command
+
+
+def test_two_parts_do_not_fit_the_measured_suite() -> None:
+    """Control: the count that was cancelled is refused by the same arithmetic."""
+    assert slowest_part_seconds(2) > CAP_MINUTES * 60
+
+
+def test_each_part_fits_under_the_cap() -> None:
+    assert slowest_part_seconds(len(_parts())) <= CAP_MINUTES * 60 * CAP_SHARE
+
+
+def test_the_cap_is_unchanged() -> None:
+    assert _job()["timeout-minutes"] == CAP_MINUTES
+
+
+def test_every_test_still_runs() -> None:
+    """The matrix is exactly the groups of ``--splits``, over the same selection."""
+    parts = _parts()
+    assert parts == list(range(1, len(parts) + 1))
+    assert _pytest_command().split() == [
+        *("uv", "run", "pytest", "tests/"),
+        *("-m", '"unit', "and", "not", 'integration"', "-q", "--no-header"),
+        *("--splits", str(len(parts))),
+        *("--group", "${{", "matrix.split", "}}"),
+    ]
+    assert "exclude" not in _job()["strategy"]["matrix"]
+
+
+def test_the_job_name_states_the_part_count() -> None:
+    assert _job()["name"].endswith(f"(split ${{{{ matrix.split }}}}/{len(_parts())})")
