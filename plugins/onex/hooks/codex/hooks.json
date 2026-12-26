@@ -1,5 +1,5 @@
 {
-  "description": "Codex CLI hook registration for ONEX capture (OMN-18704). Registers the SAME four bus-mirror entrypoints the Claude Code side uses, against the SAME local journal, with the actor declared on each command line. Codex 0.154.0 ships a native Claude-Code-shaped hooks surface: twelve event names, a field-compatible JSON input schema on stdin, and command strings run through a shell (so both an argv flag and an ONEX_HOOK_ACTOR= prefix work). This adds one producer to the existing pipeline -- it adds no daemon, no tailer and no transport. Deliberately narrow: only the four emitters, never the guard hooks, because a guard written against Claude Code's tool vocabulary has no meaning under a different host's tool names. The `notify` config key is NOT used: it is occupied by the ChatGPT computer-use client and fires at turn boundaries only, which cannot carry per-tool-call events.",
+  "description": "Codex CLI hook registration for ONEX capture (OMN-18704). Registers the SAME four bus-mirror entrypoints the Claude Code side uses, plus claude_hook_capture.sh, the hook.event writer (OMN-19513), against the SAME local journal, with the actor declared on each command line. Codex 0.154.0 ships a native Claude-Code-shaped hooks surface: twelve event names, a field-compatible JSON input schema on stdin, and command strings run through a shell (so both an argv flag and an ONEX_HOOK_ACTOR= prefix work). This adds one producer to the existing pipeline -- it adds no daemon, no tailer and no transport. Deliberately narrow: only emitters, never the guard hooks, because a guard written against Claude Code's tool vocabulary has no meaning under a different host's tool names. The `notify` config key is NOT used: it is occupied by the ChatGPT computer-use client and fires at turn boundaries only, which cannot carry per-tool-call events.",
   "hooks": {
     "SessionStart": [
       {
@@ -7,6 +7,15 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session_start_bus_mirror.sh --actor codex",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
             "timeout": 10
           }
         ]
@@ -33,6 +42,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -42,6 +61,83 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session_end_bus_mirror.sh --actor codex",
             "timeout": 3
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/claude_hook_capture.sh --actor codex",
+            "timeout": 10
           }
         ]
       }
