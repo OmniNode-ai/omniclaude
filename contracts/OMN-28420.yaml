@@ -67,5 +67,5 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: >-
-          grep -qF "def _outside_run_finder" src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_advisory_enforcement.py && gh api "repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_advisory_enforcement.py?ref=6116d4f909b3eb3f07fa0c4aa664d2db8c85f84c" --jq .content | base64 -d | grep -q "def _outside_run_finder"
+          grep -qF "def _outside_run_finder" src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_advisory_enforcement.py && gh api "repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_advisory_enforcement.py?ref=6116d4f909b3eb3f07fa0c4aa664d2db8c85f84c" --jq .content | base64 -d | grep -F "def _outside_run_finder"
         cwd: "."
