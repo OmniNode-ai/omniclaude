@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: MIT
 schema_version: "1.0.0"
 ticket_id: OMN-23032
-title: "The session-start sync line says which clones it checked"
+title: "The clone sync repairs detached clones and clones whose dirt is already upstream"
 summary: >-
-  The line read "clones/venv: in sync" while registry clones were hundreds of commits behind. The reconciler
-  behind it reads the deploy-source clones only. The line now says so. Refreshing the other clones is not
-  part of this change.
+  The canonical clone sync refused any uncommitted tracked change and any detached HEAD, so clones stayed weeks
+  behind. It now re-attaches a detached clone and advances a clone whose dirty paths equal the upstream head, and
+  refuses everything else by name. A clone holding content upstream lacks is left as it is.
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
-delivers: [AC5]
+delivers: [AC1]
 requirements:
   - id: req-omn23032-session-line-scope
     statement: "A session start never reports clones in sync that nothing read."
@@ -18,7 +18,16 @@ requirements:
       - id: "AC5"
         statement: |-
           AC5: the session-start workspace status names which clones it checked and never reports in sync for a clone nothing read -- falsifier: uv run pytest tests/hooks/test_workspace_reconcile.py -q -k which_clones, failing at the merge base
+  - id: req-omn23032-clone-repair
+    statement: "The sync repairs a detached, dirty or behind canonical clone without discarding a byte upstream does not hold."
+    acceptance:
+      - id: "AC1"
+        statement: |-
+          AC1: a canonical clone found detached, dirty or behind is repaired by the sync on its next run, with no lane action needed -- falsifier: uv run pytest of the sync's tests with a planted detached clone
 evidence_requirements:
+  - kind: tests
+    description: "Planted detached, identical-dirty and differing-dirty clones; the repair tests fail at the merge base."
+    command: uv run pytest tests/hooks/test_canonical_clone_sync.py -q --no-cov
   - kind: tests
     description: "The session line test passes on the branch and fails at the merge base."
     command: uv run pytest tests/hooks/test_workspace_reconcile.py -q --no-cov -k which_clones
@@ -27,6 +36,14 @@ emergency_bypass:
   justification: ""
   follow_up_ticket_id: ""
 dod_evidence:
+  - id: dod-omn23032-clone-repair
+    description: "A planted detached clone and an identical-dirty clone advance; a clone with a differing path is refused untouched."
+    source: manual
+    binds_ac: [AC1]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_canonical_clone_sync.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn23032-session-line-scope
     description: "The in sync line names what it checked and what it did not."
     source: manual
