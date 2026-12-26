@@ -2,148 +2,14 @@
 # SPDX-License-Identifier: MIT
 """Keep the canonical clones current after every merge (OMN-19607).
 
-Two callers, one engine:
+``hook`` starts a detached ``sync`` when a tool call was a merge, ``sync`` (also
+the timer) fetches and fast-forwards every canonical clone or refuses, and
+``refresh`` is the one sanctioned lane-side fetch (OMN-20495). The clone lock,
+what a clone must be before it moves, which branch it follows and the hook
+parse guard are described in the knowledge base, ``reference/omniclaude-canonical-clone-sync.md``.
 
-* ``hook`` -- the PostToolUse hook ``post_tool_use_merge_clone_sync.sh`` pipes
-  the tool payload here. When the tool call was a merge (``gh pr merge``, the
-  REST merge endpoint by PUT, the bulk throttle's arm operation, or the GitHub
-  MCP merge tool) this starts a DETACHED ``sync`` of every canonical clone of
-  that repository and returns at once.
-* ``sync`` -- fetch and fast-forward canonical clones. The launchd agent
-  ``ai.omninode.canonical-clone-sync`` runs it over every clone on a short
-  interval, which catches the merges this Mac did not make: auto-merge
-  completions and other people's merges.
-* ``refresh`` -- the one sanctioned lane-side fetch (OMN-20495). A worktree
-  shares its canonical clone's refs, so lanes read ``origin/<branch>`` as the
-  sync left it, and the PreToolUse lane git-fetch guard refuses their own
-  ``git fetch``/``pull``/``ls-remote``. A lane that truly needs a fresher view
-  runs ``refresh <owner/repo|name> [--branch B] [--tags] --wait``: it reads the
-  remote head with ``ls-remote``; a tracking ref already at or past it is
-  accepted with no lock and no write. Otherwise it fetches under the per-clone
-  lock the sync takes (so the two never race), and a refresh waiting behind a
-  live holder accepts the head that holder's fetch landed without fetching
-  again. It exits 0 only once each ref is at or past that head, and it never
-  moves a checked-out branch. It also finds the sanctioned sibling
-  ``omnibase_internal`` clone. See "The clone lock" below.
-
-The clone lock
---------------
-``<git common dir>/refs/onex-canonical-clone-sync.lock``, an ``fcntl.flock``
-whose file carries the holder's pid, role, host and start time while it is
-held. It lives under ``refs/`` because that is a directory the Codex lane
-sandbox grants (with ``objects``, ``logs/refs`` and ``worktrees``), and git
-skips ``*.lock`` entries when it reads loose refs. The legacy lock beside the
-git dir is taken too whenever it can be opened, for engine copies that predate
-this one. A refresh waits for a live holder up to a hard bound (600s, or
-``--timeout``) and fails loud past it, naming the holder and the time it
-actually waited; a lock it cannot open is reported as that, never as "held".
-OMN-17427: lanes read a read-only legacy lock as "held for 120s" (the budget).
-
-Lab clones can fetch from a LAN source whose remote-tracking refs are kept
-current by this engine. ``onex.repo`` supplies the repository's ``owner/name``
-identity before the remote URL is considered, so a lab clone's identity no
-longer depends on its fetch URL. ``onex.fetchSourcePrefix`` selects the source
-refs (for example, ``refs/remotes/origin/``), defaulting to ``refs/heads/``.
-The engine fetches only the configured remote and never adds a GitHub fallback.
-
-Why this exists
----------------
-The operator ruled on 2026-09-25 that lanes query the canonical clones instead
-of spending GitHub API reads, which only works while the clones are current.
-The OMN-17190 tick coupled the clone pull to the venv reconcile, and on 2026-09-25
-one stuck run held every clone back for over an hour. This engine is git only.
-
-What a clone must be before it moves
-------------------------------------
-A canonical clone is a mirror (CLAUDE.md, "What This Workspace Is"). It is
-advanced ONLY by ``git merge --ff-only`` onto the fetched upstream of the
-branch it has checked out, and only when that branch is a tracking branch
-(``main``, ``dev``, ``master``). The one move it makes besides that is the
-return to the remote default branch described under "Which branch a clone
-follows" (RULING 2026-10-04T10:11:35Z). Everything else is REFUSED, logged
-with the reason, and left exactly as found -- no reset, no stash, no clean, no
-force, and no checkout beyond that one switch:
-
-* bare (``core.bare=true``): fetch succeeds and checkout never lands (OMN-17291)
-* detached HEAD, or checked out on a lane branch
-* no upstream configured for the branch
-* a merge, rebase, cherry-pick, revert or bisect in progress, or a live
-  ``index.lock``
-* the local branch carries commits the upstream does not (ahead or diverged)
-* tracked changes. The one exception is a shared tree that uses the
-  ``onex-commit-lock`` protocol (the registry root's own clone, rule 19): there the
-  fast-forward runs under that same commit lock, staged changes still refuse,
-  and unstaged changes refuse only when the fast-forward would touch the same
-  path. Rule 19 names ``git merge --ff-only origin/main`` as the sanctioned sync
-  for that tree, and its rolling ledger is almost never clean.
-
-Which branch a clone follows
-----------------------------
-The remote's default branch. RULING 2026-10-04T10:11:35Z (item 6): canonical
-clones track their dev branch, never a stale or restored state. ``pull-all.sh``
-leaves a clone whose origin has a ``dev`` branch on ``dev`` and the rest on ``main``
-(OMN-16502); on release-synced repositories PRs land on ``dev`` first.
-
-A clean clone checked out on a tracking branch that is NOT the remote default
-(``refs/remotes/<remote>/HEAD``, the derivation ``converge-canonical-clone.sh``
-uses) is returned to the default branch when that branch is itself a tracking
-branch, and fast-forwarded: ``git switch`` (or ``switch --track -c`` when no
-local copy exists), then ``merge --ff-only``. Before that, the clone must be
-clean in the same sense as above -- nothing in progress, no ``index.lock``, no
-staged or unstaged tracked change, not a shared ``commit_lock`` tree -- and the
-local default branch must be absent or an ancestor of the fetched remote one.
-Anything else is REFUSED with a reason naming the current branch, the default
-branch and why, and nothing moves. The canonical-clone ref guard refuses a HEAD
-symref move, so the switch call alone runs with ``ONEX_CANONICAL_CONVERGE=1``,
-the door ``pull-all.sh`` already uses; the move is read back, and a guard
-refusal that leaves the target tree checked out under the old HEAD (OMN-18358)
-is a FAILED result, never a quiet one. A switched clone is logged ADVANCED with
-``branch`` the default and ``switched_from`` the branch it left. The default is
-refreshed before it is acted on: ``git remote set-head <remote> --auto`` (git
-transport, no GitHub API, run with ``ONEX_CANONICAL_CONVERGE=1`` since it moves a
-symref) runs on every sync and the symref is re-read, so a stale symref never moves
-a clone. A refresh that fails never switches: the engine follows the checked-out
-branch and puts the failure in the result's reason. ``refresh`` never moves one.
-
-Hook scripts must parse before a clone serves them (OMN-20961)
---------------------------------------------------------------
-The omniclaude canonical clone IS the hook deploy on the Mac: Claude Code runs
-its hook scripts from that tree on every tool call, under macOS ``/bin/bash``
-3.2. On 2026-10-11 a fast-forward served a ``pre_tool_use_bash_guards.sh`` that
-parsed under the bash 5 of CI and not under 3.2, and every Bash call on the Mac
-was refused for about two hours. Two checks now read the parse back, on any clone
-that carries ``plugins/onex/hooks/scripts`` or ``plugins/onex/hooks/lib`` and on a
-host with ``/bin/bash``:
-
-* before the fast-forward (and before a return to the default branch), every
-  ``*.sh`` under those directories AT THE TARGET COMMIT is fed to
-  ``/bin/bash -n``. Any failure REFUSES the move, so the clone never serves a
-  script that does not parse, and the next timer run refuses the same target
-  again rather than re-deploying it;
-* after the fast-forward, the same scripts in the working tree are parsed
-  again. A failure there moves the clone back to its previous commit through
-  the sanctioned ``scripts/converge-canonical-clone.sh --to-sha`` (which
-  preserves the tree and writes the ledger row) and the result is REFUSED with
-  ``after`` back at ``before``; a rollback that does not land is FAILED.
-
-Either failure raises one operator alarm per (repository, target) through
-``alert-channel.sh``'s ``alert_channel_alarm`` plus a local notification.
-
-Verification
-------------
-A result is never read from ``git merge``'s exit status. ``HEAD`` is re-read
-after the merge and compared with the fetched target (the OMN-17307 rule:
-judge a step by reading its effect back). Every clone gets one JSON line in
-``$ONEX_STATE_DIR/logs/canonical-clone-sync.jsonl`` with the before, after and
-target sha, or the refusal reason.
-
-Quota
------
-Nothing here calls the GitHub API. ``git fetch`` is the git transport, which
-the REST and GraphQL rate limits do not count.
-
-Standard library only, so it runs on any Python 3.12+ the hook or launchd
-resolves, without a venv.
+Nothing here calls the GitHub API. Standard library only, so it runs on any
+Python 3.12+ the hook or launchd resolves, without a venv.
 """
 
 from __future__ import annotations
@@ -157,7 +23,9 @@ import json
 import os
 import re
 import shlex
+import shutil
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -714,7 +582,7 @@ def clone_lock(
     role: str,
     satisfied: Callable[[], bool] | None = None,
 ) -> Iterator[LockOutcome]:
-    """The per-clone lock (module docstring, "The clone lock").
+    """The per-clone lock (knowledge base: omniclaude-canonical-clone-sync.md).
 
     ``satisfied`` is polled while another process holds the lock; once it
     returns True the wait ends with ``abandoned`` and nothing held.
@@ -843,6 +711,8 @@ class CloneResult:
     target: str | None = None
     reason: str | None = None
     carried_dirty_paths: int = 0
+    absorbed_dirty_paths: int = 0
+    report_due: bool = True
     switched_from: str | None = None
     first_refused_at: float | None = None
     refused_for_seconds: int | None = None
@@ -874,6 +744,127 @@ def _dirty_entries(clone: Path) -> tuple[list[str], list[str]] | None:
         if y not in " ?":
             unstaged.append(path)
     return staged, unstaged
+
+
+def _names(clone: Path, *diff_args: str) -> set[str] | None:
+    """Paths of ``git diff --name-only`` without rename folding, or None on error."""
+    diff = run_git(clone, "diff", "--name-only", "--no-renames", "-z", *diff_args)
+    return set(filter(None, diff.out.split("\0"))) if diff.code == 0 else None
+
+
+def _entry(clone: Path, rev: str | None, path: str) -> str:
+    """``mode sha`` of ``path`` at ``rev`` (the index when None); "" when absent."""
+    args = ["ls-tree", "-z", rev] if rev else ["ls-files", "-s", "-z"]
+    out = run_git(clone, "--literal-pathspecs", *args, "--", path).out
+    fields = [e.split("\t")[0].split() for e in out.split("\0") if e]
+    if rev:
+        return "|".join(f"{f[0]} {f[2]}" for f in fields)
+    # A conflicted entry keeps its stage number, so it never equals a tree entry.
+    return "|".join(" ".join(f).removesuffix(" 0") for f in fields)
+
+
+def _worktree_entry(clone: Path, path: str) -> str:
+    """``mode sha`` of the raw bytes on disk, no clean filter; "" when absent."""
+    file = clone / path
+    try:
+        mode = file.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            git_mode, data = "120000", os.fsencode(file.readlink())
+        elif stat.S_ISREG(mode):
+            git_mode = "100755" if mode & stat.S_IXUSR else "100644"
+            data = file.read_bytes()
+        else:
+            return "unreadable"
+    except (FileNotFoundError, NotADirectoryError):
+        return ""
+    except OSError:
+        return "unreadable"
+    blob = b"blob %d\0" % len(data) + data
+    return f"{git_mode} {hashlib.sha1(blob, usedforsecurity=False).hexdigest()}"
+
+
+def _local_changes(clone: Path, target: str | None) -> list[str] | None:
+    """Tracked dirt, plus untracked files sitting where ``target`` adds one."""
+    worktree = _names(clone, "HEAD")
+    index = _names(clone, "--cached", "HEAD")
+    added = _names(clone, "--diff-filter=A", "HEAD", target) if target else set()
+    if worktree is None or index is None or added is None:
+        return None
+    untracked = {
+        p
+        for p in added
+        if os.path.lexists(clone / p)
+        and not (clone / p).is_dir()
+        and not _entry(clone, None, p)
+    }
+    return sorted(worktree | index | untracked)
+
+
+def _not_upstream(clone: Path, target: str, paths: Sequence[str]) -> list[str]:
+    """The ``paths`` holding a byte or mode that absorbing them could discard."""
+    held: list[str] = []
+    for path in paths:
+        upstream = _entry(clone, target, path)
+        if _worktree_entry(clone, path) != upstream or _entry(
+            clone, None, path
+        ) not in (upstream, _entry(clone, "HEAD", path)):
+            held.append(path)
+    return held
+
+
+def _fast_forward(clone: Path, target: str, absorb: Sequence[str]) -> GitResult:
+    """``merge --ff-only``, staging first the paths that already equal ``target``."""
+    if absorb:
+        staged = run_git(clone, "update-index", "--add", "--remove", "--", *absorb)
+        if staged.code != 0:
+            return staged
+    merge = run_git(clone, "merge", "--ff-only", "--quiet", target)
+    if merge.code != 0 and absorb:
+        run_git(clone, "--literal-pathspecs", "reset", "--quiet", "HEAD", "--", *absorb)
+    return merge
+
+
+def _lock_holder(lock: Path, clone: Path) -> str:
+    """The visible process holding ``lock`` open, else a git running in ``clone``."""
+    wanted, root = str(lock.resolve()), str(clone.resolve())
+    holders: list[str] = []
+    running: list[str] = []
+    for proc in Path("/proc").glob("[0-9]*"):
+        with contextlib.suppress(OSError):
+            if any(str(fd.readlink()) == wanted for fd in (proc / "fd").iterdir()):
+                holders.append(proc.name)
+            elif (proc / "comm").read_text().startswith("git") and str(
+                (proc / "cwd").readlink()
+            ).startswith(root):
+                running.append(proc.name)
+    lsof = None if Path("/proc").is_dir() else shutil.which("lsof")
+    if lsof:
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            found = subprocess.run(
+                [lsof, "-t", "--", wanted],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=GIT_TIMEOUT_SECONDS,
+            )
+            holders = found.stdout.split()
+    if holders:
+        return f"held open by pid {', '.join(holders)}"
+    if running:
+        return f"not held open; git running in the clone: pid {', '.join(running)}"
+    return "no process visible to this user holds it"
+
+
+def _index_lock_refusal(git_dir: Path, clone: Path) -> str | None:
+    lock = git_dir / "index.lock"
+    try:
+        age = max(0.0, time.time() - lock.stat().st_mtime)
+    except FileNotFoundError:
+        return None
+    return (
+        "index.lock present: another git process is writing the clone "
+        f"(age {age:.0f}s, {_lock_holder(lock, clone)})"
+    )
 
 
 DEFAULT_FETCH_SOURCE_PREFIX = "refs/heads/"
@@ -960,17 +951,14 @@ def _return_to_default(
 ) -> CloneResult:
     """Switch a clean clone from ``branch`` to the remote default and fast-forward it.
 
-    RULING 2026-10-04T10:11:35Z: a canonical clone tracks its remote default
-    branch, never a stale or restored state. The switch is only attempted when
-    every precondition holds (nothing in progress, no tracked change, no
-    unpushed commits on the local default), because the canonical-clone ref
-    guard can refuse the HEAD move AFTER git has checked the target tree out
-    (OMN-18358); the move is read back either way. Switch and ``--ff-only`` only:
-    no reset, no stash, no clean.
+    RULING 2026-10-04T10:11:35Z. ``branch`` is "" for a detached HEAD, whose
+    commit must be an ancestor of the default and whose dirt may be absorbed
+    (OMN-23032). The move is read back, because the ref guard can refuse HEAD
+    after git has checked the target tree out (OMN-18358).
     """
     tracking_ref = f"refs/remotes/{remote}/{default}"
     upstream = f"{remote}/{default}"
-    where = f"on {branch}, remote default is {default}"
+    where = f"on {branch or 'a detached HEAD'}, remote default is {default}"
 
     def refuse(reason: str) -> CloneResult:
         result.result = REFUSED
@@ -993,21 +981,24 @@ def _return_to_default(
     for marker in _IN_PROGRESS_MARKERS:
         if (git_dir / marker).exists():
             return refuse(f"{marker} present: an operation is in progress in the clone")
-    if (git_dir / "index.lock").exists():
-        return refuse("index.lock present: another git process is writing the clone")
+    locked = _index_lock_refusal(git_dir, clone)
+    if locked:
+        return refuse(locked)
     if (clone / SHARED_TREE_COMMIT_LOCK).exists():
         return refuse(
             "a shared tree that uses the commit_lock protocol is never switched"
         )
-    dirty = _dirty_entries(clone)
-    if dirty is None:
-        return fail("git status failed; the clone's cleanliness is unknown")
-    changed = [*dirty[0], *dirty[1]]
-    if changed:
-        return refuse(
-            f"{len(changed)} path(s) with tracked changes, "
-            f"e.g. {', '.join(changed[:3])}"
-        )
+    if (
+        not branch
+        and run_git(clone, "merge-base", "--is-ancestor", "HEAD", target).code
+    ):
+        return refuse(f"the detached HEAD carries commits {upstream} does not")
+    changed = _local_changes(clone, None if branch else target)
+    if changed is None:
+        return fail("git diff failed; the clone's cleanliness is unknown")
+    held = changed if branch else _not_upstream(clone, target, changed)
+    if held:
+        return refuse(f"{len(held)} path(s) with tracked changes: {', '.join(held)}")
 
     unparseable = refuse_unparseable_target(clone, result, target)
     if unparseable:
@@ -1025,6 +1016,12 @@ def _return_to_default(
     else:
         switch_args = ["switch", "--quiet", "--track", "-c", default, upstream]
 
+    if changed:
+        # Detached and all of it upstream: advance HEAD first, then switch clean.
+        absorbed = _fast_forward(clone, target, changed)
+        if absorbed.code != 0:
+            return refuse(f"git refused the fast-forward: {_tail(absorbed.err)}")
+        result.absorbed_dirty_paths = len(changed)
     switch = run_git(clone, *switch_args, extra_env=CONVERGE_ENV)
     now = run_git(clone, "symbolic-ref", "--quiet", "--short", "HEAD").out
     if switch.code != 0:
@@ -1041,7 +1038,7 @@ def _return_to_default(
         return refuse(f"git refused the switch: {message}")
     result.branch = default
     result.upstream = upstream
-    result.switched_from = branch
+    result.switched_from = branch or "HEAD"
 
     merge = run_git(clone, "merge", "--ff-only", "--quiet", target)
     after = run_git(clone, "rev-parse", "--verify", "--quiet", "HEAD").out
@@ -1313,22 +1310,22 @@ def sync_clone(clone: Path) -> CloneResult:
         )
 
     branch = run_git(clone, "symbolic-ref", "--quiet", "--short", "HEAD").out
-    if not branch:
-        return refuse("detached HEAD: the clone tracks no branch")
-    result.branch = branch
-    if branch not in TRACKING_BRANCHES:
+    result.branch = branch or None
+    if branch and branch not in TRACKING_BRANCHES:
         return refuse(
             f"checked out on {branch!r}, not a tracking branch; pull-all.sh is the "
             "sanctioned door that returns a clone to its branch"
         )
 
-    remote = run_git(clone, "config", "--get", f"branch.{branch}.remote").out
-    merge_ref = run_git(clone, "config", "--get", f"branch.{branch}.merge").out
-    if not remote or remote == "." or not merge_ref.startswith("refs/heads/"):
-        return refuse(f"branch {branch!r} has no remote upstream configured")
-    upstream_branch = merge_ref[len("refs/heads/") :]
+    remote, upstream_branch = "origin", ""
+    if branch:
+        remote = run_git(clone, "config", "--get", f"branch.{branch}.remote").out
+        merge_ref = run_git(clone, "config", "--get", f"branch.{branch}.merge").out
+        if not remote or remote == "." or not merge_ref.startswith("refs/heads/"):
+            return refuse(f"branch {branch!r} has no remote upstream configured")
+        upstream_branch = merge_ref[len("refs/heads/") :]
+        result.upstream = f"{remote}/{upstream_branch}"
     tracking_ref = f"refs/remotes/{remote}/{upstream_branch}"
-    result.upstream = f"{remote}/{upstream_branch}"
     url = run_git(clone, "remote", "get-url", remote).out
     if url and result.repo is None:
         # OMN-17427: a clone whose upstream is not a GitHub repository is not a
@@ -1389,6 +1386,11 @@ def sync_clone(clone: Path) -> CloneResult:
             ).out
         ):
             return _return_to_default(clone, result, git_dir, remote, branch, default)
+        if not branch:
+            return refuse(
+                f"detached HEAD: {remote}/HEAD names no tracking branch to "
+                "re-attach to" + (f"; {refresh_failure}" if refresh_failure else "")
+            )
 
         fetch = _fetch_branch(clone, remote, upstream_branch)
         if fetch.code != 0:
@@ -1413,10 +1415,9 @@ def sync_clone(clone: Path) -> CloneResult:
                 return refuse(
                     f"{marker} present: an operation is in progress in the clone"
                 )
-        if (git_dir / "index.lock").exists():
-            return refuse(
-                "index.lock present: another git process is writing the clone"
-            )
+        locked = _index_lock_refusal(git_dir, clone)
+        if locked:
+            return refuse(locked)
 
         if run_git(clone, "merge-base", "--is-ancestor", before, target).code != 0:
             if run_git(clone, "merge-base", "--is-ancestor", target, before).code == 0:
@@ -1427,30 +1428,26 @@ def sync_clone(clone: Path) -> CloneResult:
             return refuse(f"{branch} and {result.upstream} have diverged")
 
         dirty = _dirty_entries(clone)
-        if dirty is None:
+        changed = _local_changes(clone, target)
+        incoming = _names(clone, before, target)
+        if dirty is None or changed is None or incoming is None:
             return fail("git status failed; the clone's cleanliness is unknown")
-        staged, unstaged = dirty
+        staged = set(dirty[0])
         shared_tree = (clone / SHARED_TREE_COMMIT_LOCK).exists()
-
-        if staged:
-            return refuse(f"{len(staged)} staged path(s), e.g. {', '.join(staged[:3])}")
-        if unstaged and not shared_tree:
-            return refuse(
-                f"{len(unstaged)} path(s) with uncommitted tracked changes, "
-                f"e.g. {', '.join(unstaged[:3])}"
+        # A shared tree carries dirt the fast-forward does not touch.
+        absorb = [p for p in changed if not shared_tree or p in staged | incoming]
+        held = _not_upstream(clone, target, absorb)
+        if held:
+            kind = (
+                "staged path(s) upstream does not hold"
+                if staged.intersection(held)
+                else "uncommitted path(s) are also changed upstream with other content"
+                if shared_tree
+                else "path(s) with uncommitted tracked changes upstream does not hold"
             )
-        if unstaged:
-            incoming = run_git(clone, "diff", "--name-only", "-z", before, target)
-            if incoming.code != 0:
-                return fail("cannot list the incoming change set")
-            touched = set(filter(None, incoming.out.split("\0")))
-            overlap = sorted(touched.intersection(unstaged))
-            if overlap:
-                return refuse(
-                    f"{len(overlap)} uncommitted path(s) are also changed upstream, "
-                    f"e.g. {', '.join(overlap[:3])}"
-                )
-            result.carried_dirty_paths = len(unstaged)
+            return refuse(f"{len(held)} {kind}: {', '.join(held)}")
+        result.absorbed_dirty_paths = len(absorb)
+        result.carried_dirty_paths = len(changed) - len(absorb)
 
         unparseable = refuse_unparseable_target(clone, result, target)
         if unparseable:
@@ -1467,7 +1464,7 @@ def sync_clone(clone: Path) -> CloneResult:
                     f"the shared-tree commit lock {clone / SHARED_TREE_COMMIT_LOCK} "
                     f"was held for {COMMIT_LOCK_WAIT_SECONDS}s"
                 )
-            merge = run_git(clone, "merge", "--ff-only", "--quiet", target)
+            merge = _fast_forward(clone, target, absorb)
         after = run_git(clone, "rev-parse", "--verify", "--quiet", "HEAD").out
         result.after = after or None
         if merge.code != 0:
@@ -1501,13 +1498,12 @@ def refusal_record_path(env: Mapping[str, str], clone: Path) -> Path:
     return state_dir(env) / "clone-sync" / f"refusal-{key}.json"
 
 
-def _read_first_refused_at(path: Path) -> float | None:
+def _read_refusal(path: Path) -> dict[str, object]:
     try:
         record = json.loads(path.read_text())
     except (OSError, ValueError):
-        return None
-    value = record.get("first_refused_at") if isinstance(record, dict) else None
-    return float(value) if isinstance(value, int | float) else None
+        return {}
+    return record if isinstance(record, dict) else {}
 
 
 def _write_record_atomic(path: Path, record: Mapping[str, object]) -> None:
@@ -1521,11 +1517,14 @@ def _write_record_atomic(path: Path, record: Mapping[str, object]) -> None:
             tmp.unlink()
 
 
-def track_refusal(env: Mapping[str, str], result: CloneResult) -> None:
+def track_refusal(
+    env: Mapping[str, str], result: CloneResult, trigger: str = "manual"
+) -> None:
     """Fold one run's verdict into the clone's refusal record, under its lock.
 
     REFUSED keeps (or starts) ``first_refused_at``; ADVANCED and UP_TO_DATE
-    clear it; FAILED and an unobtainable lock leave it alone. Merge-triggered
+    clear it; FAILED and an unobtainable lock leave it alone. A timer run sets
+    ``report_due`` only for a refusal it has not printed yet. Merge-triggered
     and timer-triggered runs share the one record because both go through the
     clone lock and the record sits beside the other state, written atomically.
     """
@@ -1542,18 +1541,23 @@ def track_refusal(env: Mapping[str, str], result: CloneResult) -> None:
         if not lock.acquired:
             return
         now = _wall_clock()
-        first = _read_first_refused_at(record_path)
+        record = _read_refusal(record_path)
+        value = record.get("first_refused_at")
+        first = float(value) if isinstance(value, int | float) else None
         if result.result == REFUSED:
             if first is None:
-                first = now
-                _write_record_atomic(
-                    record_path,
-                    {"clone": str(clone), "first_refused_at": first},
-                )
+                first, record = now, {"clone": str(clone), "first_refused_at": now}
             age = max(0.0, now - first)
             result.first_refused_at = first
             result.refused_for_seconds = int(age)
             result.refusal_bound_exceeded = age >= refusal_bound_seconds(env)
+            # The lock's age moves on every run; it is not a new refusal.
+            reason = re.sub(r"age \d+s", "age", result.reason or "")
+            said = f"{result.refusal_bound_exceeded} {reason}"
+            if trigger == "timer":
+                result.report_due = record.get("reported") != said
+                record["reported"] = said
+            _write_record_atomic(record_path, record)
         elif first is not None:
             with contextlib.suppress(OSError):
                 record_path.unlink()
@@ -1625,7 +1629,7 @@ def run_sync(
         clones = clones_named(clones, wanted)
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         results = list(pool.map(sync_clone, clones))
-        list(pool.map(lambda r: track_refusal(env, r), results))
+        list(pool.map(lambda r: track_refusal(env, r, trigger), results))
 
     path = log_path(env)
     ts = utc_now()
@@ -1755,7 +1759,7 @@ def refresh_clone(
     the common git dir, so the refresh is seen by every worktree of the clone.
     A ref already at the remote head is accepted from an unlocked read (ref
     reads are atomic), so a current clone needs no write access at all.
-    Otherwise it takes the clone lock (see the module docstring). While a live
+    Otherwise it takes the clone lock (knowledge base: omniclaude-canonical-clone-sync.md). While a live
     holder has it, the waiter re-reads the ref each poll and accepts the head
     the holder's fetch landed, without waiting for the release or fetching
     again; past ``wait_seconds`` it fails, naming the holder. It never moves a
@@ -2150,6 +2154,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         time.sleep(args.delay)
     results = run_sync(os.environ, args.repo, args.trigger, args.verb)
     for res in results:
+        if not res.report_due:
+            continue
         sha = f"{res.before or ''}->{res.after or ''}"
         print(
             f"{res.result:10} {res.clone} {res.branch or '-'} {sha} {res.reason or ''}".rstrip()
@@ -2162,7 +2168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.trigger == "timer":
         breached = refusal_breaches(results)
         for res in breached:
-            for line in breach_lines(res):
+            for line in breach_lines(res) if res.report_due else []:
                 print(line)
         if breached:
             return EXIT_REFUSAL_BOUND

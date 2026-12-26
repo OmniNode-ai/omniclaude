@@ -689,15 +689,157 @@ def test_engine_refuses_a_clone_ahead_of_its_upstream(reg: Registry) -> None:
     assert _head(clone) == before
 
 
-def test_engine_refuses_a_detached_clone(reg: Registry) -> None:
+def test_engine_reattaches_a_planted_detached_clone(reg: Registry) -> None:
     clone = reg.make("svc")
     _git("checkout", "--quiet", "--detach", cwd=clone)
+    target = reg.advance("svc")
+    res = ccs.sync_clone(clone)
+    assert res.result == ccs.ADVANCED, res.reason
+    assert _head_branch(clone) == "dev"
+    assert _head(clone) == target
+
+
+def test_engine_reattaches_a_detached_clone_whose_dirt_is_upstream(
+    reg: Registry,
+) -> None:
+    clone = reg.make("svc")
+    _git("checkout", "--quiet", "--detach", cwd=clone)
+    target = reg.advance("svc")
+    (clone / "a.txt").write_text("two\n")
+    res = ccs.sync_clone(clone)
+    assert res.result == ccs.ADVANCED, res.reason
+    assert _head_branch(clone) == "dev"
+    assert _head(clone) == target
+    assert _git("status", "--porcelain", cwd=clone) == ""
+
+
+def test_engine_refuses_a_detached_clone_with_its_own_commit(reg: Registry) -> None:
+    clone = reg.make("svc")
+    _git("checkout", "--quiet", "--detach", cwd=clone)
+    (clone / "b.txt").write_text("only here\n")
+    _git("commit", "--quiet", "-am", "local", cwd=clone)
     before = _head(clone)
     reg.advance("svc")
     res = ccs.sync_clone(clone)
     assert res.result == ccs.REFUSED
     assert "detached" in (res.reason or "")
     assert _head(clone) == before
+
+
+# --------------------------------------------------------------------------- #
+# Dirt the upstream head already holds (OMN-23032)
+# --------------------------------------------------------------------------- #
+def _upstream_change_set(reg: Registry) -> str:
+    """Change a.txt, delete b.txt and add c.txt upstream; return the head."""
+    reg.advance("svc")
+    reg.advance("svc", path="c.txt", text="new\n")
+    seed = reg.seeds / "Acme" / "svc"
+    _git("rm", "--quiet", "b.txt", cwd=seed)
+    _git("commit", "--quiet", "-m", "drop b", cwd=seed)
+    _git("push", "--quiet", "origin", "HEAD:dev", cwd=seed)
+    return _git("rev-parse", "HEAD", cwd=seed)
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_engine_advances_a_clone_whose_dirt_is_identical_upstream(
+    reg: Registry, staged: bool
+) -> None:
+    clone = reg.make("svc")
+    target = _upstream_change_set(reg)
+    (clone / "a.txt").write_text("two\n")
+    (clone / "b.txt").unlink()
+    (clone / "c.txt").write_text("new\n")
+    if staged:
+        _git("add", "-A", cwd=clone)
+    res = ccs.sync_clone(clone)
+    assert res.result == ccs.ADVANCED, res.reason
+    assert res.absorbed_dirty_paths == 3
+    assert _head(clone) == target
+    assert (clone / "a.txt").read_text() == "two\n"
+    assert (clone / "c.txt").read_text() == "new\n"
+    assert not (clone / "b.txt").exists()
+    assert _git("status", "--porcelain", cwd=clone) == ""
+
+
+@pytest.mark.parametrize("differs", ["a.txt", "c.txt", "mode", "index"])
+def test_engine_refuses_one_differing_path_and_leaves_the_clone_untouched(
+    reg: Registry, differs: str
+) -> None:
+    clone = reg.make("svc")
+    before = _head(clone)
+    _upstream_change_set(reg)
+    (clone / "a.txt").write_text("two\n")
+    (clone / "c.txt").write_text("new\n")
+    (clone / "b.txt").unlink()
+    name = differs if differs.endswith(".txt") else "a.txt"
+    if differs == "mode":
+        (clone / name).chmod(0o755)
+    elif differs == "index":
+        # The index holds bytes neither HEAD nor upstream has.
+        (clone / name).write_text("only in the index\n")
+        _git("add", name, cwd=clone)
+        (clone / name).write_text("two\n")
+    else:
+        (clone / name).write_text("mine\n")
+    status = _git("status", "--porcelain", cwd=clone)
+    content = (clone / name).read_bytes()
+    res = ccs.sync_clone(clone)
+    assert res.result == ccs.REFUSED
+    assert name in (res.reason or "")
+    assert "b.txt" not in (res.reason or "")
+    assert _head(clone) == before
+    assert _git("status", "--porcelain", cwd=clone) == status
+    assert (clone / name).read_bytes() == content
+
+
+def test_engine_names_every_differing_path(reg: Registry) -> None:
+    clone = reg.make("svc")
+    for index in range(5):
+        (clone / f"f{index}.txt").write_text("x\n")
+    _git("add", ".", cwd=clone)
+    reg.advance("svc")
+    res = ccs.sync_clone(clone)
+    assert res.result == ccs.REFUSED
+    assert all(f"f{index}.txt" in (res.reason or "") for index in range(5))
+
+
+def test_engine_names_the_age_and_holder_of_an_index_lock(reg: Registry) -> None:
+    clone = reg.make("svc")
+    reg.advance("svc")
+    lock = clone / ".git" / "index.lock"
+    with lock.open("w"):
+        os.utime(lock, (time.time() - 500, time.time() - 500))
+        res = ccs.sync_clone(clone)
+    reason = res.reason or ""
+    assert res.result == ccs.REFUSED
+    assert "index.lock present" in reason
+    assert any(f"age {age}s" in reason for age in range(500, 520)), reason
+    assert f"pid {os.getpid()}" in reason
+
+
+def test_timer_names_a_standing_refusal_once(
+    reg: Registry,
+    monkeypatch: pytest.MonkeyPatch,
+    refusal_clock: _Clock,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    clone = _dirty_registry(reg, monkeypatch)
+    assert _timer_run() == 0
+    assert "b.txt" in capsys.readouterr().out
+    refusal_clock.now += 60
+    assert _timer_run() == 0
+    assert capsys.readouterr().out == ""
+    # A person asking is always answered, and a changed refusal is named again.
+    assert ccs.main(["sync"]) == 0
+    assert "b.txt" in capsys.readouterr().out
+    (clone / "a.txt").write_text("mine\n")
+    assert _timer_run() == 0
+    assert "a.txt" in capsys.readouterr().out
+    refusal_clock.now += 601
+    assert _timer_run() == ccs.EXIT_REFUSAL_BOUND
+    assert "REFUSED_TOO_LONG" in capsys.readouterr().out
+    assert _timer_run() == ccs.EXIT_REFUSAL_BOUND
+    assert capsys.readouterr().out == ""
 
 
 def test_engine_refuses_a_clone_on_a_lane_branch(reg: Registry) -> None:
@@ -1044,6 +1186,20 @@ def test_engine_carries_unrelated_dirt_in_a_shared_commit_lock_tree(
     assert res.carried_dirty_paths == 1
     assert _head(clone) == target
     assert (clone / "b.txt").read_text() == "ledger append in flight\n"
+
+
+def test_engine_absorbs_identical_overlap_in_a_shared_tree(reg: Registry) -> None:
+    clone = reg.make("svc")
+    (clone / ".onex_state").mkdir()
+    (clone / ".onex_state" / "commit.lock").touch()
+    target = reg.advance("svc")
+    (clone / "a.txt").write_text("two\n")
+    (clone / "b.txt").write_text("ledger row\n")
+    res = ccs.sync_clone(clone)
+    assert res.result == ccs.ADVANCED, res.reason
+    assert (res.absorbed_dirty_paths, res.carried_dirty_paths) == (1, 1)
+    assert _head(clone) == target
+    assert (clone / "b.txt").read_text() == "ledger row\n"
 
 
 def test_engine_refuses_overlapping_dirt_in_a_shared_tree(reg: Registry) -> None:
