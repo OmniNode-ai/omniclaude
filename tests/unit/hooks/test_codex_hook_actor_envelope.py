@@ -49,6 +49,11 @@ from typing import Any
 import pytest
 import yaml
 
+_HOOKS_LIB = Path(__file__).parents[3] / "plugins" / "onex" / "hooks" / "lib"
+sys.path.insert(0, str(_HOOKS_LIB))
+
+import hook_emit_health as health
+
 pytestmark = pytest.mark.unit
 
 _REPO_ROOT = Path(__file__).parent.parent.parent.parent
@@ -148,6 +153,7 @@ def _run_hook(
     env["ONEX_STATE_DIR"] = str(tmp_path / "onex_state")
     env["ONEX_HOOK_EMIT_JOURNAL_DIR"] = str(journal_dir)
     env["PLUGIN_PYTHON_BIN"] = sys.executable
+    env["CLAUDE_PLUGIN_ROOT"] = str(_REPO_ROOT / "plugins" / "onex")
     env.pop("ONEX_HOOK_ACTOR", None)
     if extra_env:
         env.update(extra_env)
@@ -215,6 +221,87 @@ def test_codex_hooks_json_registers_the_four_shared_emit_entrypoints() -> None:
             "The actor is declared by the registration -- it is never sniffed "
             "from the environment, which a Codex hook inherits from its parent."
         )
+
+
+# --------------------------------------------------------------------------
+# AC92 (OMN-19513) -- Codex registers the hook.event capture
+# --------------------------------------------------------------------------
+
+_CAPTURE_SCRIPT = "claude_hook_capture.sh"
+# Every Codex event the capture contract can map. UserPromptSubmit is captured
+# inside its bus mirror; PostCompact carries no compact_summary, which the
+# contract requires; Interrupt is not a contract event.
+_CAPTURE_EVENTS = (
+    "PreToolUse",
+    "PermissionRequest",
+    "PostToolUse",
+    "PreCompact",
+    "SessionStart",
+    "SessionEnd",
+    "SubagentStart",
+    "SubagentStop",
+    "Stop",
+)
+
+
+def _codex_commands(event: str) -> list[str]:
+    hooks = json.loads(_CODEX_HOOKS_JSON.read_text())["hooks"]
+    return [
+        entry["command"]
+        for group in hooks.get(event, [])
+        if group.get("matcher", ".*") == ".*"
+        for entry in group["hooks"]
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("event", _CAPTURE_EVENTS)
+def test_codex_hooks_json_registers_the_hook_capture(event: str) -> None:
+    """AC92: the tool events, and every other mappable event, are captured."""
+    expected = f"${{CLAUDE_PLUGIN_ROOT}}/hooks/scripts/{_CAPTURE_SCRIPT} --actor codex"
+    assert _codex_commands(event).count(expected) == 1, (
+        f"{event} does not register {expected}"
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("event", "payload"),
+    [
+        (
+            "PreToolUse",
+            {k: v for k, v in _CODEX_POST_TOOL_USE.items() if k != "tool_response"}
+            | {"hook_event_name": "PreToolUse"},
+        ),
+        ("PostToolUse", _CODEX_POST_TOOL_USE),
+    ],
+)
+def test_codex_tool_call_journals_a_hook_event_with_actor_codex(
+    event: str, payload: dict[str, Any], tmp_path: Path
+) -> None:
+    """AC92: the registered script turns a Codex tool call into ``hook.event``."""
+    journal_dir = tmp_path / "journal"
+    journal_dir.mkdir()
+    health.write_status(
+        journal_dir.parent / health.STATUS_FILENAME,
+        health.ModelDrainerStatus(
+            last_cycle_at=1.0,
+            last_publish_at=None,
+            published_total=0,
+            pid=1,
+            publishable_event_types=("hook.event",),
+        ),
+    )
+
+    records = _run_hook(
+        _CAPTURE_SCRIPT, payload, tmp_path, actor_argv=["--actor", "codex"]
+    )
+
+    [record] = [r for r in records if r["event_type"] == "hook.event"]
+    assert record["payload"]["actor"] == "codex"
+    assert record["payload"]["hook_event_name"] == event
+    assert record["payload"]["session_id"] == _CODEX_SESSION_ID
+    assert record["payload"]["lineage"]["tool_use_id"] == payload["tool_use_id"]
 
 
 # --------------------------------------------------------------------------
