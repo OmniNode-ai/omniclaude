@@ -76,17 +76,11 @@ def _run(
             publishable_event_types=("hook.event", "prompt.submitted"),
         ),
     )
-    # No lane, and no config root or local bus: a record must land in this journal.
-    dropped = (
-        "ONEX_LANE",
-        "ONEX_HOOK_ACTOR",
-        "OMNICLAUDE_SESSION_INTENT",
-        "ONEX_WORKSPACE_CONFIG_ROOT",
-        "ONEX_HOOK_LOCAL_BUS_HTTP_URL",
-        "OMNI_HOME",
-    )
-    env = {k: v for k, v in os.environ.items() if k not in dropped}
-    env.pop("OMNICLAUDE_MODE", None)
+    # Built from a short list, not inherited: a lab host's own lane, config root,
+    # hook mask or bus must not decide what lands in this journal.
+    kept = ("PATH", "TMPDIR", "LANG", "ONEX_EMIT_", "ONEX_ALERT_", "ONEX_TEST_")
+    env = {k: v for k, v in os.environ.items() if k.startswith(kept)}
+    env["ONEX_HOOK_EMIT_SYNC"] = "1"
     env.update(
         HOME=str(home),
         CLAUDE_PROJECT_DIR=str(plain),
@@ -122,6 +116,8 @@ def _run(
         types = {
             json.loads(p.read_text())["event_type"] for p in journal.glob("*.json")
         }
+    logs = (tmp_path / "onex_state").rglob("*.log")
+    print(result.stderr, *(p.read_text()[-2000:] for p in logs))  # shown on failure
     return types, sourced
 
 
