@@ -121,6 +121,16 @@ payload_encryption:
   # no key exists today and none is created by this contract.
   key_secret_ref: null
 
+# OMN-19513: sessions opened in folders outside OmniNode repositories. Off by default.
+# A machine turns it on with the line `capture_outside_repos: true` in the host
+# overlay (path relative to the home directory). Only claude_hook_capture.sh and
+# user_prompt_submit_bus_mirror.sh read it; no environment variable turns it on,
+# and every guard hook keeps its folder test.
+outside_repo_capture:
+  setting: capture_outside_repos
+  default: false
+  host_overlay: ".omninode/hooks/capture.yaml"
+
 # In the coverage table, content_fields name the class each field takes.
 # capture_verbatim means the raw value, unscrubbed (OMN-19513).
 coverage:

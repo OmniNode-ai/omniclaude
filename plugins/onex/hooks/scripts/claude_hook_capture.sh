@@ -65,18 +65,21 @@ _OMNICLAUDE_CALLER_CWD="${CLAUDE_PROJECT_DIR:-$PWD}"
 # for it, and none of its hook events was ever captured (65 lanes in the ledger on 2026-10-13,
 # no row in claude_hook_events for any). The environment is the launcher's, not the model's:
 # nothing a tool call runs can change what this hook inherits.
+# OMN-19513: contract outside_repo_capture. The host overlay line is the only switch.
+_OUTSIDE_REPO=0 _OVERLAY=""
+IFS= read -r -d '' _OVERLAY 2>/dev/null <"${HOME:-}/.omninode/hooks/capture.yaml" || true
 if [[ -z "${ONEX_LANE:-}" ]] && declare -F is_omninode_repo >/dev/null 2>&1; then
     CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$_OMNICLAUDE_CALLER_CWD}" \
         is_omninode_repo || {
-        cat >/dev/null 2>/dev/null || true
-        exit 0
+        [[ $'\n'"$_OVERLAY"$'\n' == *$'\ncapture_outside_repos: true\n'* ]] || { cat >/dev/null 2>&1; exit 0; }
+        _OUTSIDE_REPO=1
     }
 fi
 
 # Lite mode: no bus mirroring in lite mode (generic dev tooling only).
 _SCRIPT_DIR="$(cd "${_ONEX_HOOK_SELF_DIR}" && pwd)"
 _MODE_SH="${_SCRIPT_DIR}/../../lib/mode.sh"
-if [[ -f "$_MODE_SH" ]]; then
+if [[ "$_OUTSIDE_REPO" == 0 && -f "$_MODE_SH" ]]; then
     # shellcheck disable=SC1090
     source "$_MODE_SH"
     if [[ "$(omniclaude_mode)" == "lite" ]]; then
@@ -134,22 +137,15 @@ fi
 
 # Detect project root (same convention as session-end.sh).
 PROJECT_ROOT="${PLUGIN_ROOT}/../.."
-if [[ -f "${PROJECT_ROOT}/.env" ]]; then
+if [[ "$_OUTSIDE_REPO" == 1 ]]; then
+    # An unknown folder: never source its .env or import from it.
+    PROJECT_ROOT="$PLUGIN_ROOT"; cd "$PLUGIN_ROOT" || exit 0
+elif [[ -f "${PROJECT_ROOT}/.env" ]]; then
     PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd)"
 elif [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
     PROJECT_ROOT="${CLAUDE_PROJECT_DIR}"
 else
     PROJECT_ROOT="$(pwd)"
-fi
-
-# Load .env BEFORE common.sh so the KAFKA_BOOTSTRAP_SERVERS contract
-# overlay (OMN-16167) is available to the backgrounded dispatch process.
-# Never hardcode a broker endpoint here -- the emit node's own handler
-# resolves the target from this env var.
-if [[ -f "$PROJECT_ROOT/.env" ]]; then
-    set -a
-    source "$PROJECT_ROOT/.env" 2>/dev/null || true
-    set +a
 fi
 
 # OMN-16162: advisory criticality -- a missing Python interpreter must
