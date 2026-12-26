@@ -2823,3 +2823,63 @@ def test_needs_output_leaves_every_other_unknown_operand_refused(
 ) -> None:
     expression = "${{ " + guard + " && 'ubuntu-latest' || " + ON_FLEET + " }}"
     assert _needs_run(expression, tmp_path) == 2
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        # A parenthesised disjunction inside a conjunction: its tests are split too.
+        "${{ needs.e.outputs.f == 'yes' && (needs.a.outputs.b == 'yes' || "
+        "needs.c.outputs.d == 'yes') && 'ubuntu-latest' || " + ON_FLEET + " }}",
+        # A test that first appears on a later arm is split too.
+        "${{ github.event_name == 'merge_group' && " + ON_FLEET + " || "
+        "needs.a.outputs.b == 'yes' && 'ubuntu-latest' || " + ON_FLEET + " }}",
+        # The literal may stand first.
+        "${{ 'yes' == needs.a.outputs.b && 'ubuntu-latest' || " + ON_FLEET + " }}",
+    ],
+)
+def test_needs_output_in_any_position_reaches_the_hosted_arm(
+    expression: str, tmp_path: Path
+) -> None:
+    assert _needs_run(expression, tmp_path) == 1
+
+
+def test_needs_output_is_split_together_with_an_unknown_ref(tmp_path: Path) -> None:
+    # Hosted only when the ref does not match AND the output holds.
+    expression = (
+        "${{ github.ref == 'refs/heads/main' && "
+        + ON_FLEET
+        + " || needs.a.outputs.b == 'yes' && 'ubuntu-latest' || "
+        + ON_FLEET
+        + " }}"
+    )
+    root = _tree(tmp_path, "ci.yml", _seam_job(expression, CI_TRIGGERS))
+    code = _run(_module(), root, dict(SEAM_VARIABLES), tmp_path, branches=["main"])
+    assert code == 1
+
+
+def test_needs_output_is_tried_both_ways_in_the_latent_and_matrix_reports(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Reachable under an undeclared push only, and only when the output holds.
+    expression = (
+        "${{ github.event_name == 'push' && needs.a.outputs.b == 'yes' && "
+        "'ubuntu-latest' || " + ON_FLEET + " }}"
+    )
+    root = _tree(tmp_path, "ci.yml", _seam_job(expression, ("pull_request",)))
+    argv = ("--report-event-matrix",)
+    assert _run_reporting(root, argv, tmp_path) == 0
+    lines = capsys.readouterr().out.splitlines()
+    held = "holds: == 'yes' needs.a.outputs.b"
+    assert any(line.startswith("LATENT:") and held in line for line in lines)
+    assert any(line.startswith("matrix:") and held in line for line in lines)
+
+
+def _run_reporting(root: Path, extra: tuple[str, ...], tmp_path: Path) -> int:
+    vars_file = tmp_path / "vars.json"
+    vars_file.write_text(json.dumps(SEAM_VARIABLES), encoding="utf-8")
+    argv = ["--repo-root", str(root), "--repo", "OmniNode-ai/fixture"]
+    argv += ["--assume-visibility", "private", "--variables-json", str(vars_file)]
+    argv += ["--branches-json", "[]", *extra]
+    module = _module()
+    return _fixture_call(lambda: module.main(argv))
