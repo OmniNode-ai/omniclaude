@@ -2,7 +2,7 @@ schema_version: 1.0.0
 ticket_id: OMN-19513
 title: Retain the hook drainer configuration root and recovery backlog
 summary: The launchd installer retains an explicitly selected workspace configuration root and refuses a root without the hook-edge overlay before replacing the agent. Recovery installations can preserve queued records through failed publication and drain them without overflow eviction. Live host recovery and projection readback remain pending landing and reinstallation.
-delivers: ["AC93"]
+delivers: ["AC97"]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -71,7 +71,15 @@ requirements:
     acceptance:
       - id: AC93
         statement: 'AC93: with one declared setting on, a session opened in a folder outside our repositories is captured, and with it off or absent it is not -- falsifier: a unit test runs claude_hook_capture.sh from a plain folder with the setting on and finds no journalled hook event, or finds one with it off'
+  - id: req-hook-capture-codex-install
+    statement: The hook install step registers the shipped Codex capture entries and keeps the entries it did not write.
+    acceptance:
+      - id: AC97
+        statement: 'AC97: isolated: the declared plugin install step merges the shipped Codex capture entries into a Codex hooks file under a temporary home and keeps the entries it did not write -- falsifier: a test run with uv run pytest under tests/unit/hooks fails at the merge base and passes on the change'
 evidence_requirements:
+  - kind: tests
+    description: The installer merges the shipped Codex capture entries into a temporary home's hooks file and keeps the other entries.
+    command: uv run pytest tests/unit/hooks/test_codex_hook_install_omn19513.py -q --no-cov
   - kind: tests
     description: From a plain folder the capture hook and the prompt mirror journal only when the host overlay line is on, and never source that folder's .env.
     command: uv run pytest tests/unit/hooks/test_hook_capture_outside_repos_omn19513.py -q --no-cov
@@ -266,3 +274,11 @@ dod_evidence:
         check_value: uv run pytest tests/unit/hooks/test_hook_emit_drainer.py -q --no-cov -k batch_limit_sets_what_one_cycle_publishes
     binds_ac:
       - AC12
+  - id: dod-omn19513-codex-hook-install
+    description: The real installer, with a stub systemctl and a temporary home, merges the shipped Codex capture entries, keeps the entries it did not write and adds nothing on a second run.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_codex_hook_install_omn19513.py -q --no-cov
+    binds_ac:
+      - AC97
