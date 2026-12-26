@@ -28,6 +28,11 @@ AUTOMATION_DECLARATION_VIOLATED finding naming the job and the rule:
                                 evidence step, and the job calls no
                                 verification reusable.
 
+A verification job alone in ITS OWN workflow is enforced when an enforced job in
+another workflow fails on its result (OMN-28420): see
+node_lane_github_read_guard_effect, handler_advisory_enforcement.py. That is read
+from the two workflows, never from a declaration.
+
 A declaration attached to no job is ORPHANED_DECLARATION; one without a ticket
 and a reason is MALFORMED_ANNOTATION. The second rule reads `needs:` edges
 only: a summary that polls job conclusions with no `needs:` (omnibase_infra's
@@ -77,6 +82,20 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from omniclaude.models.model_advisory_enforcement_request import (
+    ModelAdvisoryEnforcementRequest,
+)
+from omniclaude.models.model_workflow_job import ModelWorkflowJob as Job
+from omniclaude.nodes.node_lane_github_read_guard_effect.handlers.handler_advisory_enforcement import (
+    enforced,
+    enforced_jobs,
+    handle,
+    may_fail_quietly,
+    merge_gating_jobs,
+    read_step,
+)
 
 # The annotation. Ticket FIRST, then a reason -- both required. A ticket with
 # no reason is a bare citation and says nothing about why; a reason with no
@@ -133,10 +152,6 @@ VERIFICATION_COMMANDS = re.compile(
     re.IGNORECASE,
 )
 
-# The shape of an umbrella: the one required job whose own default-deny sweep
-# reads every job's conclusion in its file.
-SUMMARY_WORDS = re.compile(r"summary", re.IGNORECASE)
-
 # Only a job a PULL REQUEST can reach can be a required status check, so
 # refusing a scheduled or release-only job for being absent from one would be a
 # false refusal about a surface it was never eligible for.
@@ -171,20 +186,6 @@ class Occurrence:
     line: int
     key: str
     where: str
-
-
-@dataclass(frozen=True)
-class Job:
-    path: str
-    line: int
-    key: str
-    job_id: str
-    name: str | None
-    contexts: tuple[str, ...]
-    needs: tuple[str, ...]
-    verification: bool
-    pr_reachable: bool
-    run_text: tuple[str, ...]
 
 
 def _fail(message: str) -> GateError:
@@ -417,6 +418,8 @@ def scan_workflow(path: Path, repo_root: Path) -> tuple[list[Occurrence], list[J
                 verification=verification,
                 pr_reachable=pr_reachable,
                 run_text=tuple(run_text),
+                steps=tuple(read_step(step) for step in step_values),
+                may_fail_quietly=may_fail_quietly(job_node),
             )
         )
 
@@ -673,87 +676,23 @@ def resolve_required_contexts(slug: str, repo_root: Path) -> tuple[list[str], st
     return contexts, f"{len(contexts)} live from {slug}@{branch} branch protection"
 
 
-def enforced(contexts: list[str], candidates: tuple[str, ...]) -> bool:
-    for candidate in candidates:
-        if candidate.endswith(" / "):
-            if any(context.startswith(candidate) for context in contexts):
-                return True
-        elif candidate in contexts:
-            return True
-    return False
+def enforced_readers(repo_root: Path, contexts: list[str]) -> list[Job]:
+    """Every pull-request job in the repository enforced inside its own file."""
+    readers: list[Job] = []
+    for path in workflow_paths(repo_root):
+        reachable = [
+            job for job in scan_workflow(path, repo_root)[1] if job.pr_reachable
+        ]
+        covered = enforced_jobs(reachable, contexts)
+        readers.extend(job for job in reachable if job.job_id in covered)
+    return readers
 
 
-def enforced_jobs(jobs: list[Job], contexts: list[str]) -> set[str]:
-    """Job ids in ONE workflow that a required context can fail on.
-
-    Directly, by being a required context themselves -- and TRANSITIVELY, by
-    being `needs:` of one that is. This half is not a nicety: the whole
-    CI-summary pattern is one required umbrella job that `needs:` every other
-    job in the file, and without the closure every job under an umbrella reads
-    as unenforced. That mis-reading is not conservative, it is the opposite:
-    it would have put roughly four hundred correctly-enforced jobs into the
-    grandfather list, and a baseline that large is where a real finding hides.
-    """
-    by_id = {job.job_id: job for job in jobs}
-    direct = {job.job_id for job in jobs if enforced(contexts, job.contexts)}
-    if not direct:
-        return set()
-
-    # A NEEDS-LESS SUMMARY OWNS ITS FILE; nothing else does. omnibase_infra's
-    # `CI Summary` carries NO `needs:` ON PURPOSE (ci.yml, the OMN-14127
-    # comment): a needs-gated summary gets no check-run until its needs
-    # terminalize, so under fleet saturation the required context was ABSENT
-    # forever and the PR wedged BLOCKED. It polls the run's job conclusions
-    # instead, default-deny, so a graph closure sees no edge there and would
-    # report every job in that file unenforced -- 111 of them.
-    #
-    # That concession is scoped to a summary-shaped job. Granting it to ANY
-    # required job (OMN-18796, P2) marked a whole file enforced when one job
-    # matched, and 56 of 90 files share a boilerplate eligibility job that is
-    # a required context: every other job beside it went unseen.
-    if any(
-        not by_id[job_id].needs
-        and any(
-            SUMMARY_WORDS.search(item) for item in (job_id, by_id[job_id].name or "")
-        )
-        for job_id in direct
-    ):
-        return {job.job_id for job in jobs}
-
-    covered: set[str] = set()
-    pending = list(direct)
-    while pending:
-        job_id = pending.pop()
-        if job_id in covered or job_id not in by_id:
-            continue
-        covered.add(job_id)
-        pending.extend(by_id[job_id].needs)
-    return covered
-
-
-def merge_gating_jobs(jobs: list[Job], contexts: list[str]) -> dict[str, str]:
-    """Job ids in ONE workflow a required job reaches through `needs:`.
-
-    Maps each reached job id to the required job that reaches it. Unlike
-    `enforced_jobs` this is the edge-by-edge closure, not the per-file
-    concession: it answers whether a failing job CAN block a merge, which is
-    exactly the question an automation declaration has to answer no to.
-    """
-    by_id = {job.job_id: job for job in jobs}
-    reached: dict[str, str] = {}
-    for root in jobs:
-        if not enforced(contexts, root.contexts):
-            continue
-        frontier = list(root.needs)
-        while frontier:
-            job_id = frontier.pop()
-            if job_id in reached or job_id == root.job_id:
-                continue
-            reached[job_id] = root.job_id
-            needed = by_id.get(job_id)
-            if needed is not None:
-                frontier.extend(needed.needs)
-    return reached
+def read_by_an_enforced_job(job: Job, siblings: int, readers: list[Job]) -> bool:
+    request = ModelAdvisoryEnforcementRequest(
+        job, siblings, tuple(readers), VERIFICATION_COMMANDS.pattern
+    )
+    return handle(request).enforced_by is not None
 
 
 def automation_violations(
@@ -843,6 +782,7 @@ def scan(
     stale: list[str] = []
     seen_advisory: set[str] = set()
     seen_jobs: set[str] = set()
+    readers = enforced_readers(repo_root, contexts)
 
     for path in workflow_paths(repo_root):
         occurrences, jobs = scan_workflow(path, repo_root)
@@ -945,6 +885,8 @@ def scan(
                 continue
             if job.key in baseline_jobs or job.job_id in covered:
                 continue
+            if read_by_an_enforced_job(job, len(jobs) - 1, readers):
+                continue
             annotated, malformed = _annotation(lines, job.line)
             if annotated:
                 continue
@@ -983,6 +925,7 @@ def write_baseline(
 ) -> int:
     advisory: list[dict[str, Any]] = []
     jobs: list[dict[str, Any]] = []
+    readers = enforced_readers(repo_root, contexts)
     for path in workflow_paths(repo_root):
         occurrences, found = scan_workflow(path, repo_root)
         for occurrence in occurrences:
@@ -996,7 +939,11 @@ def write_baseline(
         reachable = [job for job in found if job.pr_reachable]
         covered = enforced_jobs(reachable, contexts)
         for job in reachable:
-            if job.verification and job.job_id not in covered:
+            if (
+                job.verification
+                and job.job_id not in covered
+                and not read_by_an_enforced_job(job, len(found) - 1, readers)
+            ):
                 jobs.append({"path": job.path, "line": job.line, "key": job.key})
     payload = {
         "version": 1,
