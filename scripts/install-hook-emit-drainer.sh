@@ -86,6 +86,23 @@ print_backlog() {
 
 fail() { echo "ERROR: $1" >&2; exit 1; }
 
+# Both supervisors end an install the same way. OMN-19513: Codex reads its own
+# user hooks file, so the shipped capture entries are merged into it here. The
+# omnimarket node appends only missing commands, keeps every other entry, backs
+# the file up first and exits non-zero on a file it cannot read.
+finish_install() {
+  local codex_home="${CODEX_HOME:-${HOME}/.codex}"
+  if [[ -d "${codex_home}" ]]; then
+    env -u PYTHONPATH "$1" -m omnimarket.nodes.node_codex_hook_registration_effect.handlers.handler_codex_hook_registration \
+      --plugin-root "${PLUGIN_ROOT}" --codex-home "${codex_home}" --apply
+    echo "Codex runs a new hook only after you trust it: open codex and run /hooks."
+  fi
+  echo
+  echo "Verify:"
+  echo "  bash omniclaude/scripts/install-hook-emit-drainer.sh --status"
+  echo "  tail -f $2"
+}
+
 # OMN-20109: the drainer must watch the folder the hooks write to. The hooks'
 # folder is the last ONEX_STATE_DIR in the operator env file; this install's is
 # ONEX_STATE_DIR from the environment, else the workspace default. A declared
@@ -106,8 +123,7 @@ check_state_dir_matches_hooks() {
 # Read-only status and uninstall do not consume recovery settings.
 if [[ "${1:-}" != "--status" && "${1:-}" != "--uninstall" ]]; then
   if [[ -n "${ONEX_STATE_DIR:-}" && "${ONEX_STATE_DIR}" != /* ]]; then
-    echo "ERROR: ONEX_STATE_DIR must be absolute." >&2
-    exit 1
+    fail "ONEX_STATE_DIR must be absolute."
   fi
   case "${ONEX_HOOK_EMIT_PRESERVE_BACKLOG:-0}" in
     0|1) ;;
@@ -215,10 +231,7 @@ if [[ "${SUPERVISOR}" == "systemd" ]]; then
   fi
 
   echo "Loaded ${UNIT}."
-  echo
-  echo "Verify:"
-  echo "  bash omniclaude/scripts/install-hook-emit-drainer.sh --status"
-  echo "  tail -f ${OMNI_HOME_RESOLVED}/.onex_state/hooks/logs/hook-emit-drainer.log"
+  finish_install "${LINUX_PYTHON}" "${OMNI_HOME_RESOLVED}/.onex_state/hooks/logs/hook-emit-drainer.log"
   exit 0
 fi
 
@@ -323,8 +336,7 @@ fi
 # sibling clone, which may lack the hook-edge broker overlay (OMN-19513).
 if [[ -n "${ONEX_WORKSPACE_CONFIG_ROOT:-}" ]] \
   && [[ ! -f "${ONEX_WORKSPACE_CONFIG_ROOT}/config/lab/hook_edge_lane.yaml" ]]; then
-  echo "ERROR: ONEX_WORKSPACE_CONFIG_ROOT lacks config/lab/hook_edge_lane.yaml: ${ONEX_WORKSPACE_CONFIG_ROOT}" >&2
-  exit 1
+  fail "ONEX_WORKSPACE_CONFIG_ROOT lacks config/lab/hook_edge_lane.yaml: ${ONEX_WORKSPACE_CONFIG_ROOT}"
 fi
 
 if [[ "${1:-}" != "--dry-run" ]]; then
@@ -334,8 +346,7 @@ if [[ "${1:-}" != "--dry-run" ]]; then
   export ONEX_BREW_PYTHON="${BREW_PYTHON}"
   bash "${PLUGIN_ROOT}/hooks/scripts/ensure-plugin-venv.sh"
   if ! bash "${PLUGIN_ROOT}/hooks/scripts/ensure-plugin-venv.sh" --verify; then
-    echo "ERROR: lock-built plugin venv failed exact freshness verification." >&2
-    exit 1
+    fail "lock-built plugin venv failed exact freshness verification."
   fi
 fi
 
@@ -377,16 +388,13 @@ sys.stdout.write(s)
 " > "${RENDERED}"
 
 if ! grep -q '<key>Disabled</key>' "${RENDERED}"; then
-  echo "ERROR: rendered plist lost its Disabled key — refusing to install." >&2
-  exit 1
+  fail "rendered plist lost its Disabled key — refusing to install."
 fi
 if grep -q '__OMNI_HOME__\|__HOME__\|__PYTHON__' "${RENDERED}"; then
-  echo "ERROR: rendered plist still contains unexpanded tokens." >&2
-  exit 1
+  fail "rendered plist still contains unexpanded tokens."
 fi
 if ! plutil -lint "${RENDERED}" >/dev/null; then
-  echo "ERROR: rendered plist is not valid." >&2
-  exit 1
+  fail "rendered plist is not valid."
 fi
 
 if [[ "${1:-}" == "--dry-run" ]]; then
@@ -468,10 +476,7 @@ launchctl bootstrap "gui/${UID_GUI}" "${DST_PLIST}" || fail_and_restore "could n
 launchctl enable "gui/${UID_GUI}/${LABEL}" || fail_and_restore "could not enable ${LABEL}"
 
 echo "Loaded ${LABEL}."
-echo
-echo "Verify:"
-echo "  bash omniclaude/scripts/install-hook-emit-drainer.sh --status"
-echo "  tail -f ${HOME}/.omninode/hook-emit-drainer/logs/hook-emit-drainer.log"
+finish_install "${DAEMON_PYTHON}" "${HOME}/.omninode/hook-emit-drainer/logs/hook-emit-drainer.log"
 echo
 echo "Expect at most ONE hook_emit_drainer.py process:"
 echo "  pgrep -fl hook_emit_drainer.py"
