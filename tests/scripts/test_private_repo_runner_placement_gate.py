@@ -2717,3 +2717,82 @@ def test_the_checkouts_own_unresolvable_pin_still_returns_two(
         == 2
     )
     assert "THE GATE DID NOT RUN" in capsys.readouterr().err
+
+
+# OMN-28440: a private caller's `repo_scripts_db_tests` selector with its
+# hosted arm restored. `needs.*.outputs.*` exists only at run time, so every test
+# of one is judged both ways; so is a variable read inside a guard.
+NEEDS_HOSTED_ARM = (
+    "  (!github.event.repository.private &&\n"
+    '   contains(fromJSON(\'["pull_request","pull_request_review"]\'), '
+    "github.event_name) &&\n"
+    "   github.event.pull_request.head.repo.full_name != github.repository)\n"
+    "  && fromJSON(vars.OMNI_PUBLIC_PR_RUNS_ON_JSON)\n"
+)
+NEEDS_RESTORED = (
+    "${{\n"
+    "  needs.db_tests_outside.outputs.answered == 'yes' &&\n"
+    "  contains(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON, 'self-hosted') && "
+    "'omnibase-ci-gate' ||\n"
+    "  github.event_name == 'merge_group' && "
+    'fromJSON(\'["self-hosted","omnibase-ci-mq"]\') ||\n'
+    + NEEDS_HOSTED_ARM
+    + "  || fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON)\n"
+    "}}"
+)
+ON_FLEET = "fromJSON(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON)"
+
+
+def _needs_run(expression: str, tmp_path: Path) -> int:
+    root = _tree(tmp_path, "ci.yml", _seam_job(expression, CI_TRIGGERS))
+    return _run(_module(), root, dict(SEAM_VARIABLES), tmp_path)
+
+
+def test_needs_output_guard_with_no_reachable_hosted_arm_passes(
+    tmp_path: Path,
+) -> None:
+    assert _needs_run(NEEDS_RESTORED, tmp_path) == 0
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        # The twin of the restored selector whose hosted arm a private caller reaches.
+        NEEDS_RESTORED.replace("!github.event.repository.private &&", ""),
+        # Reachable only when the guard holds.
+        "${{ needs.a.outputs.b == 'yes' && 'ubuntu-latest' || " + ON_FLEET + " }}",
+        # Reachable only when it does not.
+        "${{ needs.a.outputs.b != 'yes' && 'ubuntu-latest' || " + ON_FLEET + " }}",
+        "${{ !needs.a.outputs.b && 'ubuntu-latest' || " + ON_FLEET + " }}",
+        # Two outputs are independent: one may hold while the other does not.
+        "${{ needs.a.outputs.b == 'yes' && needs.c.outputs.d != 'no' && "
+        "'ubuntu-latest' || " + ON_FLEET + " }}",
+        # A variable in a guard is not trusted to keep its live value.
+        "${{ contains(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON, 'self-hosted') && "
+        + ON_FLEET
+        + " || 'ubuntu-latest' }}",
+        # No arm at all on one side of the guard.
+        "${{ needs.a.outputs.b == 'yes' && 'omnibase-ci-gate' }}",
+    ],
+)
+def test_needs_output_reaching_a_hosted_arm_or_no_arm_is_refused(
+    expression: str, tmp_path: Path
+) -> None:
+    assert _needs_run(expression, tmp_path) == 1
+
+
+@pytest.mark.parametrize(
+    "guard",
+    [
+        "needs.a.result == 'success'",
+        "needs.a.outputs.b == github.actor",
+        "startsWith(needs.a.outputs.b, 'y')",
+        "env.FLAG == 'yes'",
+        "needs.a.outputs.b == 'yes' == true",
+    ],
+)
+def test_needs_output_leaves_every_other_unknown_operand_refused(
+    guard: str, tmp_path: Path
+) -> None:
+    expression = "${{ " + guard + " && 'ubuntu-latest' || " + ON_FLEET + " }}"
+    assert _needs_run(expression, tmp_path) == 2
