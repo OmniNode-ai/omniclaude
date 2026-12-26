@@ -138,6 +138,22 @@ def test_a_second_stop_of_one_agent_does_not_send_the_prompt_again(
     assert len(_payloads(jdir, "content.captured")) == 1
 
 
+def test_two_agents_with_one_prompt_in_one_session_are_each_captured(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, jdir: Path
+) -> None:
+    """The once-only marker is per agent: a repeated prompt is not dropped."""
+    first = _subagent_stop(tmp_path, "workflows", "wf_one", content=PROMPT)
+    second = _subagent_stop(tmp_path, "workflows", "wf_two", content=PROMPT)
+    second["agent_id"] = "afedcba9876543210"
+
+    _run(monkeypatch, jdir, first)
+    _run(monkeypatch, jdir, second)
+
+    records = _payloads(jdir, "content.captured")
+    assert sorted(r["agent_id"] for r in records) == [AGENT, "afedcba9876543210"]
+    assert [r["content"] for r in records] == [PROMPT, PROMPT]
+
+
 def test_no_transcript_sends_no_prompt(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, jdir: Path
 ) -> None:
