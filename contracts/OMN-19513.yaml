@@ -2,7 +2,7 @@ schema_version: 1.0.0
 ticket_id: OMN-19513
 title: Retain the hook drainer configuration root and recovery backlog
 summary: The launchd installer retains an explicitly selected workspace configuration root and refuses a root without the hook-edge overlay before replacing the agent. Recovery installations can preserve queued records through failed publication and drain them without overflow eviction. Live host recovery and projection readback remain pending landing and reinstallation.
-delivers: ["AC97"]
+delivers: ["AC101"]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -76,7 +76,15 @@ requirements:
     acceptance:
       - id: AC97
         statement: 'AC97: isolated: the declared plugin install step merges the shipped Codex capture entries into a Codex hooks file under a temporary home and keeps the entries it did not write -- falsifier: a test run with uv run pytest under tests/unit/hooks fails at the merge base and passes on the change'
+  - id: req-agent-first-prompt
+    statement: The capture producer sends a spawned agent's first prompt, read from its own transcript, on the content path.
+    acceptance:
+      - id: AC101
+        statement: 'AC101: isolated: the first prompt of a subagent and of a workflow agent is captured whole, with its agent id, on the restricted content path and never on the metadata topic -- falsifier: uv run pytest tests/unit/hooks/test_agent_first_prompt_capture_omn19513.py -q fails at the merge base and passes on the change'
 evidence_requirements:
+  - kind: tests
+    description: A fixture transcript of a subagent and of a workflow agent journals the whole first prompt once, with the agent id, and no metadata record carries it.
+    command: uv run pytest tests/unit/hooks/test_agent_first_prompt_capture_omn19513.py -q --no-cov
   - kind: tests
     description: The installer merges the shipped Codex capture entries into a temporary home's hooks file and keeps the other entries.
     command: uv run pytest tests/unit/hooks/test_codex_hook_install_omn19513.py -q --no-cov
@@ -282,3 +290,11 @@ dod_evidence:
         check_value: uv run pytest tests/unit/hooks/test_codex_hook_install_omn19513.py -q --no-cov
     binds_ac:
       - AC97
+  - id: dod-omn19513-agent-first-prompt
+    description: The producer's entrypoint, given a SubagentStop payload and a fixture transcript, journals the whole first prompt on the content event once with its agent id.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/hooks/test_agent_first_prompt_capture_omn19513.py -q --no-cov
+    binds_ac:
+      - AC101

@@ -60,7 +60,7 @@ Two events ride this topic and lineage with no harness hook behind them:
 * ``AssistantUsage``: tokens and model per assistant message, from
   :func:`capture_assistant_usage` (see ``hook_transcript_usage``).
 
-A failed tool call's content is captured too (:func:`capture_failure_content`).
+Failed calls and agents' first prompts send content (:func:`capture_event_content`).
 
 Fail-open like every hook on this path: always exits 0, never writes stdout.
 """
@@ -563,6 +563,7 @@ def _transcript(stdin: Mapping[str, object], journal_dir: Path) -> str | None:
 #: Hooks after which a transcript is read for usage. The marker makes the three
 #: idempotent: a message counted at Stop is never counted again at SessionEnd.
 USAGE_HOOKS = frozenset({"Stop", "SubagentStop", "SessionEnd"})
+_CONTENT_KINDS = {"PostToolUseFailure": "tool_failure", "SubagentStop": "agent_prompt"}
 
 #: Stdin keys of the refused hook that a refusal event keeps. The refused
 #: command, script or prompt is content and is never among them.
@@ -717,24 +718,20 @@ def capture_assistant_usage(
     return written
 
 
-def capture_failure_content(
-    hook_input: Mapping[str, Any],
-    *,
-    journal_dir: Path,
-    actor: str | None = None,
+def capture_event_content(
+    hook_input: Mapping[str, Any], *, journal_dir: Path, actor: str | None = None
 ) -> int:
-    """Journal a failed tool call's input and error text as content records.
+    """Journal the content only this producer's hooks see (``_CONTENT_KINDS``).
 
-    Only for PostToolUseFailure. Content was stored for completed calls only
-    (the PostToolUse mirror runs ``--kind tool``); a failed call fires
-    PostToolUseFailure instead, and 0 of 7,544 failed Bash calls in a week had
-    their command or error stored. The redaction is the completed call's.
+    A failed call never reaches PostToolUse (OMN-18946), and a spawned agent's
+    first prompt is on no hook's stdin: SubagentStop names its transcript.
     """
-    if hook_input.get("hook_event_name") != "PostToolUseFailure":
+    kind = _CONTENT_KINDS.get(str(hook_input.get("hook_event_name")))
+    if kind is None:
         return 0
     return content_capture.capture(
         dict(hook_input),
-        kind="tool_failure",
+        kind=kind,
         journal_dir=journal_dir,
         correlation_id=_str(hook_input.get("session_id")),
         cwd=_str(hook_input.get("cwd")),
@@ -775,11 +772,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         if usage_events:
             _log(f"journalled {usage_events} AssistantUsage event(s)")
-        failure_records = capture_failure_content(
+        records = capture_event_content(
             hook_input, journal_dir=journal_dir, actor=actor
         )
-        if failure_records:
-            _log(f"journalled {failure_records} failed-call content record(s)")
+        if records:
+            _log(f"journalled {records} content record(s)")
     except Exception as exc:  # noqa: BLE001 -- outermost boundary: report, exit 1
         # The type only: a pydantic error message quotes the input, and hook
         # stdin is content. Exit 1 so hook_emit_bounded fails loud (OMN-20110).
