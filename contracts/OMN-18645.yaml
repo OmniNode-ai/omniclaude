@@ -9,6 +9,8 @@ summary: >
   copies its re=, ruling=, and ruling-sha256= cells. Surfaced rulings are
   retained in an append-only journal so an edited, deleted, or rolled ruling
   stays pending until acknowledged.
+delivers:
+  - AC7
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -70,4 +72,13 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: "uv run pytest tests/unit/handlers/test_ruling_reread_claim_lag_omn18645.py -q --no-cov"
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn18645-ruling-reread-no-ledger-file
+    description: "The publish guard's ruling re-read opens no ledger file: the lane's CLAIM comes from the reader node's lookup, which is repeated every 15 s for up to 180 s while it answers without one, and the push is still refused when none appears. The test file is absent at the merge base, so the check fails there (must-fail control)."
+    source: manual
+    binds_ac:
+      - AC7
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/handlers/test_ruling_reread_no_ledger_file_omn18645.py -q --no-cov"
         cwd: "${OMNI_HOME}/omniclaude"

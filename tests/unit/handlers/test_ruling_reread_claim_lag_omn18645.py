@@ -3,10 +3,8 @@
 """The publish guard waits for a CLAIM the reader's projection has not caught up to (OMN-18645).
 
 The reader accepts a projection up to 900 s behind the ledger, so a lookup can answer ok with no CLAIM
-of a lane that claimed minutes ago, and the guard refused the push (two lab lanes, 2026-12-14). When
-the lane's own ledger copy holds a CLAIM younger than the reader's ``max_age_s``, the guard now repeats
-the lookup every 15 s for up to 180 s. The copy only decides whether to wait; the answer is the
-reader's. A lane with no CLAIM anywhere is refused at once.
+of a lane that claimed minutes ago, and the guard refused the push (two lab lanes, 2026-12-14). The guard
+repeats the lookup every 15 s for up to 180 s; the answer is the reader's alone.
 """
 
 from __future__ import annotations
@@ -73,7 +71,6 @@ def setup(
     monkeypatch: pytest.MonkeyPatch,
     *,
     misses: int,
-    copy_claim_age_s: int | None,
 ) -> Path:
     script = tmp_path / "fake_reader.py"
     script.write_text(FAKE, encoding="utf-8")
@@ -83,18 +80,10 @@ def setup(
     )
     wrapper.chmod(0o755)
     claim = f"{stamp(40)} | CLAIM | lane={LANE} | ticket=OMN-1 | c"
-    ledger = tmp_path / "ledger.md"
-    rows = (
-        []
-        if copy_claim_age_s is None
-        else [f"{stamp(copy_claim_age_s)} | CLAIM | lane={LANE} | ticket=OMN-1 | c"]
-    )
-    ledger.write_text("\n".join(rows) + "\n", encoding="utf-8")
     env = {
         "ONEX_LANE": LANE,
         "ONEX_LEDGER_READER_PYTHON": str(wrapper),
         "ONEX_STATE_DIR": str(tmp_path / "state"),
-        rr.LEDGER_COPY_ENV: str(ledger),
         "FAKE_COUNTER": str(tmp_path / "count"),
         "FAKE_MISSES": str(misses),
         "FAKE_CLAIM_ROW": claim,
@@ -113,7 +102,7 @@ def lookups(counter: Path) -> int:
 def test_a_claim_the_projection_lags_is_waited_for_and_the_push_admitted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
 ) -> None:
-    counter = setup(tmp_path, monkeypatch, misses=2, copy_claim_age_s=40)
+    counter = setup(tmp_path, monkeypatch, misses=2)
     assert guard.ruling_reread_refusal(os.environ) is None
     assert lookups(counter) == 3
     assert clock.sleeps == [15.0, 15.0]
@@ -122,35 +111,17 @@ def test_a_claim_the_projection_lags_is_waited_for_and_the_push_admitted(
 def test_a_claim_that_never_appears_refuses_with_the_watermark_after_the_bound(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
 ) -> None:
-    counter = setup(tmp_path, monkeypatch, misses=10_000, copy_claim_age_s=40)
+    counter = setup(tmp_path, monkeypatch, misses=10_000)
     reason = guard.ruling_reread_refusal(os.environ)
     assert reason and "no ledger CLAIM found" in reason
-    assert "watermark_age_s=178" in reason and "own CLAIM" in reason
+    assert "watermark_age_s=178" in reason and "after retrying" in reason
     assert sum(clock.sleeps) == 180.0 and set(clock.sleeps) == {15.0}
     assert lookups(counter) == 13
-
-
-def test_a_lane_with_no_claim_anywhere_is_refused_at_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
-) -> None:
-    counter = setup(tmp_path, monkeypatch, misses=10_000, copy_claim_age_s=None)
-    reason = guard.ruling_reread_refusal(os.environ)
-    assert reason and "no ledger CLAIM found" in reason
-    assert clock.sleeps == [] and lookups(counter) == 1
-
-
-def test_a_copy_claim_older_than_the_reader_bound_is_not_waited_for(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
-) -> None:
-    counter = setup(tmp_path, monkeypatch, misses=10_000, copy_claim_age_s=2000)
-    reason = guard.ruling_reread_refusal(os.environ)
-    assert reason and "no ledger CLAIM found" in reason
-    assert clock.sleeps == [] and lookups(counter) == 1
 
 
 def test_a_lane_that_pushes_within_a_minute_of_its_claim_is_admitted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
 ) -> None:
-    setup(tmp_path, monkeypatch, misses=0, copy_claim_age_s=30)
+    setup(tmp_path, monkeypatch, misses=0)
     assert guard.ruling_reread_refusal(os.environ) is None
     assert clock.sleeps == []

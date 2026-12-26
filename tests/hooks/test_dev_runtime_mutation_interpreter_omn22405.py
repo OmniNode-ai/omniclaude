@@ -106,7 +106,7 @@ def _grant_ledger(tmp_path: Path) -> Path:
     now = datetime.now(UTC).replace(microsecond=0)
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     until = (now + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    ledger = tmp_path / "ROLLING_WORK_LEDGER.md"
+    ledger = tmp_path / "ledger_rows.txt"
     ledger.write_text(
         f"{stamp} | OPERATOR-CONSENT | lane=orchestrator | ticket=OMN-21795 | "
         f"grant=compose:omnibase-infra until={until} | APPROVED SCOPE: recreate\n",
@@ -143,11 +143,11 @@ def test_dev_runtime_mutation_could_not_judge_lab_host_admits_under_grant(
     tmp_path: Path,
 ) -> None:
     env = _lab_env(tmp_path, registry_venv=True)
-    env["ONEX_LEDGER_PATH"] = str(_grant_ledger(tmp_path))
+    env["FAKE_LEDGER_ROWS"] = str(_grant_ledger(tmp_path))
     # omnimarket reads grants through the ledger reader interpreter, not the
     # file: a stand-in interpreter prints the fixture ledger's rows.
     reader = tmp_path / "ledger-reader"
-    reader.write_text('#!/bin/sh\ncat "$ONEX_LEDGER_PATH"\n', encoding="utf-8")
+    reader.write_text('#!/bin/sh\ncat "$FAKE_LEDGER_ROWS"\n', encoding="utf-8")
     reader.chmod(0o755)
     env["ONEX_LEDGER_BUS_APPEND_COMMAND"] = str(reader)
     result = _run(RECORDED_RECREATE, env)
