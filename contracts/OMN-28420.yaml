@@ -57,3 +57,15 @@ dod_evidence:
       - check_type: test_passes
         check_value: uv run pytest tests/scripts/test_advisory_job_gate.py -q --no-cov -k outside_run
         cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn28420-deploy-content
+    description: >-
+      Deploy check for the changed node paths. No service loads this handler: the advisory gate script imports it from a
+      checkout. This reads file content only, in the checkout and in the pushed commit, and fails at the merge base,
+      where the file does not exist. The real run of the gate is the pull request's lab proof.
+    source: manual
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: command
+        check_value: >-
+          grep -qF "def _outside_run_finder" src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_advisory_enforcement.py && gh api "repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_lane_github_read_guard_effect/handlers/handler_advisory_enforcement.py?ref=6116d4f909b3eb3f07fa0c4aa664d2db8c85f84c" --jq .content | base64 -d | grep -q "def _outside_run_finder"
+        cwd: "."
