@@ -2771,6 +2771,11 @@ def test_needs_output_guard_with_no_reachable_hosted_arm_passes(
         "${{ contains(vars.OMNI_TRUSTED_CI_RUNS_ON_JSON, 'self-hosted') && "
         + ON_FLEET
         + " || 'ubuntu-latest' }}",
+        # Reachable only when the output holds: a negated guard is split too.
+        "${{ !needs.a.outputs.b && " + ON_FLEET + " || 'ubuntu-latest' }}",
+        # Reachable only when both hold: every conjunct is split, not the first.
+        "${{ needs.a.outputs.b == 'yes' && needs.c.outputs.d == 'yes' && "
+        "'ubuntu-latest' || " + ON_FLEET + " }}",
         # No arm at all on one side of the guard.
         "${{ needs.a.outputs.b == 'yes' && 'omnibase-ci-gate' }}",
     ],
@@ -2779,6 +2784,28 @@ def test_needs_output_reaching_a_hosted_arm_or_no_arm_is_refused(
     expression: str, tmp_path: Path
 ) -> None:
     assert _needs_run(expression, tmp_path) == 1
+
+
+def test_needs_output_tested_both_as_equal_and_unequal_cannot_be_both(
+    tmp_path: Path,
+) -> None:
+    # One output is either 'yes' or it is not, so no run reaches the last arm.
+    expression = (
+        "${{ needs.a.outputs.b == 'yes' && "
+        + ON_FLEET
+        + " || needs.a.outputs.b != 'yes' && "
+        + ON_FLEET
+        + " || 'ubuntu-latest' }}"
+    )
+    assert _needs_run(expression, tmp_path) == 0
+
+
+def test_needs_output_more_tests_than_the_gate_can_try_is_refused(
+    tmp_path: Path,
+) -> None:
+    guard = " && ".join(f"needs.a.outputs.o{index} == 'yes'" for index in range(7))
+    expression = "${{ " + guard + " && 'ubuntu-latest' || " + ON_FLEET + " }}"
+    assert _needs_run(expression, tmp_path) == 2
 
 
 @pytest.mark.parametrize(
