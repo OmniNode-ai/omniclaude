@@ -115,7 +115,7 @@ dod_evidence:
         check_value: uv run pytest tests/unit/hooks/test_hook_capture_outside_repos_omn19513.py -q --no-cov
     binds_ac:
       - AC93
-  - id: dod-omn19513-capture-outside-repos-integration-proof
+  - id: dod-omn19513-outside-repos-integration-proof
     description: >-
       The two recording scripts run as real processes on a lab pool host at the pushed head, placed over the bus
       with the lab-work runner, and journal from a plain folder only with the overlay line on.
