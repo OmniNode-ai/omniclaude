@@ -37,4 +37,4 @@ dod_evidence:
     source: manual
     checks:
       - check_type: command
-        check_value: "after user-authorized deploy to .201, verify node_skill_delegate_orchestrator consumes the delegate-task command topic"
+        check_value: "after user-authorized deploy to the lab inference host, verify node_skill_delegate_orchestrator consumes the delegate-task command topic"

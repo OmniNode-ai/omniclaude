@@ -31,14 +31,6 @@ entries:
       golden-path replay fixture data; genericizing requires a fixture
       re-record -- deferred to a follow-up ticket.
 
-  # The pattern IS the decommissioned endpoint this denylist guard blocks --
-  # removing the literal address from the guard would defeat the guard.
-  - path_glob: "plugins/onex/skills/gap/legacy-denylist.yaml"
-    value_regex: "192\\.168\\.86\\.200:29092"  # cloud-bus-ok OMN-14655
-    reason: >-
-      functional denylist guard: the pattern IS the decommissioned endpoint
-      the guard blocks.
-
   # Generic RFC-1918 / example.com SSRF test payloads (loopback, 10.0.0.x,
   # *.example.com), not the operator's real host ranges. The real-lan-ip
   # regex already excludes 10.0.0.x (only 192.168.x.x and 100.(109|99).x.x

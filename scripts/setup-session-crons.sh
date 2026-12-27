@@ -120,7 +120,7 @@ Count workers spawned this tick. If 0 AND backlog has unworked tickets: write a 
 - Everything is contract-driven + handler-based — no sidecars, no runners
 - Reduce complexity — no new architecture without user approval
 - Dogfood: if node_dispatch_worker is deployed, route through it instead of Agent()
-- Route mechanical work to local models (.201:8000 Qwen3-Coder, .201:8001 DeepSeek-R1) when possible
+- Route mechanical work to local models (the lab coding and reasoning model servers) when possible
 - You MUST act or emit friction via Skill(skill="onex:record_friction", args='"'"'{"surface":"tick_idle","reason":"<why>","tick":"dispatch-engine"}'"'"'). Raw .onex_state/friction/ writes are forbidden — only the skill routes through node_friction_observer_compute. 0 dispatches with unworked tickets + no friction emitted = FAILURE.'
 
 CONTRACT_VERIFY_PROMPT='CONTRACT VERIFICATION + BACKFILL — every ticket must have a ModelTicketContract

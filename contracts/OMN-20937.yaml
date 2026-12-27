@@ -9,6 +9,9 @@ summary: >
   what the lab ran. The shipped readers keep the schema, the loader and a neutral behaviour:
   with no overlay they refuse or degrade and name the missing overlay file. Comments naming
   the lab tailnet in three workflow files are neutral wording.
+delivers:
+  - AC1
+  - AC2
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -35,6 +38,15 @@ dod_evidence:
     checks:
       - check_type: test_passes
         check_value: uv run pytest tests/hooks/test_lab_overlay_readers_omn20937.py -q --no-cov -k shipped_file_carries_no_lab_host
+        cwd: ${OMNI_HOME}/omniclaude
+    binds_ac:
+      - AC1
+  - id: dod-omn-20937-ac1-gate-zero
+    description: The gate's deployment-config class over the whole omniclaude tree reports zero findings.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/ci/test_deployment_config_zero_omn20937.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
     binds_ac:
       - AC1

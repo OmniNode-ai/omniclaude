@@ -43,7 +43,7 @@ dod_evidence:
     description: >
       Deploy DoD (OMN-8912). The ratchet ships in the omniclaude plugin runtime and reaches sessions via
       the plugin marketplace deploy path (deploy_local_plugin --execute / marketplace update + uninstall +
-      reinstall), not a .201 container image. The node module imports the reconcile_epic_states capability
+      reinstall), not a lab inference host container image. The node module imports the reconcile_epic_states capability
       after deploy.
     source: "manual"
     status: "verified"

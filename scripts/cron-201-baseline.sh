@@ -56,8 +56,8 @@ RUN_ID="201-baseline-$(date -u +"%Y-%m-%dT%H-%M-%SZ")"
 DRY_RUN=false
 
 # .201 infrastructure addresses (never hardcode in source; override via env)
-DOT201_HOST="${ONEX_DOT201_HOST:?Set ONEX_DOT201_HOST for .201 baseline checks}"
-DOT200_HOST="${ONEX_DOT200_HOST:?Set ONEX_DOT200_HOST for .200 baseline checks}"
+DOT201_HOST="${ONEX_DOT201_HOST:?Set ONEX_DOT201_HOST for lab inference host baseline checks}"
+DOT200_HOST="${ONEX_DOT200_HOST:?Set ONEX_DOT200_HOST for second lab host baseline checks}"
 
 # LLM endpoints to probe (host:port label)
 VLLM_ENDPOINTS=(
@@ -71,7 +71,7 @@ MLX_ENDPOINTS=(
 )
 
 # Kafka bootstrap for broker reachability check
-KAFKA_BOOTSTRAP="${ONEX_KAFKA_BOOTSTRAP:-${KAFKA_BOOTSTRAP_SERVERS:?Set ONEX_KAFKA_BOOTSTRAP or KAFKA_BOOTSTRAP_SERVERS for .201 baseline checks}}"
+KAFKA_BOOTSTRAP="${ONEX_KAFKA_BOOTSTRAP:-${KAFKA_BOOTSTRAP_SERVERS:?Set ONEX_KAFKA_BOOTSTRAP or KAFKA_BOOTSTRAP_SERVERS for lab inference host baseline checks}}"
 
 # Expected consumer groups registry — F0/F1's eventual registry will be the
 # long-term source of truth; for now read from this default path if it exists.
@@ -176,7 +176,7 @@ probe_http_health() {
 if [[ "${DRY_RUN}" == "true" ]]; then
   log "[DRY RUN] Would run 4-category baseline check:"
   log "  1. liveness      — probe ${#VLLM_ENDPOINTS[@]} vLLM + ${#MLX_ENDPOINTS[@]} MLX endpoints + Kafka"
-  log "  2. env_integrity — uv sync --frozen on omnimarket (deferred if not on .201)"
+  log "  2. env_integrity — uv sync --frozen on omnimarket (deferred if not on the lab inference host)"
   log "  3. topology      — diff consumer groups vs registry: ${CONSUMER_GROUPS_REGISTRY}"
   log "  4. deferred      — deploy-agent stub (OMN-9713)"
   log "[DRY RUN] Complete. No checks executed."
@@ -263,7 +263,7 @@ fi
 
 if [[ "${on_dot201}" == "false" ]]; then
   emit_check "env_integrity" "uv_sync_frozen" "deferred" \
-    "not running on .201 (host=${current_hostname}); env_integrity check deferred" "info"
+    "not running on the lab inference host (host=${current_hostname}); env_integrity check deferred" "info"
 else
   # Find omnimarket — look under OMNI_HOME or ONEX_REGISTRY_ROOT
   omnimarket_path=""

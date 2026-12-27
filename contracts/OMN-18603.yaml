@@ -1,10 +1,10 @@
 schema_version: "1.0.0"
 ticket_id: OMN-18603
-title: "The h202 hook-emit drainer unit reaches uv, and a dispatched lane with no repository checkout is captured"
+title: "The lab inference host hook-emit drainer unit reaches uv, and a dispatched lane with no repository checkout is captured"
 summary: >-
   The hook-emit drainer's systemd user unit names a PATH that reaches ~/.local/bin, where uv lives, so
   the drainer's own ledger ALERT append (uv run onex-ledger) runs instead of failing with
-  "No such file or directory: 'uv'". The drainer itself was restored on h202 through
+  "No such file or directory: 'uv'". The drainer itself was restored on the lab inference host through
   scripts/install-hook-emit-drainer.sh; this change makes that installer render a unit whose alarm path works.
   claude_hook_capture.sh skips the repo guard when the launcher declared a lane in ONEX_LANE, so a lane whose
   working directory is a scratch directory (the merge sweep's diagnose lane, planned with repo None) journals its

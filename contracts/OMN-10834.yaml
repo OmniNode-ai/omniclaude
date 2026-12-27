@@ -48,7 +48,7 @@ dod_evidence:
     source: manual
     checks:
       - check_type: command
-        check_value: "rpk topic produce onex.cmd.omniclaude.delegate-task.v1 --brokers 192.168.86.201:19092"
+        check_value: "rpk topic produce onex.cmd.omniclaude.delegate-task.v1 --brokers <lab inference host>:19092"
   - id: dod-pre-push-hooks
     description: "All pre-push hooks passed on omniclaude PR #1562 including deploy gate"
     source: manual

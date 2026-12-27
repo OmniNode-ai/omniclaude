@@ -357,7 +357,7 @@ topics:
     reason: >
       Coarse tool-execution telemetry. Every field below is a name, a count or
       an identifier -- no tool argument and no tool output. Verified against
-      the live payload on the .201 stability lane 2026-09-04T14:22Z.
+      the live payload on the lab inference host stability lane 2026-09-04T14:22Z.
     fields:
       session_id: capture_verbatim
       tool_name: capture_verbatim

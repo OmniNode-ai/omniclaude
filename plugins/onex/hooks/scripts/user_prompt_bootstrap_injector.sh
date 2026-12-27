@@ -38,7 +38,7 @@ if [[ -f "$BOOTSTRAP_FLAG" ]]; then
 fi
 
 # Inject the mandatory warning into additionalContext
-INJECTION="[MANDATORY] Session cron bootstrap not complete. Create the 3 required crons from CLAUDE.md §Session Bootstrap before responding to the user's prompt: (1) */15 * * * * Overseer tick, (2) 23 * * * * Merge sweep, (3) 3 * * * * .201 health check."
+INJECTION="[MANDATORY] Session cron bootstrap not complete. Create the 3 required crons from CLAUDE.md §Session Bootstrap before responding to the user's prompt: (1) */15 * * * * Overseer tick, (2) 23 * * * * Merge sweep, (3) 3 * * * * lab inference host health check."
 
 # Output JSON with hookSpecificOutput.additionalContext per Claude Code hook protocol
 if command -v jq >/dev/null 2>&1; then

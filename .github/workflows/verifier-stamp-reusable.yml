@@ -41,9 +41,10 @@
 #      This workflow does not touch, and cannot touch, the merge axis.
 #   2. OCC PR-AUTHOR IDENTITY ON THE BUS PATH. `node_occ_companion_effect` /
 #      `OccCompanionEmitter` run in the `omninode-runtime-effects` container on
-#      .201 and resolve their credential from `GITHUB_TOKEN` in the secret store
-#      — the shared human PAT. Neither App's private key exists on .201/.200
-#      (name-only readback 2026-07-29: `.201` has GITHUB_TOKEN+GH_PAT, `.200`
+#      the lab inference host and resolve their credential from `GITHUB_TOKEN` in the
+#      secret store (the shared human PAT). Neither App's private key exists on either
+#      lab inference host (name-only readback 2026-07-29: the first has
+#      GITHUB_TOKEN+GH_PAT, the second
 #      has GH_PAT+RUNNER_GITHUB_TOKEN, no `ONEXBOT_*`, no `.pem`). App identity
 #      on runtime paths needs the key placed on the host — OMN-15362 blocker 3.
 #      NOT attempted here. The split is hard: in-Actions paths (this workflow)

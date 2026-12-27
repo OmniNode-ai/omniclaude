@@ -1433,9 +1433,6 @@ entries:
   - path: scripts/secrets_baseline_wiring_gate.py
     family: F
     content_sha1: 5515afa61f3d1f9b5a4369aa8f7586801e976795
-  - path: scripts/setup-session-crons.sh
-    family: M
-    content_sha1: 9913d95f63432a49c93a8275fceecacc6dedc1cb
   - path: scripts/skill_monorepo_refs.py
     family: F
     content_sha1: 4962f0dc1ef943fc5ca75e0977ee358f04c69c08
