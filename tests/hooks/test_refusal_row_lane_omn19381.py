@@ -109,7 +109,7 @@ class Sandbox:
         reader = tmp_path / "reader-python"
         reader.write_text(_FAKE_READER, encoding="utf-8")
         reader.chmod(0o755)
-        self.ledger = self.home / "docs" / "tracking" / "ROLLING_WORK_LEDGER.md"
+        self.ledger = self.home / "bus_store" / "rows.log"
         self.ledger.parent.mkdir(parents=True)
         self.ledger.write_text("# ledger\n", encoding="utf-8")
         self.worktrees = self.home / "omni_worktrees"

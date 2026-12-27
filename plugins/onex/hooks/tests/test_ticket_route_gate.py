@@ -103,7 +103,6 @@ def _run_update(
         guard, "_title_network_lookup", lambda _key: lambda _ref: current_title
     )
     monkeypatch.setenv("LINEAR_API_KEY", "test-key")
-    monkeypatch.setenv("ONEX_LEDGER_PATH", "/nonexistent/ledger.md")
     if switch is None:
         monkeypatch.delenv(_SWITCH_ENV, raising=False)
     else:

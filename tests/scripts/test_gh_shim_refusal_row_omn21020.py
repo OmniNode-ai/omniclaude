@@ -92,7 +92,7 @@ class Box:
         conf.write_text("ONEX_GH_LANE_READ_STRICT_PR_LIST=1\n")
         self.workspace = tmp / "workspace"
         _install(self.workspace, contract=_contract())
-        self.ledger = self.workspace / "docs" / "tracking" / "ROLLING_WORK_LEDGER.md"
+        self.ledger = self.workspace / "bus_store" / "rows.log"
         self.ledger.parent.mkdir(parents=True)
         self.ledger.write_text("# ledger\n", encoding="utf-8")
         project = tmp / "ledger_writer"

@@ -46,7 +46,6 @@ def surface(tmp_path):
             "CLAUDE_PLUGIN_ROOT": str(plugin),
             "PLUGIN_PYTHON_BIN": sys.executable,
             "OMNICLAUDE_MODE": "full",
-            "ONEX_LEDGER_PATH": str(box.ledger),
         }
     )
     return box, plugin, env

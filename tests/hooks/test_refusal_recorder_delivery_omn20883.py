@@ -116,7 +116,7 @@ class Box:
         bare.write_text(_BROKEN_PYTHON, encoding="utf-8")
         bare.chmod(0o755)
         self.home = tmp_path / "registry_root"
-        self.ledger = self.home / "docs" / "tracking" / "ROLLING_WORK_LEDGER.md"
+        self.ledger = self.home / "bus_store" / "rows.log"
         self.ledger.parent.mkdir(parents=True)
         self.ledger.write_text("# ledger\n", encoding="utf-8")
         project = tmp_path / "ledger_writer"
@@ -133,7 +133,6 @@ class Box:
             "HOME": str(self.tmp),
             "OMNI_HOME": str(self.home),
             "OMNIBASE_INTERNAL_HOME": str(self.project),
-            "ONEX_LEDGER_PATH": str(self.ledger),
             "FAKE_BUS_LEDGER": str(self.ledger),
             "CLAUDE_PROJECT_DIR": str(self.home),
             "ONEX_HOOK_REFUSAL_STATE_DIR": str(self.tmp / "refusal_state"),

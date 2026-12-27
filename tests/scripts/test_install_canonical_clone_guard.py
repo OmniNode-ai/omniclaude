@@ -206,7 +206,7 @@ def test_installed_guard_replays_dated_attributed_refusal(
     (canonical / ".git").mkdir(parents=True)
     worktree = workspace / "omni_worktrees/OMN-18982/omniclaude"
     worktree.mkdir(parents=True)
-    ledger = workspace / "docs/tracking/ROLLING_WORK_LEDGER.md"
+    ledger = workspace / "bus_store/rows.log"
     ledger.parent.mkdir(parents=True)
     ledger.write_text(
         f"2026-10-08T00:00:00Z | CLAIM | lane=installed-replay | ticket=OMN-18982 | worktree={worktree}\n",

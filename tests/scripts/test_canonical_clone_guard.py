@@ -956,7 +956,7 @@ def test_refusal_resolves_live_claim_and_ignores_terminal_claim(
     registry: Registry,
 ) -> None:
     worktree = registry.worktree("OMN-1/omnimarket")
-    ledger = worktree.parents[2] / "docs/tracking/ROLLING_WORK_LEDGER.md"
+    ledger = worktree.parents[2] / "bus-store-rows.log"
     ledger.write_text(
         f"2026-10-08T00:00:00Z | CLAIM | lane=claim-replay | ticket=OMN-1 | worktree={worktree}\n",
         encoding="utf-8",

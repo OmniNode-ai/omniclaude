@@ -337,7 +337,7 @@ def _workflow_subagent(
         (run / f"agent-{_AGENT}.jsonl").write_text(
             json.dumps(entry) + "\n", encoding="utf-8"
         )
-    ledger = tmp_path / "ROLLING_WORK_LEDGER.md"
+    ledger = tmp_path / "bus-store-rows.log"
     ledger.write_text("".join(f"{row}\n" for row in ledger_rows), encoding="utf-8")
     # the open claims are answered by the work-ledger reader node: a stand-in serving the rows
     reader = tmp_path / "reader-python"
