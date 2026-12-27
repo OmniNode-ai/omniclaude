@@ -145,7 +145,7 @@ def test_the_failure_hook_runs_the_content_capture_beside_the_metadata_one(
         error="Exit code 1",
     )
 
-    claude_capture.capture_failure_content(stdin, journal_dir=jdir)
+    claude_capture.capture_event_content(stdin, journal_dir=jdir)
 
     assert {r["content_kind"] for r in _records(jdir)} == {"tool_input", "tool_error"}
 
@@ -156,7 +156,7 @@ def test_only_a_failure_hook_triggers_the_failure_content_capture(
     stdin = _failure_stdin(session_id=SESSION)
     stdin["hook_event_name"] = "PostToolUse"
 
-    assert claude_capture.capture_failure_content(stdin, journal_dir=jdir) == 0
+    assert claude_capture.capture_event_content(stdin, journal_dir=jdir) == 0
     assert _records(jdir) == []
 
 
@@ -166,7 +166,7 @@ def test_the_opt_out_switch_stops_the_failure_content_capture(
     monkeypatch.setenv(capture_mod.OPT_OUT_ENV, "off")
 
     assert (
-        claude_capture.capture_failure_content(
+        claude_capture.capture_event_content(
             _failure_stdin(session_id=SESSION), journal_dir=jdir
         )
         == 0

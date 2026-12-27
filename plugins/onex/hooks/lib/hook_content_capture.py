@@ -15,43 +15,32 @@ What this does, per hook call
 * ``--kind tool`` (PostToolUse): two items, the tool input and the tool
   result, each keyed by ``tool_use_id``.
 * ``--kind tool_failure`` (PostToolUseFailure, OMN-18946): the same two items
-  for a call that failed, the tool result being the harness's ``error`` text
-  (``content_kind`` ``tool_error``). A failed call fires PostToolUseFailure and
-  never PostToolUse, so before this its command and error were stored nowhere.
+  for a failed call, the tool result being the harness's ``error`` text
+  (``content_kind`` ``tool_error``). PostToolUse never fires for such a call.
 * ``--kind stop`` (Stop): the assistant reply of the turn that just ended,
   read from the harness's own ``last_assistant_message`` when it sends one,
   else from ``transcript_path``. Also, from the same transcript, every prompt
   the OPERATOR typed that this session has not yet recorded, one
   ``operator_prompt`` item each (OMN-20905, below).
+* ``--kind agent_prompt`` (SubagentStop): the first prompt of the agent's own
+  transcript, with its agent id, once per agent.
 * ``--kind checkpoint`` (OMN-18531, plan task TA.20a): the session checkpoint
-  JSON ``omni.session-checkpoint/1``, journalled as one ``checkpoint`` item.
-  The checkpoint writer pipes the written file to stdin; ``main`` hands the
-  raw text over untouched, so the reassembled content hashes to the file's own
-  sha256 (a parse and re-serialise would not). Same raw capture, size
-  policy, refusals and topic as every other kind.
+  JSON ``omni.session-checkpoint/1`` as one ``checkpoint`` item. ``main`` hands
+  the piped text over untouched, so it hashes to the file's own sha256.
 * ``--kind compact`` (OMN-21122, plan task TA.20b): at PostCompact, the newest
   ``compact_boundary`` record of ``transcript_path`` and every record after it,
-  unmodified, journalled as one ``compact`` item. The transcript read is
-  ``node_compact_package_read_effect``'s handler, loaded by file path like the
-  item-identity handler. Same size policy, refusals and topic as every other kind.
+  as one ``compact`` item, read by ``node_compact_package_read_effect``.
 
 Operator prompts (OMN-20905)
 ----------------------------
-Operator ruling, RULING row 2026-10-10T22:40:43Z: the operator's decisions and
-asks are extracted asynchronously from the bus, not by a capture hook. The bus
-must therefore say which prompts the operator typed. The UserPromptSubmit
-payload cannot: it carries the same fields for an operator's prompt, a lane
-brief given to ``claude -p``, a scheduled prompt and a task notification, and
-the prompt's transcript entry, which does say, is written only after the hook
-returns (measured 2026-10-10 on Claude Code 2.1.295). At Stop the entries
-exist. A user entry is the operator's when its ``origin.kind`` is ``human``
-and it is neither meta nor a sidechain; a lane brief (``origin`` absent,
-``turnOrigin`` ``sdk``), a scheduled prompt, a task notification and a
-compaction summary never are. Each is journalled once per session (a marker
-of transcript entry ids beside the turn state), and the first Stop of a
-session looks back at most ``OPERATOR_LOOKBACK_SECONDS``, so installing this
-never replays a long session's history. A message the operator typed while a
-turn was running never fires UserPromptSubmit; it is recorded here too.
+Operator ruling, RULING row 2026-10-10T22:40:43Z: decisions and asks are
+extracted from the bus, so the bus must say which prompts the operator typed.
+UserPromptSubmit cannot (measured on Claude Code 2.1.295); at Stop the
+transcript entries can. A user entry is the operator's when its
+``origin.kind`` is ``human`` and it is neither meta nor a sidechain. Each is
+journalled once per session; a first Stop looks back at most
+``OPERATOR_LOOKBACK_SECONDS``. A message typed while a turn was running never
+fires UserPromptSubmit and is recorded here too.
 
 Each item is captured raw and split only by the content topic's size bound
 (``content_policy`` in the capture contract: the broker's message cap); every
@@ -68,20 +57,17 @@ Capture journals nothing, and says so in the hook log, when:
 
 1. The operator opted out: ``OMNICLAUDE_CONTENT_CAPTURE`` is ``0``, ``off``,
    ``false`` or ``no``.
-2. The local drainer cannot publish the event type. Its status file lists the
-   event types its loaded registry declares. A record the drainer cannot
-   resolve fails at the journal head every cycle and holds every record behind
-   it until it is dead-lettered (the OMN-19074 outage shape), so an absent
-   list, or a list without this event type, means NOT capturing.
+2. The local drainer's status does not list the event type, or lists none: a
+   record it cannot resolve holds the journal head until it is dead-lettered
+   (the OMN-19074 outage shape).
 3. The contract resolver (topic and size bound), or the item-identity handler
    of ``node_capture_item_identity_effect`` (OMN-18531, TA.21), cannot be loaded.
 
 Why both are loaded by file path
 --------------------------------
-``import omniclaude.hooks.capture_redaction`` runs the package ``__init__``,
-which imports ``omnibase_infra``, ``pydantic`` and ``aiokafka``: 22 s cold,
-measured 2026-09-25, on every tool call (the OMN-17224 cost). The resolver needs
-the standard library and PyYAML, the item-identity handler the standard library.
+``import omniclaude.hooks.capture_redaction`` runs the package ``__init__``:
+22 s cold on every tool call (measured 2026-09-25, the OMN-17224 cost). Both
+files loaded by path need no more than the standard library and PyYAML.
 
 Fail-open like every hook on this path: always exits 0, never writes stdout.
 """
@@ -272,6 +258,19 @@ def items_for_prompt(hook_input: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(prompt, str):
         return []
     return [{"content_kind": "prompt", "content": prompt}]
+
+
+def items_for_agent_prompt(hook_input: dict[str, Any]) -> list[dict[str, Any]]:
+    agent_id = hook_input.get("agent_id")
+    text = appender.lane_attribution.read_agent_first_message(
+        hook_input.get("transcript_path"),
+        hook_input.get("session_id"),
+        agent_id,
+        agent_transcript_path=hook_input.get("agent_transcript_path"),
+    )
+    if not agent_id or not text:
+        return []
+    return [{"content_kind": "agent_prompt", "content": text, "agent_id": agent_id}]
 
 
 def items_for_checkpoint(hook_input: dict[str, Any]) -> list[dict[str, Any]]:
@@ -649,6 +648,7 @@ def payload_sealer(
 
 _ITEMS = {
     "prompt": items_for_prompt,
+    "agent_prompt": items_for_agent_prompt,
     "tool": items_for_tool,
     "tool_failure": items_for_tool_failure,
     "stop": items_for_stop,
@@ -658,6 +658,7 @@ _ITEMS = {
 #: Kinds absent here are their own hook source (stop, checkpoint, compact).
 _SRC = {
     "prompt": "user_prompt_submit",
+    "agent_prompt": "subagent_stop",
     "tool": "post_tool_use",
     "tool_failure": "post_tool_use_failure",
 }
@@ -744,11 +745,12 @@ def capture(
     items = _ITEMS[kind](hook_input)
     operator_ids: list[str] = []
     turn_dir = appender.hook_turn_id.turn_dir_for(journal_dir)
+    if kind in ("stop", "agent_prompt") and items:  # one Stop can fire twice
+        digest = hashlib.sha256(items[0]["content"].encode("utf-8")).hexdigest()
+        once = session if kind == "stop" else f"{session}|{items[0]['agent_id']}"
+        if _reply_already_captured(turn_dir, once, digest):
+            items = []
     if kind == "stop":
-        if items:
-            digest = hashlib.sha256(items[0]["content"].encode("utf-8")).hexdigest()
-            if _reply_already_captured(turn_dir, session, digest):
-                items = []
         raw_transcript = (
             transcript_path
             or hook_input.get("transcript_path")
