@@ -2754,6 +2754,16 @@ def test_needs_output_guard_with_no_reachable_hosted_arm_passes(
     assert _needs_run(NEEDS_RESTORED, tmp_path) == 0
 
 
+def test_needs_output_of_a_hyphenated_job_and_output_is_read(tmp_path: Path) -> None:
+    # Job ids and output names are usually hyphenated.
+    expression = NEEDS_RESTORED.replace(
+        "needs.db_tests_outside.outputs.answered",
+        "needs.db-tests-outside.outputs.was-answered",
+    )
+    assert "db-tests-outside.outputs.was-answered" in expression
+    assert _needs_run(expression, tmp_path) == 0
+
+
 @pytest.mark.parametrize(
     "expression",
     [
