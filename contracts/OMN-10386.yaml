@@ -19,7 +19,7 @@ evidence_requirements:
     command: "PYTHONPATH=$OMNI_HOME/omni_worktrees/OMN-10386/omnibase_core/src uv run mypy src/omniclaude/runtime/wiring_dispatchers.py src/omniclaude/shared/models/model_skill_completion_event.py"
   - kind: "manual"
     description: "Post-merge deploy smoke confirms the live dispatch_worker-completed.v1 topic carries the augmented payload"
-    command: "after user-authorized deploy to .201, run: docker exec omninode-bridge-redpanda rpk topic consume onex.evt.omniclaude.dispatch_worker-completed.v1 --num 1 --offset end --format '%v' | jq '.token_cost, .dollars_cost, .artifact_path, .model_calls[0].cost_provenance, .cost_provenance'"
+    command: "after user-authorized deploy to the lab inference host, run: docker exec omninode-bridge-redpanda rpk topic consume onex.evt.omniclaude.dispatch_worker-completed.v1 --num 1 --offset end --format '%v' | jq '.token_cost, .dollars_cost, .artifact_path, .model_calls[0].cost_provenance, .cost_provenance'"
 emergency_bypass:
   enabled: false
   justification: ""
@@ -48,4 +48,4 @@ dod_evidence:
     source: "manual"
     checks:
       - check_type: "command"
-        check_value: "after user-authorized deploy to .201, run: docker exec omninode-bridge-redpanda rpk topic consume onex.evt.omniclaude.dispatch_worker-completed.v1 --num 1 --offset end --format '%v' | jq '.token_cost, .dollars_cost, .artifact_path, .model_calls[0].cost_provenance, .cost_provenance'"
+        check_value: "after user-authorized deploy to the lab inference host, run: docker exec omninode-bridge-redpanda rpk topic consume onex.evt.omniclaude.dispatch_worker-completed.v1 --num 1 --offset end --format '%v' | jq '.token_cost, .dollars_cost, .artifact_path, .model_calls[0].cost_provenance, .cost_provenance'"

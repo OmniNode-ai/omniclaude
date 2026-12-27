@@ -70,7 +70,7 @@ if [[ ! -f "$BOOTSTRAP_FLAG" ]]; then
     echo "BLOCKED: Session bootstrap incomplete. Create the 3 mandatory crons from CLAUDE.md §Session Bootstrap before ending the session." >&2
     echo "  1. */15 * * * * — Overseer tick" >&2
     echo "  2. 23 * * * * — Merge sweep" >&2
-    echo "  3. 3 * * * * — .201 health check" >&2
+    echo "  3. 3 * * * * — lab inference host health check" >&2
     exit 2
 fi
 

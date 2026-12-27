@@ -51,7 +51,7 @@ dod_evidence:
   - id: "dod-deploy-assessment"
     description: >-
       Deploy-gate evidence for the runtime-path metadata touch: no live deploy,
-      restart, topic mutation, or .201 mutation was performed pre-merge. The
+      restart, topic mutation, or lab inference host mutation was performed pre-merge. The
       change is source metadata parity and will be picked up by the normal
       omniclaude post-merge deploy path.
     source: "manual"
