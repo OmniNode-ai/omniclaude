@@ -11,6 +11,14 @@ delivers:
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn28440-ac6-needs-output:
+      - label: AC6
+        criterion_hash: "sha256:c04224a2cead03aa0c28cbd609d9138a5f1ca0c4c8e2dc02ba9d25d5303ffcd0"
+        proposed_by: lane=q-gateneeds28440-1825
+        accepted_by: lane=accept8-0040
+        accepted_at: '2026-12-27T01:13:05Z'
 requirements:
   - id: req-omn28440-gate-needs-output
     statement: A needs output in a runs-on guard is tried both ways and never assumed.
