@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ import hook_claude_capture as claude_capture
 import hook_content_capture as capture_mod
 import hook_emit_health as health
 import hook_emit_journal as journal
+import hook_lane_attribution as lane_attribution
 import pytest
 
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("hook_lane_overlay")]
@@ -188,3 +190,101 @@ def test_the_content_opt_out_stops_the_prompt(
     _run(monkeypatch, jdir, _subagent_stop(tmp_path, content=PROMPT))
 
     assert _payloads(jdir, "content.captured") == []
+
+
+@pytest.mark.parametrize(
+    ("subdirs", "missed"),
+    [
+        pytest.param((), False, id="subagent"),
+        pytest.param(("workflows", "wf_fixture"), False, id="workflow-agent"),
+        pytest.param(
+            ("workflows", "wf_fixture"), True, id="workflow-agent-after-a-missed-search"
+        ),
+    ],
+)
+def test_the_prompt_record_is_filed_under_the_agents_own_lane(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    jdir: Path,
+    subdirs: tuple[str, ...],
+    missed: bool,
+) -> None:
+    """Lane and actor are the agent's own on both records, never the parent's.
+
+    The payload names the agent's transcript. A lookup from the parent's searches
+    the workflow runs, and one recorded miss of it filed the prompt under the
+    lane the parent's process declares.
+    """
+    monkeypatch.setenv(lane_attribution.LANE_ENV, "fixture-parent-lane")
+    content = "You are lane fixture-agent-lane (parent fixture-parent)\nbody"
+    stdin = _subagent_stop(tmp_path, *subdirs, content=content)
+    sidecar = Path(stdin["agent_transcript_path"]).with_suffix(".meta.json")
+    sidecar.write_text(json.dumps({"agentType": "general-purpose"}), encoding="utf-8")
+    if missed:
+        entry = claude_capture.sidecar_index_dir_for(jdir) / SESSION / AGENT
+        entry.parent.mkdir(parents=True)
+        entry.write_text(f"{claude_capture._MISS_MARK} {time.time()}", encoding="utf-8")
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(stdin)))
+    argv = ["--journal-dir", str(jdir), "--actor", "codex"]
+    assert claude_capture.main(argv) == 0
+
+    records = _payloads(jdir, "content.captured") + _payloads(jdir, "hook.event")
+    assert [(r["lane"], r["lane_source"], r["actor"]) for r in records] == [
+        ("fixture-agent-lane", lane_attribution.LANE_SOURCE_PROMPT, "codex")
+    ] * 2
+    workspace = lane_attribution.workspace_relative(tmp_path)
+    assert workspace
+    assert [r["workspace_path"] for r in records] == [workspace] * 2
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        pytest.param(("agent_transcript_path",), id="found-by-the-parents-path"),
+        pytest.param(
+            ("agent_transcript_path", "transcript_path"), id="found-by-the-ids"
+        ),
+    ],
+)
+def test_a_stop_that_does_not_name_the_agents_transcript_still_sends_the_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    jdir: Path,
+    missing: tuple[str, ...],
+) -> None:
+    monkeypatch.setenv(lane_attribution.LANE_ENV, "fixture-parent-lane")
+    content = "You are lane fixture-agent-lane (parent fixture-parent)\nbody"
+    stdin = _subagent_stop(tmp_path, content=content)
+    Path(stdin["agent_transcript_path"]).with_suffix(".meta.json").write_text("{}")
+    if "transcript_path" in missing:
+        monkeypatch.setenv(lane_attribution.CLAUDE_PROJECTS_ENV, str(tmp_path))
+    for key in missing:
+        del stdin[key]
+
+    _run(monkeypatch, jdir, stdin)
+
+    records = _payloads(jdir, "content.captured")
+    assert [(r["content"], r["lane"]) for r in records] == [
+        (content, "fixture-agent-lane")
+    ]
+
+
+def test_a_stop_that_names_no_agent_sends_no_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    jdir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A prompt with no agent id would be filed as the main session's own."""
+    stdin = _subagent_stop(tmp_path, content=PROMPT)
+    unnamed = {key: value for key, value in stdin.items() if key != "agent_id"}
+
+    _run(monkeypatch, jdir, unnamed)
+
+    assert _payloads(jdir, "content.captured") == []
+    assert "content record(s)" not in capsys.readouterr().err
+
+    # Positive control: the hook log counts the record of the stop that names it.
+    _run(monkeypatch, jdir, stdin)
+    assert "journalled 1 content record(s)" in capsys.readouterr().err

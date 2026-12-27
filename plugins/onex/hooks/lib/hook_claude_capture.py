@@ -737,7 +737,7 @@ def capture_event_content(
         cwd=_str(hook_input.get("cwd")),
         actor=actor,
         agent_id=_str(hook_input.get("agent_id")),
-        transcript_path=_str(hook_input.get("transcript_path")),
+        transcript_path=_transcript(hook_input, journal_dir),
     )
 
 
