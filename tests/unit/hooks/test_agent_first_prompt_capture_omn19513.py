@@ -154,6 +154,21 @@ def test_two_agents_with_one_prompt_in_one_session_are_each_captured(
     assert [r["content"] for r in records] == [PROMPT, PROMPT]
 
 
+def test_a_prompt_of_several_text_blocks_is_captured_whole(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, jdir: Path
+) -> None:
+    """Every text block is sent, and no block of it reaches the metadata topic."""
+    blocks = ["marker of the first block", "marker of the second block"]
+    content = [{"type": "text", "text": block} for block in blocks]
+
+    _run(monkeypatch, jdir, _subagent_stop(tmp_path, content=content))
+
+    records = _payloads(jdir, "content.captured")
+    assert [r["content"] for r in records] == ["\n".join(blocks)]
+    metadata = json.dumps(_payloads(jdir, "hook.event"))
+    assert not [block for block in blocks if block in metadata]
+
+
 def test_no_transcript_sends_no_prompt(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, jdir: Path
 ) -> None:
