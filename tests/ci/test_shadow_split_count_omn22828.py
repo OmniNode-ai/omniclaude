@@ -11,6 +11,9 @@ number of parts is what has to hold.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -118,3 +121,73 @@ def test_nothing_around_a_part_cuts_it_or_masks_its_result() -> None:
         if "TESTS_CONCLUSION" in s.get("env", {})
     ]
     assert emit["env"]["TESTS_CONCLUSION"] == "${{ needs.tests-shadow.result }}"
+
+
+def test_every_part_starts_and_nothing_before_pytest_removes_tests() -> None:
+    """A narrower ``if``, a ``needs`` that can skip the job, a shell that only
+    parses, or one more step before pytest leaves tests out while the job is green.
+    """
+    workflow = yaml.safe_load(SHADOW_WORKFLOW.read_text(encoding="utf-8"))
+    assert "defaults" not in workflow
+    job = _job()
+    assert set(job) == {
+        *("if", "name", "runs-on", "timeout-minutes", "strategy", "steps"),
+    }
+    assert job["if"] == "${{ !github.event.pull_request.draft }}"
+    assert job["strategy"] == {"fail-fast": False, "matrix": {"split": _parts()}}
+    assert [step.get("uses", step.get("run")) for step in job["steps"][:-1]] == [
+        "actions/checkout@v7",
+        "astral-sh/setup-uv@v7",
+        "actions/setup-python@v7",
+        'uv sync --frozen --group dev --python "${PYTHON_VERSION}"',
+        "uv run python scripts/generate_skill_node.py --all",
+    ]
+    assert [step.get("with") for step in job["steps"]] == [
+        None,
+        {"version": "0.6.1"},
+        {"python-version": "3.12"},
+        None,
+        None,
+        None,
+    ]
+    assert not [s for s in job["steps"] if set(s) - {"name", "uses", "with", "run"}]
+    assert job["steps"][-1]["run"] == _pytest_command()
+
+
+@pytest.mark.parametrize(("conclusion", "red"), [("success", False), ("failure", True)])
+def test_a_failed_part_turns_the_reason_graph_red(
+    tmp_path: Path, conclusion: str, red: bool
+) -> None:
+    """The step's own script, run as the runner runs it, with only the suite's
+    conclusion changed."""
+    workflow = yaml.safe_load(SHADOW_WORKFLOW.read_text(encoding="utf-8"))
+    graph = workflow["jobs"]["reason-graph"]
+    assert "tests-shadow" in graph["needs"]
+    (emit,) = [s for s in graph["steps"] if "TESTS_CONCLUSION" in s.get("env", {})]
+    assert "continue-on-error" not in emit
+    (tmp_path / "scripts").symlink_to(REPO_ROOT / "scripts")
+    (tmp_path / "bin").mkdir()
+    python = tmp_path / "bin" / "python"
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{python.parent}:{os.environ['PATH']}",
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "step-summary.md"),
+        "HEAD_SHA": "a" * 40,
+        "LINT_CONCLUSION": "success",
+        "TYPECHECK_CONCLUSION": "success",
+        "SECURITY_CONCLUSION": "success",
+        "TESTS_CONCLUSION": conclusion,
+    }
+    done = subprocess.run(
+        ["bash", "-e", "-c", emit["run"]],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (done.returncode != 0) is red, done.stdout + done.stderr
+    assert ("::error" in done.stdout) is red, done.stdout
+    assert ("READY" in done.stdout) is not red, done.stdout
