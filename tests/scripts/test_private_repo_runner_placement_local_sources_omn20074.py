@@ -196,7 +196,6 @@ def _run_hook(
     env["STUB_GH_LOG"] = str(tmp_path / "gh-calls.log")
     env["STUB_GH_LANE_REFUSAL"] = LANE_REFUSAL
     env["GH_TOKEN"] = "stub-session-token"
-    env["ONEX_LEDGER_PATH"] = ""
     if actions:
         env["GITHUB_ACTIONS"] = "true"
     if git_dir is not None:

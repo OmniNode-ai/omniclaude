@@ -1,0 +1,47 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-26625
+title: omnimarket test fixtures that only feed a file ledger move to the in-memory bus fixture, in batches of at most 25 files
+summary: omniclaude's part of the ticket. Test files whose scratch ledger file only feeds a stand-in for the store stop naming
+  the file ledger, and the census ratchet row drops with them.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC5
+requirements:
+  - id: req-omn26625-omniclaude-tests-off-the-file-ledger
+    statement: A test whose ledger file only feeds a store stand-in no longer names the file ledger, and the census counts
+      fewer files.
+    acceptance:
+      - id: AC5
+        statement: "AC5: at most 25 omniclaude test files that only feed the file ledger stop using it, their tests stay green, and the census reads fewer file users in omniclaude than at the merge base -- falsifier: the work-ledger file census node run on the omniclaude checkout counts the same number or more at the head than at the merge base, or git diff --name-only origin/dev lists more than 25 files, or a changed test file fails"
+evidence_requirements:
+  - kind: tests
+    description: The ten changed test files pass.
+    command: "uv run pytest plugins/onex/hooks/tests/test_ticket_route_gate.py tests/hooks/test_refusal_recorder_delivery_omn20883.py tests/hooks/test_refusal_row_lane_github_read_omn21020.py tests/hooks/test_refusal_row_lane_omn19381.py tests/hooks/test_refusal_surface_omn18983.py tests/hooks/test_ticket_creation_guard_lane_intake.py tests/scripts/test_canonical_clone_guard.py tests/scripts/test_gh_shim_refusal_row_omn21020.py tests/scripts/test_install_canonical_clone_guard.py tests/scripts/test_private_repo_runner_placement_local_sources_omn20074.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ''
+  follow_up_ticket_id: ''
+dod_evidence:
+  - id: dod-omn26625-omniclaude-census-lower
+    description: Against the ratchet at the merge base, the omniclaude row is lower and no per-file row is raised or added;
+      the census hook passes on this tree; the pull request changes at most 25 files; the ten changed test files pass.
+    source: manual
+    binds_ac: [AC5]
+    checks:
+      - check_type: command
+        check_value: >-
+          uv run python -c 'import subprocess, yaml;
+          p = "config/ledger_file_census_ratchet.yaml";
+          b = yaml.safe_load(subprocess.check_output(["git", "show", "c309a7f016f20da9ad4fbe96aa5a36ab7fa0a7a0:" + p]));
+          h = yaml.safe_load(open(p));
+          assert h["ratchet"]["omniclaude"] < b["ratchet"]["omniclaude"];
+          old = b["files"]["omniclaude"];
+          assert all(f in old and n <= old[f] for f, n in h["files"]["omniclaude"].items())'
+          && uv run pre-commit run ledger-file-census-ratchet --all-files
+          && changed="$(git diff --name-only origin/dev...HEAD)"
+          && test "$(printf '%s\n' "$changed" | grep -c .)" -le 25
+          && uv run pytest plugins/onex/hooks/tests/test_ticket_route_gate.py tests/hooks/test_refusal_recorder_delivery_omn20883.py tests/hooks/test_refusal_row_lane_github_read_omn21020.py tests/hooks/test_refusal_row_lane_omn19381.py tests/hooks/test_refusal_surface_omn18983.py tests/hooks/test_ticket_creation_guard_lane_intake.py tests/scripts/test_canonical_clone_guard.py tests/scripts/test_gh_shim_refusal_row_omn21020.py tests/scripts/test_install_canonical_clone_guard.py tests/scripts/test_private_repo_runner_placement_local_sources_omn20074.py -q --no-cov
+        cwd: .

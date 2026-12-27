@@ -54,7 +54,7 @@ class Scratch:
     def __init__(self, tmp_path: Path) -> None:
         self.tmp = tmp_path
         self.home = tmp_path / "registry_root"
-        self.ledger = self.home / "docs" / "tracking" / "ROLLING_WORK_LEDGER.md"
+        self.ledger = self.home / "bus_store" / "rows.log"
         self.ledger.parent.mkdir(parents=True)
         self.ledger.write_text("# ledger\n", encoding="utf-8")
         self.project = project = tmp_path / "ledger_writer"
