@@ -102,3 +102,19 @@ def test_no_workflow_variable_narrows_a_part() -> None:
     """A workflow-level ``PYTEST_ADDOPTS`` reaches every part the same way."""
     workflow = yaml.safe_load(SHADOW_WORKFLOW.read_text(encoding="utf-8"))
     assert "PYTEST_ADDOPTS" not in workflow.get("env", {})
+
+
+def test_nothing_around_a_part_cuts_it_or_masks_its_result() -> None:
+    """A step timeout, an exported variable or a forced conclusion is refused."""
+    job = _job()
+    (step,) = [s for s in job["steps"] if "uv run pytest" in s.get("run", "")]
+    assert set(step) == {"name", "run"}
+    assert all("GITHUB_ENV" not in s.get("run", "") for s in job["steps"])
+    assert "continue-on-error" not in job
+    workflow = yaml.safe_load(SHADOW_WORKFLOW.read_text(encoding="utf-8"))
+    (emit,) = [
+        s
+        for s in workflow["jobs"]["reason-graph"]["steps"]
+        if "TESTS_CONCLUSION" in s.get("env", {})
+    ]
+    assert emit["env"]["TESTS_CONCLUSION"] == "${{ needs.tests-shadow.result }}"
