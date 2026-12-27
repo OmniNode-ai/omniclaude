@@ -87,3 +87,18 @@ def test_every_test_still_runs() -> None:
 
 def test_the_job_name_states_the_part_count() -> None:
     assert _job()["name"].endswith(f"(split ${{{{ matrix.split }}}}/{len(_parts())})")
+
+
+def test_no_part_is_skipped_or_narrowed() -> None:
+    """A condition on the pytest step, or a variable beside it, can drop tests."""
+    job = _job()
+    (step,) = [s for s in job["steps"] if "uv run pytest" in s.get("run", "")]
+    assert "if" not in step
+    assert "env" not in step
+    assert "env" not in job
+
+
+def test_no_workflow_variable_narrows_a_part() -> None:
+    """A workflow-level ``PYTEST_ADDOPTS`` reaches every part the same way."""
+    workflow = yaml.safe_load(SHADOW_WORKFLOW.read_text(encoding="utf-8"))
+    assert "PYTEST_ADDOPTS" not in workflow.get("env", {})
