@@ -6,6 +6,13 @@ delivers: ["AC101"]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn19513-agent-first-prompt:
+      - label: AC101
+        criterion_hash: 'sha256:8e7a7ed6e3cac0e5120345167ea508eaff64e0c1f918b0801c264dc5cc18c6c5'
+        accepted_by: lane=reader-0215
+        accepted_at: '2026-12-27T05:01:33Z'
 requirements:
   - id: req-hook-drainer-config-root
     statement: The launchd environment retains the selected broker overlay, while an invalid overlay refuses installation before replacing the previous agent.
@@ -298,8 +305,3 @@ dod_evidence:
         check_value: uv run pytest tests/unit/hooks/test_agent_first_prompt_capture_omn19513.py -q --no-cov
     binds_ac:
       - AC101
-    ac_bindings:
-      - label: AC101
-        criterion_hash: 'sha256:8e7a7ed6e3cac0e5120345167ea508eaff64e0c1f918b0801c264dc5cc18c6c5'
-        accepted_by: lane=reader-0215
-        accepted_at: '2026-12-27T05:01:33Z'
