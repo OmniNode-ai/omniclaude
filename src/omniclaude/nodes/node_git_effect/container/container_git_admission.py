@@ -13,6 +13,9 @@ if TYPE_CHECKING:
     from omniclaude.nodes.node_git_effect.handlers.handler_git_admission_transport import (
         HandlerGitAdmissionTransport,
     )
+    from omniclaude.nodes.node_git_effect.protocols.protocol_git_fetch_family import (
+        ProtocolGitFetchFamily,
+    )
     from omniclaude.nodes.node_git_effect.protocols.protocol_git_refusal_advice import (
         ProtocolGitRefusalAdvice,
     )
@@ -43,3 +46,12 @@ def build_git_refusal_advice() -> ProtocolGitRefusalAdvice:
     )
 
     return HandlerGitRefusalAdvice()
+
+
+def build_git_fetch_family() -> ProtocolGitFetchFamily:
+    """Resolve the Git node's fetch-family handler through its protocol."""
+    from omniclaude.nodes.node_git_effect.handlers.handler_git_fetch_family import (
+        HandlerGitFetchFamily,
+    )
+
+    return HandlerGitFetchFamily()

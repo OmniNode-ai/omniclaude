@@ -92,7 +92,7 @@ if ! printf '%s' "$TOOL_INFO" | grep -Eqi 'git|gh'; then
 fi
 # OMN-20495: the lane git-fetch arm. Fetch vocabulary reaches the core only with a lane
 # marker (environment, cwd, or the non-empty agent_id a subagent call carries); bash regex only.
-_stg_fetch_vocab='fetch|pull|ls-remote|remote'
+_stg_fetch_vocab='fetch|pull|ls-remote|remote|--(de|sha)'
 _stg_lane_marker='omni_worktrees|lab-run|ONEX_WORKTREES_ROOT|"agent_id"[[:space:]]*:[[:space:]]*"[^"]'
 if ! printf '%s' "$TOOL_INFO" | grep -Eqi 'reset|checkout|switch|clean|rebase|branch|merge|push|restore'; then
     if ! [[ "$TOOL_INFO" =~ $_stg_fetch_vocab ]] \

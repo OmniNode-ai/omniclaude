@@ -59,7 +59,7 @@ output_model:
 # Capabilities
 capabilities:
   - name: git.operations.admission_check
-    description: Shared-tree, dirty-restore and lane-fetch admission
+    description: Shared-tree, dirty-restore, lane-fetch and history-cut admission
 
   - name: git.operations
     description: All git and GitHub CLI operations
@@ -277,6 +277,13 @@ handler_routing:
       handler:
         module: omniclaude.nodes.node_git_effect.handlers.handler_git_refusal_advice
         name: HandlerGitRefusalAdvice
+    - operation: history_cut
+      event_model:
+        module: omniclaude.nodes.node_git_effect.models.model_git_history_cut_request
+        name: ModelGitHistoryCutRequest
+      handler:
+        module: omniclaude.nodes.node_git_effect.handlers.handler_git_fetch_family
+        name: HandlerGitFetchFamily
   default_backend: subprocess
   backends:
     - backend: subprocess

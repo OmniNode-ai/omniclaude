@@ -349,5 +349,21 @@
     "fetch_allow_env": {
         "ONEX_PR_WATCHER": "1",
         "ONEX_CANONICAL_CLONE_SYNC": "1"
-    }
+    },
+    "history_cut_ticket": "OMN-18984",
+    "history_cut_subcommands": [
+        "fetch",
+        "pull",
+        "clone"
+    ],
+    "history_cut_options": [
+        "--depth",
+        "--deepen",
+        "--shallow-since",
+        "--shallow-exclude",
+        "--shallow-submodules"
+    ],
+    "history_cut_bare_clone_parents": [
+        "/lab-run/repos/"
+    ]
 }
