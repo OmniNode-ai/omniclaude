@@ -44,6 +44,7 @@ dod_evidence:
           && changed="$(git diff --name-only origin/dev...HEAD)"
           && test "$(printf '%s\n' "$changed" | grep -c .)" -le 25
         cwd: .
+      # The merged fix these checks bind is ab41de28 (#3496); the control reverts its ratchet change.
       # The verifier bounds each command on its own (120 s), so the ten test files run as three
       # commands; all of them must pass, as when they ran as one.
       - check_type: command
