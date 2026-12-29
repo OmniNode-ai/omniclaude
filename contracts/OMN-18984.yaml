@@ -16,6 +16,8 @@ context:
       - label: AC14
         criterion_hash: "sha256:94c285271f9fe7f936581ddd3099870f14360242ca08bf7e2d905edcc24b7f8a"
         proposed_by: lane=q-depthfetch18984-0310
+        accepted_by: lane=q-rd3501-2355
+        accepted_at: "2026-12-29T14:01:11Z"
 requirements:
   - id: req-omn18984-depth-refusal
     statement: A lane's history-cutting git command in a shared clone is refused.
