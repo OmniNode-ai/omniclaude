@@ -1,0 +1,48 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-28704
+title: The sweep's start script leaves the selection out when nothing was selected
+summary: >-
+  The merge sweep start script always wrote the field repos into its start command, as an empty text when nothing was
+  selected. It now writes the field only when a selection was given. AC1 is bound below. AC2 is not met and is not
+  bound: the command model also refuses the command's field onex_state_dir, with and without a selection.
+delivers:
+  - AC1
+  - AC2
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn28704-selection-left-out
+    statement: The start command names a repository selection only when one was given.
+    acceptance:
+      - id: AC1
+        statement: >-
+          AC1: started without --repos the script's command holds no field repos, started with --repos a,b it holds exactly that text, and every other field is the same as before -- falsifier: `uv run pytest tests -q -k cron_merge_sweep_selection` fails at the merge base
+  - id: req-omn28704-command-accepted
+    statement: The command model accepts the script's preview command and reads the intended selection.
+    acceptance:
+      - id: AC2
+        statement: >-
+          AC2: integrated: on a lab host the command the script writes in its preview form, once without and once with --repos, is accepted by the command model of omnimarket#9551 and means all changes and the named ones -- falsifier: on the lab host, read back, the model refuses one of the two or reads another selection
+evidence_requirements:
+  - kind: tests
+    description: The start command selection tests pass.
+    command: uv run pytest tests/scripts/test_cron_merge_sweep_selection_omn28704.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn28704-ac1-selection-left-out
+    description: >-
+      Without a selection the start command holds no field repos, with one it holds the given text, and every other
+      field is unchanged. The case without a selection fails at the merge base.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_cron_merge_sweep_selection_omn28704.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude

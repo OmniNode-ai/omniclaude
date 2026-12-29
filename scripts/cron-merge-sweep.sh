@@ -349,7 +349,6 @@ build_runtime_payload() {
     '{
       correlation_id: $correlation_id,
       run_id: $run_id,
-      repos: $repos,
       onex_state_dir: $onex_state_dir,
       dry_run: $dry_run,
       inventory_only: $inventory_only,
@@ -364,7 +363,7 @@ build_runtime_payload() {
       loop_until_done: $loop_until_done,
       max_sweep_passes: $max_sweep_passes,
       sweep_sleep_seconds: $sweep_sleep_seconds
-    }'
+    } + if $repos == "" then {} else {repos: $repos} end'
 }
 
 # Run merge-sweep via direct runtime ingress with auth recovery
