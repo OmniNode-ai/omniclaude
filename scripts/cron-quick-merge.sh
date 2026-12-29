@@ -4,7 +4,7 @@
 
 # cron-quick-merge.sh — Stop-gap direct-gh merge-sweep tick [OMN-9347]
 #
-# Runs in parallel to cron-merge-sweep.sh while the full /onex:merge_sweep
+# Runs while the full /onex:merge_sweep
 # skill is gated by a red Track C probe (OMN-9215 wire drift).
 #
 # Scope (deliberately minimal):

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
 
-# test-stall-wiring.sh — Tests for stall detector wiring in cron-merge-sweep [OMN-9406]
+# test-stall-wiring.sh — Tests for the stall ticket filer [OMN-9406]
 #
 # Tests the file-stall-tickets.sh shell helper with mocked Linear API responses.
 # The run-stall-detector.py driver requires omnimarket installed, so we test

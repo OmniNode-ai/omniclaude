@@ -27,7 +27,6 @@ LIVE_LIST_FILES = (
     "scripts/apply_branch_protection.sh",
     "scripts/verify_branch_protection.sh",
     "scripts/check_infra_coupling.py",
-    "scripts/cron-merge-sweep.sh",
     "scripts/cron-quick-merge.sh",
     "scripts/lib/run-unstick-queue.py",
     "src/omniclaude/coverage/scanner.py",

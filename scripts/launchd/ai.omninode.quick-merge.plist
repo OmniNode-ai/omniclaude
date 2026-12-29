@@ -3,7 +3,7 @@
 <!--
   ai.omninode.quick-merge.plist — stop-gap direct-gh merge tick [OMN-9347]
 
-  Runs in parallel to ai.omninode.merge-sweep while Track C is RED. Delete
+  Runs while Track C is RED. Delete
   this plist + cron-quick-merge.sh when either (a) bypass-loop-builder's
   proper replacement ships, or (b) Track C returns green for 6+ consecutive
   merge-sweep runs.

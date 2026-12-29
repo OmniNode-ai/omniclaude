@@ -4,7 +4,7 @@
 
 # tick-bundle-uninstall.sh — idempotent launchd uninstaller for the OMN-9036 tick bundle.
 #
-# Unloads and removes the 14 tick plists under ~/Library/LaunchAgents.
+# Unloads and removes the tick plists under ~/Library/LaunchAgents.
 #   ai.omninode.omnidash-lab-dev      (2m) [OMN-19732]
 #
 # Usage:
@@ -28,6 +28,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 TICKS=(
+  # Retired, no longer installed (OMN-28704). Kept here so that a machine which
+  # already has this timer can still unload and remove it: removal goes by label
+  # and installed file, and needs no template in this repository.
   "ai.omninode.merge-sweep"
   "ai.omninode.dispatch-engine"
   "ai.omninode.unstick-queue"

@@ -69,7 +69,3 @@ Interactive: `/onex:unstick_queue --dry-run --repos omnibase_infra,omniclaude` f
 - `scripts/lib/run-unstick-queue.py` — the runner the cron wrapper invokes.
 - `scripts/cron-unstick-queue.sh` — headless wrapper + lock + circuit breaker.
 - `scripts/launchd/ai.omninode.unstick-queue.plist` — launchd agent (600s interval).
-
-## See Also
-
-- Sibling: `_queue_heal` in `cron-merge-sweep.sh` (handles method-mismatch silent drops — this skill handles check-rollup stalls)

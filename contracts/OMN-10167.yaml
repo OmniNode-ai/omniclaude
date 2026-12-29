@@ -1,4 +1,6 @@
 ---
+# OMN-28704 removed the sweep start script, its timer file and the queue-heal shell test that
+# the checks below name: every start by the script was refused for an unknown command field.
 schema_version: "1.0.0"
 ticket_id: OMN-10167
 summary: "Repair /onex:merge_sweep skill dispatch to the PR lifecycle orchestrator"

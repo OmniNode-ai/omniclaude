@@ -15,7 +15,7 @@
 #   ./scripts/cron-unstick-queue.sh --dry-run          # classify + log only
 #   ./scripts/cron-unstick-queue.sh --repos omniclaude # limit scope
 #
-# Design matches cron-idle-watchdog.sh / cron-merge-sweep.sh:
+# Design matches cron-idle-watchdog.sh:
 #   * PID-file lock prevents overlapping ticks
 #   * Timeout via `timeout` / `gtimeout`
 #   * Fail-open on per-repo errors (runner counts them); hard-fail only on
