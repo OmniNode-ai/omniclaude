@@ -9,6 +9,14 @@ interface_change: false
 interfaces_touched: []
 delivers:
   - AC5
+context:
+  ac_binding_provenance:
+    dod-omn26625-omniclaude-census-lower-split:
+      - label: AC5
+        criterion_hash: "sha256:185f8c483a86e76512306a4f4e955870e247ec51028dc6e95ba60a88f7430af6"
+        proposed_by: "lane=q-closer-0039"
+        accepted_by: "lane=q-rd3500-0812"
+        accepted_at: "2026-12-29T14:33:00Z"
 requirements:
   - id: req-omn26625-omniclaude-tests-off-the-file-ledger
     statement: A test whose ledger file only feeds a store stand-in no longer names the file ledger, and the census counts
