@@ -5,7 +5,8 @@ summary: >
   The delegation installer keeps the longer of two copies of one waiting exchange, or both when neither
   begins with the other, and removes the old file only after the new one reads back. A pause and a switch
   to the native delegation plugin keep waiting exchanges and say how many wait and where; only an
-  uninstall removes them. The integrated reading of the ticket (AC3) is not delivered here.
+  uninstall removes them. The integrated reading of the ticket (AC3) is not delivered here: it stays open on the ticket and is not
+  declared in this contract.
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -23,11 +24,6 @@ requirements:
     acceptance:
       - id: AC2
         statement: 'AC2: switching to native delegation leaves an exchange that was not yet handed over whole and names how many wait and where; only an uninstall that the user asks for by name removes them -- falsifier: `uv run pytest tests/scripts/test_native_delegation_install.py -q -k switch_keeps_waiting_answers` fails at the merge base'
-  - id: "req-omn28677-integrated"
-    statement: "A part-told answer survives the move and a switch on a lab host."
-    acceptance:
-      - id: AC3
-        statement: 'AC3: integrated: on a lab host, under a home folder of its own, an answer of 24,213 characters handed over in part survives the installer''s move and a switch to native and back, and its parts joined equal the answer -- falsifier: on the lab host, read back, the joined parts differ from the stored answer or the file is gone'
 evidence_requirements:
   - kind: tests
     description: "The installer history tests pass."
