@@ -112,8 +112,7 @@ def _clear_pending_prompt_history() -> None:
     a Claude session already running keeps the hooks it loaded and can record
     again after off. Both are known limits, not built around.
     """
-    state = Path(os.environ.get("ONEX_STATE_DIR") or Path.home() / ".onex_state")
-    store = state / "claude_prompt_history"
+    store = _current_state() / "claude_prompt_history"
     if not store.is_dir():
         return
     for pending in (*store.glob("*.json"), *store.glob("*.tmp")):
@@ -139,6 +138,92 @@ def _run_id(entry: object) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _same_run(entry: object, other: object) -> object:
+    """The one exchange two copies of a run amount to, or None to keep both.
+
+    ``entry`` is the old place's copy, ``other`` the new place's. One must begin
+    with the other, prompt and answer each, and the longer stays. "told" (how far
+    a part-wise hand-over got, omnimarket OMN-28671) is the smaller of the two
+    marks and never past the text both copies hold.
+    """
+    if entry == other:
+        return other
+    if not (isinstance(entry, dict) and isinstance(other, dict)):
+        return None
+    old, new = (
+        [str(copy.get(key, "")) for key in ("prompt", "answer")]
+        for copy in (entry, other)
+    )
+    if all(map(str.startswith, new, old)):
+        chosen = dict(other)
+    elif all(map(str.startswith, old, new)):
+        chosen = dict(entry)
+    else:
+        return None
+    marks = [copy.get("told") for copy in (entry, other)]
+    shared = os.path.commonprefix(
+        ["\nDELEGATED ANSWER:\n".join(copy) for copy in (old, new)]
+    )
+    told = min(*(m if type(m) is int else 0 for m in marks), len(shared))
+    chosen.pop("told", None)
+    return {**chosen, "told": told} if told > 0 else chosen
+
+
+def _joined(earlier: list, there: list) -> list:
+    """The old place's exchanges in front of the new place's, one per run.
+
+    Only a run id makes two entries one exchange (AC102).
+    """
+    added, kept = [], list(there)
+    for entry in earlier:
+        run = _run_id(entry)
+        for index, other in enumerate(kept):
+            if run and _run_id(other) == run:
+                merged = _same_run(entry, other)
+                if merged is not None:
+                    kept[index] = merged
+                    break
+        else:
+            added.append(entry)
+    return added + kept
+
+
+def _current_state() -> Path:
+    """Where ``onex delegation-hook`` keeps its state."""
+    state = Path(os.environ.get("ONEX_STATE_DIR") or Path.home() / ".onex_state")
+    return state
+
+
+def _old_states() -> list[Path]:
+    """Where the old shell hook kept it when ONEX_STATE_DIR was unset."""
+    home = Path.home()
+    old = [home / ".local" / "state" / "omniclaude"]
+    for name, tail in (("XDG_STATE_HOME", "omniclaude"), ("OMNI_HOME", ".onex_state")):
+        value = os.environ.get(name, "")
+        if Path(value).is_absolute():
+            old.append(Path(value) / tail)
+    return old
+
+
+def _waiting_notice() -> str:
+    """How many exchanges still wait to be handed to Claude, and where."""
+    lines = []
+    stores = [s / "claude_prompt_history" for s in (_current_state(), *_old_states())]
+    for store in dict.fromkeys(stores):
+        counts = [_history_entries(path) for path in sorted(store.glob("*.json"))]
+        waiting = [len(entries) for entries in counts if entries]
+        if waiting:
+            lines.append(
+                f"{sum(waiting)} delegated exchange(s) from {len(waiting)} "
+                f"session(s) still wait in {store}"
+            )
+        if unread := counts.count(None):
+            lines.append(f"{unread} history file(s) in {store} could not be read")
+    if lines:
+        lines.append("they are kept; only --uninstall removes them")
+    return "\n".join(lines)
+
+
 def _move_old_prompt_history() -> int:
     """Move what the old shell hook kept to where ``onex delegation-hook`` reads.
 
@@ -146,21 +231,14 @@ def _move_old_prompt_history() -> int:
     ONEX_STATE_DIR was unset: ``$OMNI_HOME/.onex_state``, else
     ``$XDG_STATE_HOME/omniclaude``, else ``~/.local/state/omniclaude``. The
     command reads ``ONEX_STATE_DIR``, else ``~/.onex_state``. Each session's
-    exchanges go in front of any already there, one per run id, under the
-    handler's own locks; the old file is deleted only after the new one is
-    written, so it moves once. A file either side cannot read is left alone.
+    exchanges go in front of any already there, one per run (``_joined``), under
+    the handler's own locks; the old file is deleted only after the new one was
+    written and read back. A file either side cannot read is left alone.
     Returns how many session files moved.
     """
-    home = Path.home()
-    new = Path(os.environ.get("ONEX_STATE_DIR") or home / ".onex_state")
-    old = [home / ".local" / "state" / "omniclaude"]
-    for name, tail in (("XDG_STATE_HOME", "omniclaude"), ("OMNI_HOME", ".onex_state")):
-        value = os.environ.get(name, "")
-        if Path(value).is_absolute():
-            old.append(Path(value) / tail)
-    target = new / "claude_prompt_history"
+    target = _current_state() / "claude_prompt_history"
     moved = 0
-    for state in old:
+    for state in _old_states():
         store = state / "claude_prompt_history"
         if not store.is_dir() or store.resolve() == target.resolve():
             continue
@@ -179,9 +257,7 @@ def _move_old_prompt_history() -> int:
                 if earlier is None or there is None:
                     continue
                 if earlier:
-                    # Only a run id makes two entries one exchange (AC102).
-                    seen = {_run_id(e) for e in there} - {""}
-                    added = [e for e in earlier if _run_id(e) not in seen]
+                    joined = _joined(earlier, there)
                     temporary = kept.with_suffix(".tmp")
                     # 0600 whatever the umask, and also over a .tmp a killed
                     # run left with another mode (review finding 4).
@@ -190,8 +266,10 @@ def _move_old_prompt_history() -> int:
                     )
                     os.fchmod(fd, 0o600)
                     with os.fdopen(fd, "w") as out:
-                        out.write(json.dumps(added + there))
+                        out.write(json.dumps(joined))
                     temporary.replace(kept)
+                    if _history_entries(kept) != joined:
+                        continue
                     moved += 1
                 source.unlink(missing_ok=True)
     return moved
@@ -499,6 +577,8 @@ class HandlerNativeDelegation:
             output = _save_settings(root, settings, Path(argument))
         else:
             _write_manifest(root, settings, argument)
+            # The switch to native delegation hands nothing over by itself.
+            output = _waiting_notice()
         return ModelNativeDelegationResult(native=True, output=output)
 
     def _prepare(self, request: ModelNativeDelegationRequest) -> None:
@@ -627,6 +707,7 @@ class HandlerNativeDelegation:
                 )
         if mode == "pause" and not native:
             said_lines.append("delegation paused; pending-history hook retained")
+            said_lines.append(_waiting_notice())
         else:
             if mode == "apply" and settings.is_file():
                 _drop_leftover_rows(root, settings)
@@ -643,6 +724,8 @@ class HandlerNativeDelegation:
                 "no delegation plugin or hook rows remain; "
                 f"{root / 'delegation.sqlite'} is kept"
             )
+            if mode == "pause":
+                said_lines.append(_waiting_notice())
         return ModelNativeDelegationResult(
             native=native, output="\n".join(line for line in said_lines if line)
         )
@@ -665,10 +748,9 @@ class HandlerNativeDelegation:
         ):
             return False
         self._unregister(root, settings)
-        # The native turn is the history: off leaves nothing for the prompt
-        # hook or a history helper to hand Claude again (Amendment 17). A move
-        # to the customer plugin is not off: its hook delivers what is unseen.
-        if request.argument != "apply":
+        # An answer handed over in parts is not whole in the transcript, so only
+        # an uninstall asked for by name removes what waits (OMN-28677).
+        if request.argument == "uninstall":
             _clear_pending_prompt_history()
         return True
 

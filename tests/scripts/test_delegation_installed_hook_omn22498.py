@@ -351,14 +351,11 @@ def test_delegation_switch_onex_hooks_cli_round_trip(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("history", ["accepted", "empty", "malformed"])
-def test_paused_installed_hook_clears_pending_history_without_delegation(
-    tmp_path, history
-):
-    """Native OFF removes every entry point and clears pending history.
+def test_paused_installed_hook_keeps_pending_history_until_uninstall(tmp_path, history):
+    """Native OFF removes every entry point; only uninstall clears history.
 
-    Native answers already live in Claude's transcript (real CLI history proof),
-    so nothing pending is kept to be handed to Claude again after a re-enable
-    (OMN-23413 Amendment 17, superseding the earlier keep-on-disk rule).
+    An answer handed over in parts is not whole in the transcript, so a pause
+    keeps what waits (OMN-28677 AC2, narrowing OMN-23413 Amendment 17).
     """
     home = _install(tmp_path)
     env, project = _customer_env(tmp_path, home)
@@ -382,6 +379,7 @@ def test_paused_installed_hook_clears_pending_history_without_delegation(
         saved.write_text("[]")
     elif history == "malformed":
         saved.write_text("not JSON")
+    before = saved.read_bytes()
     env["PATH"] = str(tmp_path / "bin") + os.pathsep + env["PATH"]
     paused = subprocess.run(
         ["/bin/bash", str(_INSTALLER), "--pause", "--python", sys.executable],
@@ -403,7 +401,7 @@ def test_paused_installed_hook_clears_pending_history_without_delegation(
         current.get("enabledPlugins", {}).get("onex-delegation@onex-delegation-local")
         is not True
     )
-    assert not saved.exists()
+    assert saved.read_bytes() == before
     removed = subprocess.run(
         ["/bin/bash", str(_INSTALLER), "--uninstall", "--python", sys.executable],
         env=env,
@@ -412,6 +410,7 @@ def test_paused_installed_hook_clears_pending_history_without_delegation(
         check=False,
     )
     assert removed.returncode == 0, removed.stdout + removed.stderr
+    assert not saved.exists()
     assert not settings.exists() or "--history-only" not in settings.read_text()
     (tmp_path / "off-history-proof.json").write_text(
         json.dumps(

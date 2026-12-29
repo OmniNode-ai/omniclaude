@@ -1176,12 +1176,11 @@ def _history_helper(home: Path, session: str) -> str:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("action", ["--uninstall", "--pause"])
 def test_native_off_removes_the_plugin_and_clears_pending_history(
-    tmp_path: Path, action: str
+    tmp_path: Path,
 ) -> None:
-    """Amendment 17: off on the native path removes the plugin and clears any
-    pending history, so nothing recorded while on is replayed to Claude later
+    """Amendment 17, narrowed by OMN-28677 AC2: an uninstall on the native path
+    removes the plugin and clears any pending history, so nothing recorded while on is replayed to Claude later
     by the prompt hook or a history helper. The store is omnimarket's prompt
     handler's (~/.onex_state/claude_prompt_history/<session hash>.json)."""
     home = tmp_path / "home"
@@ -1203,7 +1202,7 @@ def test_native_off_removes_the_plugin_and_clears_pending_history(
         [
             "/bin/bash",
             str(ROOT / "scripts/install-delegation.sh"),
-            action,
+            "--uninstall",
             "--python",
             sys.executable,
         ],
@@ -1221,6 +1220,56 @@ def test_native_off_removes_the_plugin_and_clears_pending_history(
     assert [p.name for p in store.glob("*.json")] == []
     assert _pending(home, "read", "s1") == ""
     assert _history_helper(home, "s1") == ""
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("switch", ["--pause", "--developer-hooks"])
+def test_switch_keeps_waiting_answers(tmp_path: Path, switch: str) -> None:
+    """OMN-28677 AC2: a switch leaves an answer not yet handed over whole, and
+    says how many wait and where."""
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    bin_dir = tmp_path / "bin"
+    _stub_claude(bin_dir, tmp_path / "calls.log")
+    installed = _run_stub_install(home, bin_dir)
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    store = home / ".onex_state/claude_prompt_history"
+    store.mkdir(parents=True, mode=0o700)
+    waiting = {
+        "one.json": [{"run_id": "1", "prompt": "p", "answer": "x" * 24213, "told": 9}],
+        "two.json": [{"run_id": "2", "prompt": "p", "answer": "a"}] * 2,
+        "done.json": [],
+    }
+    for name, entries in waiting.items():
+        (store / name).write_text(json.dumps(entries))
+    (store / "half.tmp").write_text("[")
+    before = {path.name: path.read_bytes() for path in store.iterdir()}
+
+    if switch == "--pause":
+        switched = subprocess.run(
+            ["/bin/bash", str(ROOT / "scripts/install-delegation.sh"), "--pause",
+             "--python", sys.executable],
+            env={"HOME": str(home), "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin"},
+            cwd=home,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )  # fmt: skip
+    else:
+        switched = _run_stub_install(home, bin_dir)
+
+    assert switched.returncode == 0, switched.stdout + switched.stderr
+    after = {
+        path.name: path.read_bytes()
+        for path in store.iterdir()
+        if path.suffix != ".lock"
+    }
+    assert after == before
+    assert (
+        f"3 delegated exchange(s) from 2 session(s) still wait in {store}"
+        in switched.stdout
+    )
 
 
 # --- round 4 (OMN-23413): commit rename, .done cleanup, strays, run lock -----

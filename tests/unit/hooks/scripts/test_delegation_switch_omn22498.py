@@ -251,7 +251,12 @@ def test_delegation_not_lite_cost_accounting_runs_for_installed_customer(
 ) -> None:
     """F6, F7: cost accounting runs for an installed customer, and only then."""
     env, project = _customer_env(tmp_path, _mask(), installed=installed)
-    env["CLAUDE_PLUGIN_ROOT"] = str(_PLUGIN)
+    # mode.sh reads <plugin root>/../../.venv: reach the plugin through a link,
+    # so a venv this checkout holds does not make the customer a dev workspace.
+    plugin = tmp_path / "customer-plugins" / "plugins" / "onex"
+    plugin.parent.mkdir(parents=True)
+    plugin.symlink_to(_PLUGIN)
+    env["CLAUDE_PLUGIN_ROOT"] = str(plugin)
     assert _resolved_mode(env, project) == "lite", "scenario must be lite mode"
     proc = _run(_COST_HOOK, env, project)
     assert proc.returncode == 0, proc.stderr
