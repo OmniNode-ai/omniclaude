@@ -6,7 +6,7 @@ Runs HandlerPrSnapshot against the configured repos, prints a JSON array of
 ModelPrStallEvent dicts to stdout, and exits 0 (fail-open — partial scan
 failures are logged but do not cause a non-zero exit).
 
-Usage (from cron-merge-sweep.sh):
+Usage:
     uv run python scripts/lib/run-stall-detector.py
 
 Environment:

@@ -8,9 +8,6 @@ plugins/onex/skills/system_status/tests/run_tests.sh
 plugins/onex/tests/smoke_deploy.sh
 scripts/tests/test-canonical-clone-preflight.sh
 scripts/tests/test-cron-contract-verify.sh
-scripts/tests/test-cron-merge-sweep-executable.sh
-scripts/tests/test-merge-sweep-ledger.sh
-scripts/tests/test-queue-heal.sh
 scripts/tests/test-stall-wiring.sh
 scripts/tests/test_comprehensive_logging.sh
 scripts/tests/test_intelligence_functionality.sh

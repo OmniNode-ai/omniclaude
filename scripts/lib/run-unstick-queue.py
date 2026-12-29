@@ -265,7 +265,7 @@ def dequeue_and_requeue(repo: str, pr_node_id: str, pause_seconds: float) -> boo
 
     The re-enqueue call uses ``enqueuePullRequest`` (no merge-method arg), so
     the queue's configured method is used — eliminating the silent drop caused
-    by method-mismatch, consistent with ``_queue_heal`` in cron-merge-sweep.
+    by method-mismatch.
     """
     dequeue_query = (
         "mutation($pr: ID!) { dequeuePullRequest(input: {id: $pr}) "

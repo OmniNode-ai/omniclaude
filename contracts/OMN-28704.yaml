@@ -1,0 +1,66 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-28704
+title: Remove the sweep start script that could not start a sweep, with its timer file
+summary: >-
+  scripts/cron-merge-sweep.sh wrote the field onex_state_dir into the start command of the pull
+  request sweep. The start command model forbids unknown fields, so every start by it was refused.
+  The script, its timer template ai.omninode.merge-sweep, its three shell tests, its installer line
+  and its burn-down entries are deleted. The uninstaller keeps the timer label, so a machine that
+  already has the timer can still remove it. A second worker has read both criteria.
+delivers: [AC1, AC2]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn28704-script-and-timer-removed:
+      - label: AC1
+        criterion_hash: "sha256:ac23376342e700a7a8ffa7bf3298d772b27fce572929c1787abc1b16d41266fa"
+        proposed_by: "lane=q-rsd-sweepremove-0200"
+        accepted_by: "lane=q-rsd-sweepremoveread-0335"
+        accepted_at: "2026-12-29T03:45:40Z"
+    dod-omn28704-command-was-refused:
+      - label: AC2
+        criterion_hash: "sha256:e75e3b23bc07d04513af1e228266a0b8b0382ef00a9c326af2f445240cbcb5b1"
+        proposed_by: "lane=q-rsd-sweepremove-0200"
+        accepted_by: "lane=q-rsd-sweepremoveread-0335"
+        accepted_at: "2026-12-29T03:45:40Z"
+requirements:
+  - id: req-omn28704-remove-sweep-start-script
+    statement: The sweep start script and its timer file are removed with every live caller, and nothing that worked is lost.
+    acceptance:
+      - id: AC1
+        statement: "AC1: scripts/cron-merge-sweep.sh and its timer file are gone from omniclaude, and no workflow, timer, installer, skill, document or test of the repository still calls or installs either; the entries for them on the burn-down lists are gone too -- falsifier: `uv run pytest tests -q -k removed_sweep_start_script` fails at the merge base"
+      - id: AC2
+        statement: "AC2: integrated: on a lab host the command that the removed script wrote is refused by the start command model of omnimarket dev because of the field onex_state_dir, so nothing that worked is lost -- falsifier: on the lab host, read back, the model accepts that command"
+evidence_requirements:
+  - kind: tests
+    description: The removal tests and the launchd template tests pass.
+    command: uv run pytest tests/scripts/test_removed_sweep_start_script_omn28704.py tests/scripts/test_launchd_plists_well_formed.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn28704-script-and-timer-removed
+    description: The script and timer file are absent, no live file names either, and the uninstaller still removes the timer.
+    source: manual
+    binds_ac: [AC1]
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_removed_sweep_start_script_omn28704.py -q --no-cov"
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn28704-command-was-refused
+    description: >-
+      The command the removed script wrote is refused by the start command model of the pinned
+      omnimarket for onex_state_dir alone. The read back against omnimarket dev on a lab host is
+      recorded in the pull request.
+    source: manual
+    binds_ac: [AC2]
+    execution_scope: hosted_and_local
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_removed_sweep_start_script_omn28704.py -q --no-cov -k command_is_refused"
+        cwd: ${OMNI_HOME}/omniclaude

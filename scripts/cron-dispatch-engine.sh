@@ -5,7 +5,7 @@
 # cron-dispatch-engine.sh — Headless dispatch-engine tick [OMN-9036]
 #
 # Thin wrapper that delegates to the /onex:dispatch_engine skill via claude -p.
-# Mirrors the pattern in cron-merge-sweep.sh; no inline business logic.
+# No inline business logic.
 
 set -euo pipefail
 

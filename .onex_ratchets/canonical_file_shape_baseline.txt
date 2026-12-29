@@ -508,7 +508,6 @@ scripts/cron-closeout.sh
 scripts/cron-contract-verify.sh
 scripts/cron-dispatch-engine.sh
 scripts/cron-idle-watchdog.sh
-scripts/cron-merge-sweep.sh
 scripts/cron-overseer-verify.sh
 scripts/cron-quick-merge.sh
 scripts/cron-unstick-queue.sh

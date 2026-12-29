@@ -115,7 +115,7 @@ def test_rendered_plist_parses_with_xml_special_characters_in_paths(
 
 
 def test_substituted_values_round_trip_through_xml_escaping() -> None:
-    template = _TEMPLATES[0].parent / "ai.omninode.merge-sweep.plist"
+    template = _TEMPLATES[0].parent / "ai.omninode.dispatch-engine.plist"
     parsed = plistlib.loads(
         _render(template, registry=_AWKWARD_OMNI_HOME, home=_AWKWARD_HOME).encode(
             "utf-8"

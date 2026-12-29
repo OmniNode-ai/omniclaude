@@ -4,8 +4,7 @@
 
 # tick-bundle-install.sh — idempotent launchd installer for the OMN-9036 tick bundle.
 #
-# Installs 14 plists under ~/Library/LaunchAgents:
-#   ai.omninode.merge-sweep           (5m)
+# Installs the tick plists under ~/Library/LaunchAgents:
 #   ai.omninode.dispatch-engine       (10m)
 #   ai.omninode.unstick-queue         (10m) [OMN-9065]
 #   ai.omninode.overseer-verify       (15m)
@@ -60,7 +59,6 @@ while [[ $# -gt 0 ]]; do
 done
 
 TICKS=(
-  "ai.omninode.merge-sweep"
   "ai.omninode.dispatch-engine"
   "ai.omninode.unstick-queue"
   "ai.omninode.overseer-verify"

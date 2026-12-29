@@ -15,7 +15,7 @@
 #   pr_number, repo, stall_count, blocking_reason, head_sha,
 #   first_seen_at, last_seen_at
 #
-# Usage (from cron-merge-sweep.sh):
+# Usage:
 #   uv run python scripts/lib/run-stall-detector.py | bash scripts/lib/file-stall-tickets.sh
 #
 # [OMN-9406]
@@ -159,7 +159,7 @@ except Exception:
 **HEAD SHA:** ${head_sha:-unknown}
 **Last seen:** ${last_seen_at}
 
-This ticket was automatically filed by the cron-merge-sweep stall detector.
+This ticket was automatically filed by the stall detector.
 The PR's shape (mergeable, merge_state_status, review_decision, required_checks_pass, head_sha)
 was identical across ${stall_count} consecutive 5-minute snapshots while in a blocked state.
 

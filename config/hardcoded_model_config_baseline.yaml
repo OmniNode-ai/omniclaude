@@ -1256,9 +1256,6 @@ entries:
   - path: scripts/cron-idle-watchdog.sh
     family: O
     content_sha1: 805eb79eec55212527a4829577a98ab04db06740
-  - path: scripts/cron-merge-sweep.sh
-    family: O
-    content_sha1: c3b89179d54ca499f8abc1c27a00251e213159ba
   - path: scripts/cron-overseer-verify.sh
     family: O
     content_sha1: c896e65cb441cafceb0f3dbb12e7a3f73f969ff9
