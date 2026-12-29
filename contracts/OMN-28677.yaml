@@ -1,0 +1,69 @@
+schema_version: "1.0.0"
+ticket_id: OMN-28677
+title: "Moving or switching delegation no longer shortens or deletes an answer that still waits"
+summary: >
+  The delegation installer keeps the longer of two copies of one waiting exchange, or both when neither
+  begins with the other, and removes the old file only after the new one reads back. A pause and a switch
+  to the native delegation plugin keep waiting exchanges and say how many wait and where; only an
+  uninstall removes them. The integrated reading of the ticket (AC3) is not delivered here.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC1
+  - AC2
+requirements:
+  - id: "req-omn28677-moved-history"
+    statement: "Moving waiting exchanges never shortens or drops one."
+    acceptance:
+      - id: AC1
+        statement: 'AC1: when both places hold the same run, the moved file keeps the longer text of the two when one begins with the other, keeps both when they differ otherwise, never counts more as told than both copies prove, and the old file is removed only after the new one was read back -- falsifier: `uv run pytest tests/scripts/test_install_delegation_one_plugin_omn26620.py -q -k moved_history_keeps_the_whole_answer` fails at the merge base'
+  - id: "req-omn28677-switch-keeps"
+    statement: "Switching delegation keeps what still waits."
+    acceptance:
+      - id: AC2
+        statement: 'AC2: switching to native delegation leaves an exchange that was not yet handed over whole and names how many wait and where; only an uninstall that the user asks for by name removes them -- falsifier: `uv run pytest tests/scripts/test_native_delegation_install.py -q -k switch_keeps_waiting_answers` fails at the merge base'
+  - id: "req-omn28677-integrated"
+    statement: "A part-told answer survives the move and a switch on a lab host."
+    acceptance:
+      - id: AC3
+        statement: 'AC3: integrated: on a lab host, under a home folder of its own, an answer of 24,213 characters handed over in part survives the installer''s move and a switch to native and back, and its parts joined equal the answer -- falsifier: on the lab host, read back, the joined parts differ from the stored answer or the file is gone'
+evidence_requirements:
+  - kind: tests
+    description: "The installer history tests pass."
+    command: "uv run pytest tests/scripts/test_install_delegation_one_plugin_omn26620.py tests/scripts/test_native_delegation_install.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn28677-moved-history
+    description: "Two copies of one run keep the whole text, and the old file stays when the new one does not read back."
+    source: manual
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_install_delegation_one_plugin_omn26620.py -q --no-cov -k moved_history_keeps_the_whole_answer"
+        cwd: "."
+  - id: dod-omn28677-switch-keeps
+    description: "A pause and a developer-hooks install keep waiting exchanges and report them."
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/scripts/test_native_delegation_install.py -q --no-cov -k switch_keeps_waiting_answers"
+        cwd: "."
+  - id: dod-omn28677-lab-proof
+    description: "Runs the two installer test files on a lab host at the pushed revision, the deploy probe for the installer path this change touches. Hosted CI cannot reach the lab runner, so only the local Done gate runs this item; it binds no criterion."
+    source: manual
+    execution_scope: local_done_gate
+    checks:
+      - check_type: command
+        check_value: >-
+          env PYTHONDONTWRITEBYTECODE=1 onex lab-work run --repo OmniNode-ai/omniclaude --sha "$(git rev-parse HEAD)"
+          --lane dod-integration-proof-28677 --kind test -- env PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest
+          tests/scripts/test_install_delegation_one_plugin_omn26620.py tests/scripts/test_native_delegation_install.py
+          -q --no-cov
+        cwd: "."

@@ -51,7 +51,7 @@ if __name__ == "__main__":
         handler = container.get_service(HandlerNativeDelegation)
         result = handler.handle(request)
         # The installer reads the last stdout line as the step's answer.
-        if request.operation in ("snapshot", "settings", "retire"):
+        if request.operation in ("snapshot", "settings", "retire", "manifest"):
             sys.stdout.write(result.output + "\n")
     finally:
         container.close()

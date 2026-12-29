@@ -131,7 +131,7 @@ Options:
                           delegation hook as its own Claude Code plugin. Without
                           it nothing is registered and an earlier install is removed.
   --pause                 Remove delegation entry points; a classic install keeps its
-                          pending-history helper, a native install clears pending history.
+                          pending-history helper. Answers still waiting are kept.
   --uninstall             Restore prior state using the rollback manifest.
   --endpoint-url <url>    LLM endpoint URL to write into the bifrost endpoint
                           overlay (e.g. http://llm.example.com:8000). If omitted

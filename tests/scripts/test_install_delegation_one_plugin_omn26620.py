@@ -461,12 +461,12 @@ def test_a_plain_apply_keeps_the_unseen_exchanges(
     assert pending.read_bytes() == before
 
 
-@pytest.mark.parametrize("flag", ["--uninstall", "--pause"])
-def test_switching_off_still_clears_the_exchanges(tmp_path: Path, flag: str) -> None:
+def test_uninstalling_by_name_clears_the_exchanges(tmp_path: Path) -> None:
+    """OMN-28677 AC2: only an uninstall the user asks for removes them."""
     home = Home(tmp_path)
     home.old_plugin()
     pending = _pending(home)
-    done = home.install(flag)
+    done = home.install("--uninstall")
     assert done.returncode == 0, done.stdout + done.stderr
     assert not pending.exists()
 
@@ -521,6 +521,74 @@ def test_moving_keeps_what_the_new_folder_already_holds(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
     assert json.loads(new.read_text()) == _entries("1", "2", "3")
     assert not old.exists()
+
+
+_WHOLE = "".join(f"line {i} of the answer. " for i in range(300))
+_MARK = "\nDELEGATED ANSWER:\n"
+
+
+def _one(answer: str, prompt: str = "p", **more: object) -> dict[str, object]:
+    return {"run_id": "r", "prompt": prompt, "answer": answer, **more}
+
+
+# (the old place, the new place, what the moved file holds)
+_COPIES = {
+    "new_shortened": ([_one(_WHOLE)], [_one(_WHOLE[:1500])], [_one(_WHOLE)]),
+    "old_shortened": ([_one(_WHOLE[:1500])], [_one(_WHOLE)], [_one(_WHOLE)]),
+    "differing": ([_one("one")], [_one("two")], [_one("one"), _one("two")]),
+    "crossed": (
+        [_one(_WHOLE, prompt="p")],
+        [_one(_WHOLE[:9], prompt="p long")],
+        [_one(_WHOLE, prompt="p"), _one(_WHOLE[:9], prompt="p long")],
+    ),
+    "told_by_both": (
+        [_one(_WHOLE, told=900)],
+        [_one(_WHOLE, told=400)],
+        [_one(_WHOLE, told=400)],
+    ),
+    "told_by_one": ([_one(_WHOLE, told=900)], [_one(_WHOLE)], [_one(_WHOLE)]),
+    "told_past_the_shared_text": (
+        [_one(_WHOLE, told=900)],
+        [_one(_WHOLE[:100], told=len(f"p{_MARK}") + 100 + 50)],
+        [_one(_WHOLE, told=len(f"p{_MARK}") + 100)],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(_COPIES))
+def test_moved_history_keeps_the_whole_answer(tmp_path: Path, case: str) -> None:
+    """OMN-28677 AC1: two copies of one run never lose text or gain a told mark."""
+    old_entries, new_entries, expected = _COPIES[case]
+    home = Home(tmp_path)
+    old = _store(home.home / ".local/state/omniclaude", json.dumps(old_entries))
+    new = _store(home.home / ".onex_state", json.dumps(new_entries))
+    done = home.install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(new.read_text()) == expected
+    assert not old.exists()
+
+
+def test_moved_history_keeps_the_whole_answer_until_it_is_read_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OMN-28677 AC1: a new file that does not read back keeps the old one."""
+    from omniclaude.nodes.node_skill_omninode_dev_setup_orchestrator import (
+        handler_native_delegation as handler,
+    )
+
+    old = _store(tmp_path / ".local/state/omniclaude", json.dumps([_one(_WHOLE)]))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in ("ONEX_STATE_DIR", "XDG_STATE_HOME", "_".join(("OMNI", "HOME"))):
+        monkeypatch.delenv(name, raising=False)
+    real = Path.replace
+
+    def lossy(self: Path, target: Path) -> Path:
+        self.write_text("[]")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "replace", lossy)
+    assert handler._move_old_prompt_history() == 0
+    assert json.loads(old.read_text()) == [_one(_WHOLE)]
 
 
 @pytest.mark.parametrize("broken", ["old", "new"])
@@ -586,7 +654,7 @@ def test_an_empty_state_dir_means_the_default_when_switching_off(
     pending = _pending(home)
     done = home.install(flag, ONEX_STATE_DIR="")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert not pending.exists()
+    assert pending.exists() is (flag == "--pause")  # OMN-28677 AC2
 
 
 # PR #3371 review finding 1. Failure modes: the old hook or plugin is removed
