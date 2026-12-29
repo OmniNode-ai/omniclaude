@@ -7,11 +7,25 @@ summary: >-
   request sweep. The start command model forbids unknown fields, so every start by it was refused.
   The script, its timer template ai.omninode.merge-sweep, its three shell tests, its installer line
   and its burn-down entries are deleted. The uninstaller keeps the timer label, so a machine that
-  already has the timer can still remove it. No second worker has checked the criteria yet.
+  already has the timer can still remove it. A second worker has read both criteria.
 delivers: [AC1, AC2]
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn28704-script-and-timer-removed:
+      - label: AC1
+        criterion_hash: "sha256:ac23376342e700a7a8ffa7bf3298d772b27fce572929c1787abc1b16d41266fa"
+        proposed_by: "lane=q-rsd-sweepremove-0200"
+        accepted_by: "lane=q-rsd-sweepremoveread-0335"
+        accepted_at: "2026-12-29T03:45:40Z"
+    dod-omn28704-command-was-refused:
+      - label: AC2
+        criterion_hash: "sha256:e75e3b23bc07d04513af1e228266a0b8b0382ef00a9c326af2f445240cbcb5b1"
+        proposed_by: "lane=q-rsd-sweepremove-0200"
+        accepted_by: "lane=q-rsd-sweepremoveread-0335"
+        accepted_at: "2026-12-29T03:45:40Z"
 requirements:
   - id: req-omn28704-remove-sweep-start-script
     statement: The sweep start script and its timer file are removed with every live caller, and nothing that worked is lost.
