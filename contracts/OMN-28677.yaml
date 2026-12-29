@@ -55,7 +55,7 @@ dod_evidence:
       - check_type: test_passes
         check_value: "uv run pytest tests/scripts/test_native_delegation_install.py -q --no-cov -k switch_keeps_waiting_answers"
         cwd: "."
-  - id: dod-omn28677-lab-proof
+  - id: dod-omn28677-integration-proof
     description: "Runs the two installer test files on a lab host at the pushed revision, the deploy probe for the installer path this change touches. Hosted CI cannot reach the lab runner, so only the local Done gate runs this item; it binds no criterion."
     source: manual
     execution_scope: local_done_gate
