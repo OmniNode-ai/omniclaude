@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -910,3 +911,45 @@ class TestOnlyTheWordsBeforeThePathMustResolve:
         reason = _judge(command, workspace)
         assert reason is not None
         assert "cannot be resolved" in reason
+
+
+def test_built_plugin_tree_loads_with_a_clone_without_the_fetch_family(
+    tmp_path: Path,
+) -> None:
+    """OMN-18984: the built plugin tree carries no ``src``, so the core reads the
+    registry clone's, which may be behind the plugin. A module the clone does not
+    carry yet must not stop the core from loading.
+    """
+    lib = tmp_path / "tree" / "hooks" / "lib"
+    shutil.copytree(LIB_DIR, lib)
+    clone_src = tmp_path / "registry" / "omniclaude" / "src" / "omniclaude"
+    shutil.copytree(
+        REPO_ROOT / "src" / "omniclaude",
+        clone_src,
+        ignore=shutil.ignore_patterns("handler_git_fetch_family.py", "__pycache__"),
+    )
+
+    # -S: no site-packages, so no installed omniclaude can answer the import.
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", str(lib / "worktree_add_guard.py"), "--help"],
+        env={**os.environ, "OMNI_HOME": str(tmp_path / "registry")},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_clone_parsing_matches_the_fetch_family_handler() -> None:
+    """OMN-18984: the core keeps its own copy (see the test above); no drift."""
+    from omniclaude.nodes.node_git_effect.handlers import (
+        handler_git_fetch_family as fetch_family,
+    )
+
+    assert worktree_add_guard._CLONE_VALUED == fetch_family.CLONE_VALUED_OPTIONS
+    for url in ("git@host:org/repo.git", "https://host/org/repo/", "/srv/repo", ""):
+        assert worktree_add_guard._clone_default_name(url) == (
+            fetch_family.clone_default_name(url)
+        )

@@ -82,10 +82,6 @@ from omniclaude.nodes.node_git_effect.handlers.handler_shell_words import (  # n
 _Scope = __import__(
     "omniclaude.nodes.node_git_effect.handlers.handler_shell_scope", fromlist=["Scope"]
 ).Scope
-_Fetch = __import__(
-    "omniclaude.nodes.node_git_effect.handlers.handler_git_fetch_family",
-    fromlist=["clone_default_name"],
-)
 
 DISABLE_HINT = "A form that passes is one literal command per repo with an absolute destination: git -C $OMNI_HOME/<repo> worktree add $OMNI_HOME/omni_worktrees/<ticket>/<repo> -b <branch> <base> (no relative path, loop variable, $PWD or $(...)). To disable this guard: onex hooks disable WORKTREE_GUARD"
 
@@ -144,6 +140,15 @@ _STRAY_ROOT_TEXT = re.compile(re.escape(_WORKTREES_DIRNAME) + r"(?![A-Za-z0-9_])
 
 # `mkdir` options that take a separate value.
 _MKDIR_VALUED = frozenset({"-m", "--mode", "--context"})
+# `git clone` options that take a separate value (git-clone(1), git 2.50).
+# fmt: off
+_CLONE_VALUED = frozenset({
+    "-o", "--origin", "-b", "--branch", "-u", "--upload-pack", "--reference", "--reference-if-able",
+    "--separate-git-dir", "--depth", "--shallow-since", "--shallow-exclude", "-c", "--config",
+    "--template", "-j", "--jobs", "--filter", "--server-option", "--bundle-uri", "--ref-format",
+    "--revision",
+})
+# fmt: on
 
 
 class Refusal(Exception):
@@ -577,6 +582,12 @@ def _judge_mkdir(
         )
 
 
+def _clone_default_name(url: str) -> str | None:
+    """The directory name ``git clone <url>`` creates when given none."""
+    name = url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
+    return name.removesuffix(".git") or None
+
+
 def _judge_clone(
     directory: Path | None,
     unknown: str,
@@ -597,7 +608,7 @@ def _judge_clone(
             options_done = True
             continue
         if not options_done and text.startswith("-") and text != "-":
-            if text in _Fetch.CLONE_VALUED_OPTIONS:
+            if text in _CLONE_VALUED:
                 idx += 1
             continue
         positionals.append(word)
@@ -613,13 +624,7 @@ def _judge_clone(
     except UnresolvableWord:
         return
     _judge_stray_creation(
-        "git clone",
-        None,
-        _Fetch.clone_default_name(url),
-        directory,
-        unknown,
-        scope,
-        root,
+        "git clone", None, _clone_default_name(url), directory, unknown, scope, root
     )
 
 

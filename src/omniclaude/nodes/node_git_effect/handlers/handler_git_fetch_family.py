@@ -6,9 +6,9 @@ The remote-reading helpers of the lane git-fetch arm, moved out of the admission
 handler, and the history-cut refusal: a clone's history boundary
 (``.git/shallow``) belongs to the clone, not to the worktree that wrote it, so
 one depth fetch in a worktree cuts every other worktree of that clone. The
-history-cut vocabulary is declared in ``git_admission_policy.json``. Stdlib only
-at import time: the worktree guard imports the clone helpers on a bare
-interpreter.
+history-cut vocabulary is declared in ``git_admission_policy.json``. The worktree
+guard keeps its own copy of the two clone helpers: the built plugin tree carries no
+``src``, and the clone it reads there may not hold this module yet.
 """
 
 from __future__ import annotations
