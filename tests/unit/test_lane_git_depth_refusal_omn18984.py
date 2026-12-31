@@ -129,6 +129,10 @@ def _lane(monkeypatch: pytest.MonkeyPatch) -> None:
         "git clone --shallow-since=2026-01-01 https://example.invalid/x.git",
         "timeout 60 git fetch --depth=1",
         "bash -c 'git fetch --depth=1 origin dev'",
+        "bash -x binproof/git fetch --depth=1 origin",
+        "bash binproof/git fetch --depth=1 origin",
+        "bash --norc -o pipefail -x binproof/git clone --depth=1 /srv/mirror.git",
+        "/bin/sh -ex -- './tools/git' pull --depth 1 /srv/mirror.git",
     ],
 )
 @pytest.mark.parametrize("where", ["canonical", "worktree", "labrun", "bare_worktree"])
@@ -146,6 +150,7 @@ def test_refuses_a_history_cut_in_a_shared_clone(
     "template",
     [
         "git -C {canonical} fetch --depth=1",
+        'bash -x binproof/git -C "{canonical}" fetch --depth=1 /srv/mirror.git',
         "cd {worktree} && git fetch --depth=1",
         "git --git-dir={bare} fetch --depth=1",
         "git clone --depth=1 https://example.invalid/x.git {worktree}/vendor",
@@ -173,6 +178,7 @@ def test_refuses_a_history_cut_reached_from_outside(
         "git pull --depth=1 /srv/mirror.git",
         "git clone --depth=1 https://example.invalid/x.git fresh",
         "git fetch --deepen=5 /srv/mirror.git",
+        "bash -x binproof/git fetch --depth=1 origin",
     ],
 )
 def test_allows_a_history_cut_elsewhere(
@@ -191,6 +197,12 @@ def test_allows_a_history_cut_elsewhere(
         "git clone https://example.invalid/x.git ../x",
         "git log --oneline --grep=--depth",
         "echo 'git fetch --depth=1'",
+        "bash -x binproof/git fetch /srv/mirror.git dev",
+        "bash -x other-script binproof/git fetch --depth=1 origin",
+        "bash -xc binproof/git fetch --depth=1 origin",
+        "bash -nx binproof/git fetch --depth=1 origin",
+        "bash --rcfile binproof/git fetch --depth=1 origin",
+        "bash -s binproof/git fetch --depth=1 origin",
     ],
 )
 def test_allows_what_does_not_cut_history(
@@ -222,6 +234,7 @@ def test_allows_the_operator_outside_a_lane(lay: Layout) -> None:
     [
         "git fetch --depth=1 /srv/mirror.git",
         "git clone --depth=1 https://example.invalid/x.git ../x",
+        "bash -x binproof/git fetch --depth=1 origin",
     ],
 )
 def test_hook_refuses_with_exit_two(lay: Layout, script: str, command: str) -> None:

@@ -4,7 +4,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
+
+from omniclaude.nodes.node_git_effect.handlers.handler_git_fetch_family import (
+    HandlerGitFetchFamily,
+)
 
 if TYPE_CHECKING:
     from omniclaude.nodes.node_git_effect.handlers.handler_git_admission import (
@@ -48,10 +53,4 @@ def build_git_refusal_advice() -> ProtocolGitRefusalAdvice:
     return HandlerGitRefusalAdvice()
 
 
-def build_git_fetch_family() -> ProtocolGitFetchFamily:
-    """Resolve the Git node's fetch-family handler through its protocol."""
-    from omniclaude.nodes.node_git_effect.handlers.handler_git_fetch_family import (
-        HandlerGitFetchFamily,
-    )
-
-    return HandlerGitFetchFamily()
+build_git_fetch_family: Callable[[], ProtocolGitFetchFamily] = HandlerGitFetchFamily

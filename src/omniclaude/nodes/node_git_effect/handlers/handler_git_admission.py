@@ -160,6 +160,10 @@ from typing import Final
 from omniclaude.handlers import ruling_reread_rows as _rr
 from omniclaude.nodes.node_git_effect.container import container_git_admission
 from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
+    _SHELL_PROGRAMS,
+    with_wrapped_segments,
+)
+from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
     ASSIGNMENT as _ASSIGNMENT,
 )
 from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
@@ -173,9 +177,6 @@ from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import 
 )
 from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
     strip_wrappers as _strip_wrappers,
-)
-from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
-    with_wrapped_segments,
 )
 from omniclaude.nodes.node_git_effect.enums.enum_quote_kind import EnumQuoteKind
 from omniclaude.nodes.node_git_effect.models.model_git_admission import (
@@ -474,6 +475,31 @@ class _GitInvocation:
     #: separated two-token forms are folded in as `<flag>=<value>`.
     global_flags: tuple[str, ...] = ()
     directories: tuple[Word, ...] = ()
+
+
+def _parse_git_script(tokens: list[str]) -> _GitInvocation | None:
+    """Read a shell's git script operand, keeping Git's arguments and quoting."""
+    words = _strip_wrappers(tokens)
+    if not words or os.path.basename(words[0]) not in _SHELL_PROGRAMS:
+        return None
+    index = 1
+    while index < len(words) and words[index].startswith(("-", "+")):
+        option = words[index]
+        index += 1
+        if option in ("-", "--"):
+            break
+        if option.startswith("--"):
+            if option in ("--init-file", "--rcfile"):
+                index += 1
+            continue
+        # -c has its own segments, -s reads stdin and -n only checks syntax.
+        if option.startswith("-") and any(flag in option for flag in "csn"):
+            return None
+        if option.endswith(("o", "O")):
+            index += 1
+    if index >= len(words) or os.path.basename(words[index]) != "git":
+        return None
+    return _parse_git(words[index:])
 
 
 def _parse_git(tokens: list[str]) -> _GitInvocation | None:
@@ -1990,19 +2016,11 @@ def _history_cut_refusal(
 def _lane_fetch_refusal(
     invocation: _GitInvocation,
     policy: Policy,
-    payload_cwd: Path,
-    effective_cwd: Path,
-    cwd_known: bool,
     scope: Scope,
-    worktree_roots: tuple[Path, ...],
+    target: Path | None,
     environ: Mapping[str, str],
-    subagent: bool = False,
 ) -> Decision | None:
-    """The OMN-20495 refusal for one fetch-family call, or None to let it run.
-
-    ``subagent`` is a non-empty ``agent_id`` in the payload: a workflow
-    subagent carries neither the lane env nor, outside a worktree, a lane path.
-    """
+    """Check the remote of a lane call at its resolved Git directory."""
     subcommand = invocation.subcommand
     args = list(invocation.args)
     if subcommand == "remote":
@@ -2012,19 +2030,6 @@ def _lane_fetch_refusal(
         subcommand = "remote update"
         args = args[args.index("update") + 1 :]
     if any(environ.get(k) == v for k, v in policy.fetch_allow_env):
-        return None
-    lane, target = _lane_call_target(
-        invocation,
-        policy,
-        payload_cwd,
-        effective_cwd,
-        cwd_known,
-        scope,
-        worktree_roots,
-        environ,
-        subagent,
-    )
-    if not lane:
         return None
     family = container_git_admission.build_git_fetch_family()
 
@@ -2234,9 +2239,10 @@ def evaluate_bash_command(
                 made = _created_worktree(invocation, base, scope)
                 created.extend([made] if made else [])
         fetch_call = invocation or _parse_git(_drop_timeout(segment))
-        if fetch_call is not None:
+        history_call = fetch_call or _parse_git_script(segment)
+        if history_call is not None:
             lane, target = _lane_call_target(
-                fetch_call,
+                history_call,
                 policy,
                 cwd,
                 effective_cwd,
@@ -2247,7 +2253,7 @@ def evaluate_bash_command(
                 subagent,
             )
             cut_reason = _history_cut_refusal(
-                fetch_call,
+                history_call,
                 scope,
                 lane,
                 target,
@@ -2257,20 +2263,16 @@ def evaluate_bash_command(
             )
             if cut_reason:
                 return Decision(blocked=True, reason=cut_reason)
-        if fetch_call is not None and fetch_call.subcommand in policy.fetch_subcommands:
-            fetched = _lane_fetch_refusal(
-                fetch_call,
-                policy,
-                cwd,
-                effective_cwd,
-                cwd_known,
-                scope,
-                worktree_roots,
-                os.environ,
-                subagent,
-            )
-            if fetched is not None:
-                return fetched
+            if (
+                lane
+                and fetch_call is not None
+                and fetch_call.subcommand in policy.fetch_subcommands
+            ):
+                fetched = _lane_fetch_refusal(
+                    fetch_call, policy, scope, target, os.environ
+                )
+                if fetched is not None:
+                    return fetched
         if invocation is None:
             continue
         if invocation.subcommand not in policy.refused_subcommands:
