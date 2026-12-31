@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+---
+schema_version: "1.0.0"
+ticket_id: OMN-20436
+title: "The gh shim refuses lane PR-state reads and its refusal names only readers that exist"
+summary: >-
+  The shim behaviour is already on dev (omniclaude#2528, omniclaude#2530). This contract
+  binds the three criteria to the guard tests and changes no code. Shapes the shim allows
+  by later or earlier design, outside the refusal AC2 describes: the two cached harness
+  PR-link lookups, the declared exact-head check, and one check run's detail by id
+  (repos/<o>/<r>/check-runs/<id>, OMN-20911), which goes through the cached, budgeted gateway.
+delivers:
+  - AC1
+  - AC2
+  - AC3
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn20436-refusal-and-job-log
+    statement: A refused PR-state read names only local readers that exist, is logged, and a failing-job log read still passes.
+    acceptance:
+      - id: AC1
+        statement: "AC1: a refusal prints only reader commands that exist (pr_state_local.py --pr, the watcher state file, canonical clone git) and no drain_map flag -- falsifier: pytest tests/scripts/test_gh_pr_state_read_guard.py -k refusal in omniclaude"
+      - id: AC2
+        statement: "AC2: gh pr view, gh pr checks and gh api GET on pulls or check-runs are refused outside the watcher and the landing controller scripts, with a log row -- falsifier: pytest tests/scripts/test_gh_pr_state_read_guard.py in omniclaude"
+      - id: AC3
+        statement: "AC3: a failing-job log read (gh run view --log-failed and gh api actions/jobs/<id>/logs) passes the guard -- falsifier: pytest tests/scripts/test_gh_pr_state_read_guard.py -k job_log in omniclaude"
+evidence_requirements:
+  - kind: tests
+    description: The PR-state read guard tests pass at the head.
+    command: uv run pytest tests/scripts/test_gh_pr_state_read_guard.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn20436-ac1-refusal-text
+    description: The refusal names pr_state_local.py and canonical-clone git and no drain_map flag. A shim copy with a drain_map line added fails this selection.
+    source: manual
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_gh_pr_state_read_guard.py -q --no-cov -k refusal
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn20436-ac2-guarded-shapes
+    description: Guarded PR-state shapes are refused with a call-log row and the allowed callers pass. Shim copies that open gh pr checks or drop the log row fail this file.
+    source: manual
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_gh_pr_state_read_guard.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
+  - id: dod-omn20436-ac3-job-log
+    description: Failing-job log reads pass the guard. A shim copy that guards every gh run view fails this selection.
+    source: manual
+    binds_ac:
+      - AC3
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/scripts/test_gh_pr_state_read_guard.py -q --no-cov -k job_log
+        cwd: ${OMNI_HOME}/omniclaude
