@@ -175,7 +175,7 @@ PROMPT_PREVIEW_MAX_LENGTH: int = 100
 # These patterns are intentionally simple to avoid false negatives
 #
 # KNOWN FALSE POSITIVES (intentionally not matched):
-#   - Short passwords: "password=short" (less than 8 chars) - not matched to reduce  # pragma: allowlist secret
+#   - Short passwords: "password=short" (a plain word under 8 chars) - not matched to reduce  # pragma: allowlist secret
 #     false positives on common non-secret patterns like "password=placeholder"
 #   - URL parameters: "reset_password=true" - the boolean "true" is only 4 chars
 #     so it won't match the 8+ char requirement
@@ -198,32 +198,107 @@ PROMPT_PREVIEW_MAX_LENGTH: int = 100
 #
 # The same text as SECRET_PATTERNS in plugins/onex/hooks/lib/secret_redactor.py: the
 # hooks cannot afford this module's import. A test refuses a difference (OMN-19551).
-# Building blocks of the patterns below (OMN-19551).
-# A token starts at a word boundary, or right after a written \n, \r, \t or a
-# terminal colour code: those end in a letter and hide the boundary.
-_START = r"(?:\b|(?<=\\[nrt])|(?<=\dm))"
+# Building blocks of the patterns below (OMN-19551). Every repetition that can
+# start at many places is bounded: an unbounded one costs the square of the text.
+# A key starts where no letter or digit stands before it, or right after an escape
+# that ends in one: a written \n, \u0026 or \x1b, a percent code, a colour code.
+# Each pattern looks at its first letters before it asks for this: that is cheaper.
+_START = (
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[abfnrtv])|(?<=\\u[0-9A-Fa-f]{4})"
+    r"|(?<=\\x[0-9A-Fa-f]{2})|(?<=%[0-9A-Fa-f]{2})|(?<=\dm)|(?<=\[[mK]))"
+)
+_NOT_MASKED = r"(?!(?i:\*\*\*REDACTED\*\*\*|[\[(<]redacted))"
+# A shell reference: $DB_PASSWORD, ${db_password}, $(cat file).
+_NOT_SHELL = r"(?!\$\(|(?-i:\$(?:[A-Z_][A-Z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*(?::?[-+?])?\}))(?![^\s'\"\\;,)]))"
 # Not a credential, whatever its length: a value masked already, a dotted code
 # expression (settings.api_key), a call (get_password(), os.getenv(...)), or a
-# shell reference ($DB_PASSWORD, ${db_password}, $(cat file)).
+# shell reference.
 _NOT_CODE = (
-    r"(?!(?i:\*\*\*REDACTED\*\*\*|[\[(<]redacted))"
-    r"(?!(?-i:[a-z_]+(?:\.[a-z_]+)+)(?![A-Za-z0-9_.\-]))"
-    r"(?!(?-i:[A-Za-z_]+(?:\.[A-Za-z_]+)*\())"
-    r"(?!\$\(|(?-i:\$(?:[A-Z_][A-Z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\}))(?![^\s'\"\\;,)]))"
+    _NOT_MASKED + r"(?!(?-i:[a-z_]+(?:\.[a-z_]+)+)(?![A-Za-z0-9_.\-]))"
+    r"(?!(?-i:[A-Za-z_]+(?:\.[A-Za-z_]+)*\())" + _NOT_SHELL
 )
+# Words that stand for a value, a placeholder (<password>, {password}), and the
+# name of a variable that is itself called a password (KAFKA_SASL_PASSWORD).
+_NOT_WORD = (
+    r"(?!(?i:true|false|null|none|required|optional|string|str|bytes|bool)(?![\w\-]))"
+    r"(?![<{(\[]{1,2}[\w .|$\-]{0,64}[>})\]]{1,2}(?![^\s'\"\\,;)]))"
+    r"(?!(?i:(?=[a-z]*_)[a-z_]*passw(?:or)?d[a-z_]*)(?![^\s'\"\\,;)\]}]))"
+)
+# A name in code: a type, or an argument (password=password).
+_NOT_NAME = (
+    r"(?!(?-i:(?:Secret(?:Str|Bytes)|Optional|Union|Annotated|Final|Literal)\b))"
+    r"(?!(?-i:[a-z_]+[,)]+(?![^\s)])))"
+)
+_NOT_PATH = r"(?![~.]{0,2}/[\w.\-]{1,64}/)"
 # Shape floor: a digit, a special, or a lowercase-to-uppercase step.
-_SHAPED = r"(?=[^\s'\"]*(?:[0-9!@#$%^&*()+]|(?-i:[a-z][A-Z])))"
-# Eight characters or more, up to a blank or a quote (also a written \").
-_VALUE = r"(?:(?!\\+['\"])[^\s'\"]){8,}"
+_SHAPED = r"(?=[^\s'\"]{0,64}(?:[0-9!@#$%^&+]|(?-i:[a-z][A-Z])))"
+# One character of a value: up to a blank, a quote (also a written \"), or the
+# next setting of a query or a connection string.
+_CHAR = r"(?:(?!\\{1,16}['\"]|[&;][\w.\- ]{1,32}=)[^\s'\"])"
+# Between a label and its value; "::", "==" and "=>" are none.
+_SEP = r"[ \t]{0,64}(?::=|=(?![=>])|:(?!:))[ \t]{0,64}"
+_QUOTE = r"\\{0,8}['\"]"
+# A label is a whole name of 128 characters or less with a separator after it.
+_NAME = (
+    r"(?<![A-Za-z0-9_\-])(?=[A-Za-z0-9_\-]{2,128}\\{0,8}['\"]?[ \t]{0,64}[:=])"
+    r"[A-Za-z0-9_\-]{0,128}"
+)
+_PHRASE_ROOT = (
+    r"(?:password|passwd|passphrase|(?-i:(?<=_)P(?:ASS|WD))|(?:(?<=;)|(?<=; ))pwd)"
+)
+# "db_password: " says more than "password: ", which also starts a sentence.
+_LONGER = (
+    r"(?:(?<=[\w\-]password:[ \t])|(?<=[\w\-]passwd:[ \t])|(?<=[\w\-]passphrase:[ \t]))"
+)
+# The other secrets. A name that says count, file, id or the like holds none, and
+# a page or cancellation token is a position, not a key.
+_KEY_ROOT = (
+    r"(?<!page)(?<!page_)(?<!cancellation)(?<!cancellation_)"
+    r"(?<!continuation)(?<!continuation_)token"
+)
+_OTHER_ROOT = (
+    r"(?:(?:secret|credential|api[_-]?key|password|passwd"
+    r"|(?:private|encryption|signing|access|master|auth)[_-]?key"
+    r"|" + _KEY_ROOT + r")"
+    r"[A-Za-z0-9_]{0,32}(?<!tokens)(?<!file)(?<!path)(?<!name)(?<!type)(?<!_id)"
+    r"(?<!url)(?<!uri)(?<!hash)(?<!count)(?<!_at)"
+    r"|(?<![A-Za-z0-9])(?:auth|authorization|pass|pwd))"
+)
+_SCHEME = r"(?:(?:basic|bearer|token|digest|apikey)[ \t]{1,8})"
+# The shape of a key: 8 characters or more with a digit and a letter, or letters
+# whose case goes up and down. Not a date, an indexed name, or words with short
+# numbers (OMN-19551, omninode-dev-2, src/a1/b.py).
+_END = r"\s'\"`,;&<>|)}\]"
+_WORD = r"(?:[A-Za-z]{3,}\d{0,5}|[A-Za-z]{0,2}\d?|\d{1,5})"
+_KEY_VALUE = (
+    r"(?!\d{4}-\d\d-\d\d)(?![A-Za-z_][\w.]{0,100}[(\[])"
+    r"(?![~.]{0,2}/?(?:"
+    + _WORD
+    + r"[\-_./:@\\]){1,40}"
+    + _WORD
+    + r"(?:["
+    + _END
+    + r"]|\Z))"
+    r"(?:(?=[^" + _END + r"]{0,64}[0-9])(?=[^" + _END + r"]{0,64}[A-Za-z])"
+    r"|(?=[^" + _END + r"]{0,64}(?-i:[a-z][A-Z][a-z][A-Z])))"
+    r"(?:(?<=['\"])(?:(?!\\{1,16}['\"])[^\s'\"]){8,}"
+    r"|(?:(?!\\{1,16}['\"])[^" + _END + r"]){8,})"
+)
+# Flag and value as two strings of a list.
+_NEXT_ITEM = _QUOTE + r"[ \t]{0,8},\s{0,16}(?=" + _QUOTE + r")"
 # Between the lines of a private key: blanks, written newlines, and what a diff,
-# a quoted string list, a YAML block or a numbered listing puts there.
-_KEY_GAP = r"(?:\s|\\+[nrt]|[>|+\"',]|\d{1,6}(?=\t|\\t))"
+# a comment, a quoted string list, a YAML block, a numbered listing or a search
+# (file:12:) puts there.
+_KEY_GAP = (
+    r"(?:\s|\\+[nrt]|[>|+\"',#*\-]"
+    r"|(?:[\w./\-]{1,128}:)?\d{1,6}(?:[:|\u2192\-]|\\u2192|(?=\t|\\t)))"
+)
 
 _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # OpenAI, Anthropic (sk-ant-) and OpenRouter (sk-or-) API keys
     (
         re.compile(
-            _START + r"sk-(?:[a-z0-9]{20,}"
+            r"(?=sk-)" + _START + r"sk-(?:[a-z0-9]{20,}"
             r"|(?:ant|or|proj|svcacct|admin|none)-[a-z0-9_\-]{20,})",
             re.IGNORECASE,
         ),
@@ -231,52 +306,100 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     ),
     # AWS access key ids: long-lived, and temporary (upper case only, because
     # "asia" also starts ordinary region names)
-    (re.compile(_START + r"AKIA[A-Z0-9]{16}", re.IGNORECASE), "AKIA***REDACTED***"),
-    (re.compile(_START + r"ASIA[A-Z0-9]{16}\b"), "ASIA***REDACTED***"),
+    (
+        re.compile(r"(?=AKIA)" + _START + r"AKIA[A-Z0-9]{16}", re.IGNORECASE),
+        "AKIA***REDACTED***",
+    ),
+    (re.compile(r"(?=ASIA)" + _START + r"ASIA[A-Z0-9]{16}\b"), "ASIA***REDACTED***"),
     # GitHub tokens (personal, OAuth, user, server, refresh, fine-grained)
     (
         re.compile(
-            _START + r"gh([pousr])_[a-z0-9][a-z0-9._\-]{34,}[a-z0-9]", re.IGNORECASE
+            r"(?=gh[pousr]_)"
+            + _START
+            + r"gh([pousr])_[a-z0-9][a-z0-9._\-]{34,}[a-z0-9]",
+            re.IGNORECASE,
         ),
         r"gh\1_***REDACTED***",
     ),
     (
-        re.compile(_START + r"github_pat_[a-z0-9_]{36,}", re.IGNORECASE),
+        re.compile(
+            r"(?=github_)" + _START + r"github_pat_[a-z0-9_]{36,}", re.IGNORECASE
+        ),
         "ghpat_***REDACTED***",
     ),
     # Linear API keys, OAuth tokens and webhook secrets
     (
-        re.compile(_START + r"lin_(?:api|oauth|wh)_[a-z0-9]{32,}", re.IGNORECASE),
+        re.compile(
+            r"(?=lin_)" + _START + r"lin_(?:api|oauth|wh)_[a-z0-9]{32,}", re.IGNORECASE
+        ),
         "lin_***REDACTED***",
     ),
     # Webhook signing secrets (Stripe, Svix)
-    (re.compile(_START + r"whsec_[A-Za-z0-9+/=_\-]{24,}"), "whsec_***REDACTED***"),
+    (
+        re.compile(r"(?=whsec_)" + _START + r"whsec_[A-Za-z0-9+/=_\-]{24,}"),
+        "whsec_***REDACTED***",
+    ),
     # Slack tokens, app tokens and incoming webhook addresses
     (
         re.compile(
-            _START + r"(?:xox[a-z]-[a-z0-9%\-]{10,}|xapp-\d-[a-z0-9\-]{10,})",
+            r"(?=x)"
+            + _START
+            + r"(?:xox[a-z]-[a-z0-9%\-]{10,}|xapp-\d-[a-z0-9\-]{10,})",
             re.IGNORECASE,
         ),
         "xox*-***REDACTED***",
     ),
     (
-        re.compile(r"(hooks\.slack\.com/(?:services|workflows|triggers)/)[\w/\-]{20,}"),
+        re.compile(
+            r"(hooks\.slack\.com/(?:services|workflows|triggers)/"
+            r"|discord(?:app)?\.com/api/webhooks/)[\w/\-]{20,}"
+        ),
         r"\1***REDACTED***",
     ),
     # Stripe API keys (publishable, secret, and restricted)
     (
         re.compile(
-            _START + r"(?:sk|pk|rk)_(?:live|test)_[a-zA-Z0-9]{24,}", re.IGNORECASE
+            r"(?=[spr]k_)" + _START + r"(?:sk|pk|rk)_(?:live|test)_[a-zA-Z0-9]{24,}",
+            re.IGNORECASE,
         ),
         "stripe_***REDACTED***",
     ),
     # Google Cloud Platform API keys
-    (re.compile(_START + r"AIza[0-9A-Za-z\-_]{35}"), "AIza***REDACTED***"),
+    (
+        re.compile(r"(?=AIza)" + _START + r"AIza[0-9A-Za-z\-_]{35}"),
+        "AIza***REDACTED***",
+    ),
+    # Other providers whose keys have a fixed start. The shapes are those of
+    # omnimarket's handlers/prompt_screening/key_shapes.py (OMN-26620); a shape
+    # with no fixed start is not listed. Models: Groq, Perplexity, Replicate, xAI,
+    # NVIDIA, Google, Hopscotch, Fireworks, Hugging Face. Code and clouds: GitLab,
+    # npm, PyPI, Docker, Google login, DigitalOcean, Databricks, Vault, Supabase.
+    # Others: SendGrid, Shopify, Notion.
+    (
+        re.compile(
+            r"(?=[ADSdfghnprsuxy])"
+            + _START
+            + r"((?:gsk_|pplx-|r8_|xai-)(?=[A-Za-z0-9]{20})|nvapi-(?=[\w\-]{16})"
+            r"|AQ\.(?=[\w\-]{0,80}\d)(?=[\w\-]{20})"
+            r"|ub_live_(?=[\w\-]{0,80}\d)(?=[\w\-]{8})"
+            r"|fw_(?=[A-Za-z0-9]{0,80}\d)(?=[A-Za-z0-9]{16})"
+            r"|hf_(?=[a-z0-9]{0,80}[A-Z])(?=[A-Za-z0-9]{20})"
+            r"|(?:glpat-|dckr_pat_|ya29\.|hvs\.)(?=[\w\-]{20})|npm_(?=[A-Za-z0-9]{30})"
+            r"|pypi-(?=AgE[\w\-]{20})|do[opr]_v1_(?=[0-9a-f]{40})|dapi(?=[0-9a-f]{32})"
+            r"|sbp_(?=[0-9a-f]{40})|SG\.(?=[\w\-]{16,80}\.[\w\-]{16})"
+            r"|shp(?:at|ca|pa|ss)_(?=[0-9a-fA-F]{32})|ntn_(?=[A-Za-z0-9]{40}))"
+            r"[\w\-]+(?:\.[\w\-]+)*",
+            re.ASCII,
+        ),
+        r"\1***REDACTED***",
+    ),
     # JWT tokens. The header is bounded: unbounded, a long run of "eyJ-" costs
     # the square of its length.
     (
         re.compile(
-            _START + r"eyJ[a-zA-Z0-9_-]{0,2048}\.eyJ[a-zA-Z0-9_-]*\.[a-zA-Z0-9_-]*"
+            r"(?=eyJ)"
+            + _START
+            + r"eyJ[a-zA-Z0-9_-]{0,2048}\.eyJ[a-zA-Z0-9_-]*\.[a-zA-Z0-9_-]*"
         ),
         "jwt_***REDACTED***",
     ),
@@ -301,8 +424,7 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Bearer tokens
     (
         re.compile(
-            r"(Bearer\s+)(?!(?i:\*\*\*REDACTED\*\*\*|[\[(<]redacted))"
-            r"[a-zA-Z0-9._~+/=-]{20,}",
+            r"(Bearer\s+)" + _NOT_MASKED + r"[a-zA-Z0-9._~+/=-]{20,}",
             re.IGNORECASE,
         ),
         r"\1***REDACTED***",
@@ -310,105 +432,183 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Basic authorization headers: base64 of user:password
     (
         re.compile(
-            r"(Authorization\\*[\"']?\s*[:=]\s*\\*[\"']?Basic\s+)[a-z0-9+/=]{8,}",
+            r"(Authorization\\{0,8}[\"']?\s{0,8}[:=]\s{0,8}\\{0,8}[\"']?Basic\s{1,8})"
+            r"[a-z0-9+/=]{8,}",
             re.IGNORECASE,
         ),
         r"\1***REDACTED***",
     ),
-    # Password in URLs. Bounded to a URL authority -- no whitespace, `/`, `@`
-    # or quote inside the userinfo (OMN-15462 fix). The prior unbounded classes
-    # (`[^:]+` / `[^@]+`) matched "any later colon, any later @" across
-    # whitespace and newlines, so two ordinary lines of prose containing a
-    # URL, a later colon, and a later @dev/@main ref-pin were treated as one
-    # giant userinfo match. The user may be empty (redis://:pw@host).
+    # Password in URLs. Bounded to a URL authority -- no whitespace in the
+    # userinfo (OMN-15462 fix): the prior unbounded classes matched "any later
+    # colon, any later @" across lines of prose. The user may be empty
+    # (redis://:pw@host). A password may hold a quote between two characters,
+    # and an @ or / when another @ still follows before the next / or comma. A
+    # port is no password.
     (
         re.compile(
-            r"(://[^:/\s@\"']*:)(?!(?i:\*\*\*REDACTED\*\*\*|[\[(<]redacted))"
-            r"[^@/\s\"']+(@)"
+            r"(://[^:/\s@\"']{0,256}:)"
+            + _NOT_MASKED
+            + r"(?!\d{1,5}(?![\w@!#$%^&*+=.~\-]))"
+            r"(?:[^@/\s\"']|(?<=[^\\\s,:])[\"'](?=[\w!#$%^&*+=.~\-])"
+            r"|[@/](?=[^@/\s\"',]{1,64}@)){1,2048}(@)"
         ),
         r"\1***REDACTED***\2",
     ),
-    # Generic secret patterns in key=value format
+    # A password label (password, DB_PASSWORD, "dbPassword") and a quoted value:
+    # all of it goes, blanks and escaped quotes too, up to the
+    # closing quote; without one (a text cut off by a limit) up to a blank.
     (
         re.compile(
-            r"(\b(?:password|passwd|secret|token|api[_-]?key|auth"
-            r"|secret_?access_?key)"
-            # A quoted name takes a quoted value. Colon-space needs credential
-            # shape; '=' and tight ':' only need length. Separator whitespace
-            # cannot consume a newline.
-            r"(?:\\*['\"]\s*:\s*\\*['\"]" + _SHAPED + r"|\s*(?:=[ \t]*|:(?!\s)|:[ \t]+"
-            r"(?=['\"]?" + _SHAPED + r"))(?:\\*['\"])?))" + _NOT_CODE + _VALUE,
+            r"(" + _NAME + _PHRASE_ROOT + r"\\{0,8}['\"]?" + _SEP + r"(?P<e>\\{0,8})"
+            r"(?P<q>['\"]))"
+            + _NOT_MASKED
+            + _NOT_SHELL
+            + _NOT_WORD
+            + r"(?:(?:(?!(?<!\\)(?P=e)(?P=q))[^\n]){4,1024}(?=(?P=e)(?P=q))|"
+            + _CHAR
+            + r"{4,})",
             re.IGNORECASE,
         ),
         r"\1***REDACTED***",
     ),
-    # Password under a longer name (DB_PASSWORD=...) or a quoted one, with any
-    # character in it.
+    # A password label and a bare value. Behind "=" or a tight ":" length alone is
+    # enough (8), otherwise and for 4 to 7 characters it must have a shape.
     (
         re.compile(
-            r"((?<![A-Za-z0-9_\-])[A-Za-z0-9_\-]*(?:password|passwd|passphrase)"
-            r"(?:\\*['\"]\s*[:=]\s*\\*['\"]"
-            r"|\s*[:=][ \t]*(?:\\*['\"])?" + _SHAPED + r"))"
-            r"(?!(?:true|false|null|none)\b)" + _NOT_CODE + _VALUE,
-            re.IGNORECASE,
-        ),
-        r"\1***REDACTED***",
-    ),
-    # Command-line flags: --password VALUE, --api-key VALUE
-    (
-        re.compile(
-            r"((?<![\w-])--(?:[a-z0-9]+-)*(?:password|passwd|token|secret|api-?key)"
-            r"[ \t]+['\"]?)" + _NOT_CODE + _SHAPED + _VALUE,
-            re.IGNORECASE,
-        ),
-        r"\1***REDACTED***",
-    ),
-    # Secret-bearing key NAMES with no word boundary before the label root
-    # (OMN-16277): JSON/map/env keys like "clientSecret", "client_secret",
-    # "dbApiKey" are not caught by the \b-anchored pattern above -- \b never
-    # fires between "client" and "Secret" in camelCase (both are word
-    # characters), so a `kubectl -o json`/jsonpath dump of a k8s Secret
-    # object (2026-08-19 morning incident) passed through untouched. This
-    # pattern anchors on KEY SHAPE instead: an identifier ending in one of
-    # the label roots, immediately followed (optionally quoted) by `:`/`=`
-    # and a token-shaped value with no embedded whitespace. Deliberately
-    # broader than a word-boundary match. Plural 'tokens' keys represent
-    # counts, and lowercase dotted values represent code attributes.
-    (
-        re.compile(
-            r"((?<![A-Za-z0-9_])[A-Za-z0-9_]+(?:secret|token|passwd|password|"
-            r"apikey|api_key|credential)[A-Za-z0-9_]{0,64}(?<!tokens)"
-            r"(?:\\*['\"])?\s*[:=][ \t]*(?:\\*['\"])?)"
+            r"("
+            + _NAME
+            + _PHRASE_ROOT
+            + _SEP
+            + r")"
             + _NOT_CODE
-            + r"[A-Za-z0-9+/=_.\-]{8,}",
+            + _NOT_WORD
+            + _NOT_NAME
+            + _NOT_PATH
+            + r"(?:(?:(?<=[:=])|(?<==[ \t])|"
+            + _LONGER
+            + r")"
+            + _CHAR
+            + r"{8,}"
+            r"|" + _SHAPED + _CHAR + r"{4,})",
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # Any other secret label (token, secret, api_key, auth, "clientSecret",
+    # SECRET_KEY) and a value with the shape of a key. The label is a whole name
+    # that holds one of the roots, so "clientSecret" counts (OMN-16277).
+    (
+        re.compile(
+            r"("
+            + _NAME
+            + _OTHER_ROOT
+            + r"\\{0,8}['\"]?"
+            + _SEP
+            + r"(?:"
+            + _QUOTE
+            + r")?"
+            + _SCHEME
+            + r"?)"
+            + _NOT_CODE
+            + _KEY_VALUE,
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # secret=, token= and api_key= right before the value or its quote: length
+    # alone, unless the value is a name in code.
+    (
+        re.compile(
+            r"("
+            + _NAME
+            + r"(?:secret|"
+            + _KEY_ROOT
+            + r"|api[_-]?key|secret_?access_?key)\\{0,8}['\"]?"
+            r"[ \t]{0,64}=(?![=>])(?:[ \t]{0,64}"
+            + _QUOTE
+            + r")?)"
+            + _NOT_CODE
+            + _NOT_WORD
+            + _NOT_NAME
+            + r"(?!(?i:[a-z]+(?:_[a-z]+)+|[a-z_]+(?:\.[a-z_]+){2,})(?![^\s'\"\\,;)\]}]))"
+            r"(?!\{?[A-Za-z_][\w.]{0,100}[\[(}])" + _CHAR + r"{8,}",
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # A password on a command line: --db-password X, also as two strings of a
+    # list, curl -u user:X, sshpass -p X, docker login -p X.
+    (
+        re.compile(
+            r"((?<![\w\-])(?:--(?:[a-z0-9]{1,32}-){0,4}(?:password|passwd|passphrase)"
+            r"(?:[ \t]{1,16}|" + _NEXT_ITEM + r")(?=\\{0,8}['\"]?" + _SHAPED + r")"
+            r"|curl\b[^\n|;]{0,160}?\s(?:-u[ \t]{1,4}|--user[ \t=]{1,4})\\{0,8}['\"]?"
+            r"[^\s:'\"]{1,64}:|sshpass[ \t]{1,8}-p[ \t]{0,8}"
+            r"|docker[ \t]{1,8}login\b[^\n|;]{0,160}?\s-p[ \t]{1,8})\\{0,8}['\"]?)(?!-)"
+            + _NOT_CODE
+            + _NOT_WORD
+            + _CHAR
+            + r"{4,}",
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # Command-line flags: --token VALUE, --api-key VALUE
+    (
+        re.compile(
+            r"((?<![\w\-])--(?:[a-z0-9]{1,32}-){0,4}(?:token|secret|api-?key)"
+            r"(?:[ \t]{1,16}|"
+            + _NEXT_ITEM
+            + r")\\{0,8}['\"]?)(?!-)"
+            + _NOT_CODE
+            + _KEY_VALUE,
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # A Kubernetes env entry: the label is the value of "name".
+    (
+        re.compile(
+            r"(\bname\\{0,8}['\"]?[ \t]{0,8}:[ \t]{0,8}\\{0,8}['\"]?[\w.\-]{0,64}"
+            r"(?:password|passwd|passphrase|secret|token|api[_-]?key|_pass|_pwd)"
+            r"\\{0,8}['\"]?,?(?:\s|\\{1,8}n){0,64}\\{0,8}['\"]?value\\{0,8}['\"]?"
+            r"[ \t]{0,8}:[ \t]{0,8}\\{0,8}['\"]?)"
+            + _NOT_CODE
+            + _NOT_WORD
+            + _NOT_PATH
+            + _SHAPED
+            + _CHAR
+            + r"{4,}",
             re.IGNORECASE,
         ),
         r"\1***REDACTED***",
     ),
     # Prose-form credential mentions (OMN-15062): catches free-text agent
     # report language like "the Postgres password is <token>" or
-    # "credential: `<token>`" that the strict key=value pattern above misses
-    # because there is no literal "=" or ":" immediately before the value in
-    # some phrasings, or the value is wrapped in backticks/quotes with
-    # intervening words ("password for the db is"). Still requires a label
-    # word within a few tokens of the value -- a bare unlabeled high-entropy
-    # string is not caught.
+    # "credential: `<token>`". Requires a label word within a few tokens of the
+    # value -- a bare unlabeled high-entropy string is not caught.
+    # OMN-18827: the value must be VALUE-SHAPED, not merely long: a digit, a
+    # special, or a lowercase-to-uppercase step, on top of the 10-character floor.
+    # An ordinary hyphenated English word ("fail-closed", "rotation-pending")
+    # carries none of the three. Behind any label but a password it must have the
+    # shape of a key: "the secret name was changed to omninode-dev-2" stays.
     (
         re.compile(
-            # The LABEL half is case-insensitive. The VALUE half deliberately
-            # is not: the mixed-case branch of the shape floor below needs
-            # real case, and a module-level re.IGNORECASE would make
-            # ``[a-z][A-Z]`` match any two letters and nullify it.
-            r"((?i:\b(?:password|passwd|secret|credential|api[_ ]?key|token)\b"
-            r"(?:\s+\S+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)" + _NOT_CODE +
-            # OMN-18827: the value must be VALUE-SHAPED, not merely long.
-            # Same charset and the same 10-character floor as before, plus a
-            # shape floor -- the token must carry a digit, a non-word special,
-            # or a lowercase-to-uppercase transition. An ordinary hyphenated
-            # English word ("fail-closed", "rotation-pending") carries none of
-            # the three, and was being redacted out of ordinary prose.
-            r"(?=[A-Za-z0-9!@#$%^&*()_+\-.]*(?:[0-9!@#$%^&*()+]|[a-z][A-Z]))"
+            r"((?i:\b(?:password|passwd|passphrase)\b"
+            r"(?:\s+[^\s=]+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
+            + _NOT_CODE
+            + r"(?=[A-Za-z0-9!@#$%^&*()_+\-.]*(?:[0-9!@#$%^&*()+]|[a-z][A-Z]))"
             r"([A-Za-z0-9!@#$%^&*()_+\-.]{10,})"
+        ),
+        r"\1***REDACTED***",
+    ),
+    (
+        re.compile(
+            r"((?i:\b(?:secret|credential|api[_ ]?key|token)\b"
+            r"(?:\s+[^\s=]+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
+            + _NOT_CODE
+            + r"(?=[A-Za-z0-9!@#$%^&*()_+\-.]{10})"
+            + _KEY_VALUE
         ),
         r"\1***REDACTED***",
     ),

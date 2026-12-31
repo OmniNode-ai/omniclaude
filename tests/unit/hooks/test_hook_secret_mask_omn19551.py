@@ -14,7 +14,11 @@ The failures these tests catch, each seen on the code before the change:
 3. a private key loses only its header line and its body is queued (AC6c);
 4. the mask rewrites text that holds no key (AC6d);
 5. a fault in the mask lets the event through, or prints the value (AC6e);
-6. a long text makes the mask run past the hook's time budget (AC6g).
+6. a long text makes the mask run past the hook's time budget (AC6g);
+7. a private key passes because each of its lines is a string of its own, as in the
+   ``structuredPatch`` of an Edit or a Write result;
+8. a name, a type, a path or a word in ordinary code is masked because it stands
+   behind a label such as ``token`` or ``authorization``.
 
 Every planted value is made up and put together from parts, so no key-shaped literal
 sits in this file.
@@ -46,6 +50,7 @@ import hook_emit_append as appender  # noqa: E402
 import hook_emit_bounded as bounded  # noqa: E402
 import hook_emit_health as health  # noqa: E402
 import hook_emit_journal as journal  # noqa: E402
+import hook_lane_attribution  # noqa: E402
 import secret_redactor  # noqa: E402
 
 from omniclaude.hooks import schemas  # noqa: E402
@@ -80,6 +85,27 @@ KEYS = {
     "slack_bot": "xo" + "xb-" + "123456789012-" + _AN[:24],
     "slack_app": "xa" + "pp-1-" + "A0123456789-" + _AN[:40],
     "google": "AI" + "za" + _AN[:35],
+    "google_ai_studio": "A" + "Q." + _AN[:50],
+    "google_login": "ya" + "29." + _AN[:60],
+    "groq": "gs" + "k_" + _AN[:52],
+    "xai": "xa" + "i-" + _AN[:80],
+    "perplexity": "pp" + "lx-" + _AN[:48],
+    "replicate": "r" + "8_" + _AN[:37],
+    "nvidia": "nv" + "api-" + _AN[:64],
+    "fireworks": "f" + "w_" + _AN[:24],
+    "hugging_face": "h" + "f_" + _AN[:34],
+    "hopscotch": "ub" + "_live_" + _AN[:32],
+    "gitlab": "gl" + "pat-" + _AN[:20],
+    "npm": "np" + "m_" + _AN[:36],
+    "pypi": "py" + "pi-AgE" + _AN[:80],
+    "docker": "dck" + "r_pat_" + _AN[:27],
+    "digitalocean": "do" + "p_v1_" + "0a" * 32,
+    "databricks": "da" + "pi" + "0a1b2c3d" * 4,
+    "vault": "hv" + "s." + _AN[:24],
+    "supabase": "sb" + "p_" + "0a1b2c3d" * 5,
+    "sendgrid": "S" + "G." + _AN[:22] + "." + _AN[:43],
+    "shopify": "sh" + "pat_" + "0a1b2c3d" * 4,
+    "notion": "nt" + "n_" + _AN[:46],
 }
 
 #: ``name -> (text, the part that must not survive)``: values known by their label.
@@ -101,6 +127,44 @@ LABELLED = {
         _AN[:32],
     ),
     "api_key_header": ("curl -H 'x-api-key: " + _AN[:32] + "'", _AN[:32]),
+}
+
+
+#: More labelled forms, each seen to leak in the review of the first version.
+_P2 = "Tr0ub4dor" + "Zebra99"
+_SHORT_PW = "Ab3" + "$xY7"
+_WORDS_PW = "Corr3ct horse " + "battery staple"
+LABELLED |= {
+    "short_env": (f"DB_PASSWORD={_SHORT_PW}", _SHORT_PW),
+    "short_json": (f'x {{"password": "{_SHORT_PW}"}}', _SHORT_PW),
+    "secret_key_env": (f"SECRET_KEY={_P2}", _P2),
+    "secret_key_json": (f'x {{"secretKey": "{_P2}"}}', _P2),
+    "private_key_name": (f'x {{"private_key": "{_P2}"}}', _P2),
+    "encryption_key": (f"ENCRYPTION_KEY={_P2}", _P2),
+    "mysql_pwd": (f"MYSQL_PWD={_P2}", _P2),
+    "db_pass": (f"DB_PASS={_P2}", _P2),
+    "connection_string": (f"Server=x;Uid=sa;Pwd={_P2};Encrypt=yes", _P2),
+    "curl_user": (f"curl -s -u admin:{_P2} https://x", _P2),
+    "curl_user_long": (f"curl --user 'admin:{_P2}' https://x", _P2),
+    "sshpass": (f"sshpass -p {_P2} ssh x", _P2),
+    "docker_login": (f"docker login -u me -p {_P2} ghcr.io", _P2),
+    "passphrase_flag": (f"gpg --passphrase {_P2} -d x", _P2),
+    "flag_in_a_list": (f'x ["--password", "{_P2}"]', _P2),
+    "kubernetes_json": (f'x {{"name": "DB_PASSWORD", "value": "{_P2}"}}', _P2),
+    "kubernetes_yaml": (f"- name: DB_PASSWORD\n  value: {_P2}", _P2),
+    "blanks_json": (f'x {{"password": "{_WORDS_PW}"}}', "battery staple"),
+    "blanks_env": (f'export DB_PASSWORD="{_WORDS_PW}"', "battery staple"),
+    "quote_inside": (f"password='{_P2}\"tailTail9'", "tailTail9"),
+    "quote_inside_json": (f'x {{"password": "{_P2}\\"tailTail9"}}', "tailTail9"),
+    "quote_never_closed": (f'x {{"password": "{_P2}', _P2),
+    "very_long": (f"password='{_P2 * 200}'", _P2),
+    "url_very_long": (f"https://x:{_P2 * 60}@h/x", _P2),
+    "url_at": (f"postgres://u:Ab3@{_P2}@h/db", _P2),
+    "url_slash": (f"postgres://u:ab/{_P2}@h/db", _P2),
+    "url_quote": (f"postgres://u:ab'{_P2}@h/db", _P2),
+    "name_and_plain_word": (f"db_password: {_PLAIN_PW}", _PLAIN_PW),
+    "comma_inside": (f"password=abc,{_P2}", _P2),
+    "authorization_scheme": (f"Authorization: token {_P2}", _P2),
 }
 
 
@@ -288,6 +352,18 @@ def test_no_key_or_password_reaches_the_queue_or_the_cloud_queue(
     # Values whose only label is the name of the field that holds them.
     field_password, field_token = "tr0ub4dor" + "Fieldpw", "Field" + "Tok3n" + _AN[:20]
     structured = {"password": field_password, "auth": {"access_token": field_token}}
+    # Labels that only a parsed value shows: a flag and its value, a name and its
+    # value, a header and its value, a list or dict under a password.
+    parsed = {
+        "argv": ["mysql", "--password", _P2 + "a1"],
+        "env": [{"name": "DB_PASSWORD", "value": _P2 + "a2"}],
+        "headers": [["Authorization", "Basic " + _P2 + "a3"]],
+        "passwords": [_P2 + "a4"],
+        "password_of": {"db_password": {"value": _P2 + "a5"}},
+        "secretKey": _P2 + "a6",
+        "old_password": "stapler battery",
+    }
+    structured |= parsed
     scripts, events, contents = _SURFACES[surface]
 
     for script in scripts:
@@ -301,6 +377,8 @@ def test_no_key_or_password_reaches_the_queue_or_the_cloud_queue(
     )
     if surface in ("tool_input", "tool_result"):
         planted |= {"field_password": field_password, "field_token": field_token}
+        planted |= {f"parsed_{n}": f"{_P2}a{n}" for n in range(1, 7)}
+        planted["parsed_plain_words"] = "stapler battery"
     spool = journal.cloud_spool_dir(jdir)
     for place in (jdir, spool, jdir.parent):
         found = _text(place)
@@ -321,8 +399,30 @@ def test_no_key_or_password_reaches_the_queue_or_the_cloud_queue(
         "({})",
         "x={};",
         '{{"k":"{}"}}',
+        "\x1b[01;31m\x1b[K{}\x1b[m\x1b[K",
+        "\x1b[m{}",
+        "\\u0026{}",
+        "\\x27{}",
+        "\\f{}",
+        "https://x/y?u=a%3D{}",
+        "my_{}",
     ],
-    ids=["bare", "sentence", "written_newline", "colour", "brackets", "shell", "json"],
+    ids=[
+        "bare",
+        "sentence",
+        "written_newline",
+        "colour",
+        "brackets",
+        "shell",
+        "json",
+        "grep_colour",
+        "colour_reset",
+        "written_unicode",
+        "written_hex",
+        "written_formfeed",
+        "percent_code",
+        "underscore",
+    ],
 )
 def test_each_key_type_is_masked_in_each_setting(name: str, around: str) -> None:
     """A written newline or a colour code ends in a letter and hides a word boundary."""
@@ -410,6 +510,15 @@ def test_a_key_at_the_cut_of_an_agent_description_leaves_no_piece(
     assert KEYS["linear"][:12] not in found
 
 
+def test_a_key_at_the_cut_of_an_agent_name_leaves_no_piece(tmp_path: Path) -> None:
+    transcript = tmp_path / "agent-a1.jsonl"
+    name = "m" * (hook_lane_attribution._LANE_NAME_CHARS - 21) + " " + KEYS["linear"]
+    transcript.with_name("agent-a1.meta.json").write_text(json.dumps({"name": name}))
+    lane = hook_lane_attribution.sidecar_lane_name(str(transcript), SESSION, "a1")
+    assert lane.startswith("m" * 90), "control: the sidecar was read"
+    assert KEYS["linear"][:12] not in lane
+
+
 # ---------------------------------------------------------------------------
 # AC6b -- a key across a chunk border
 # ---------------------------------------------------------------------------
@@ -467,7 +576,20 @@ def test_a_piece_of_a_masked_text_is_not_masked_again(jdir: Path, before: int) -
 @pytest.mark.parametrize("kind", ["RSA ", "", "OPENSSH ", "EC ", "ENCRYPTED "])
 @pytest.mark.parametrize(
     "newline",
-    ["\n", "\r\n", "\\n", "\\\\n", "\n    ", '\\n"\n"', "\n+", "\n   12\t"],
+    [
+        "\n",
+        "\r\n",
+        "\\n",
+        "\\\\n",
+        "\n    ",
+        '\\n"\n"',
+        "\n+",
+        "\n   12\t",
+        "\n-",
+        "\n# ",
+        "\nkeys/k.pem:12:",
+        "\n    12\u2192",
+    ],
     ids=[
         "real",
         "crlf",
@@ -477,6 +599,10 @@ def test_a_piece_of_a_masked_text_is_not_masked_again(jdir: Path, before: int) -
         "strings",
         "diff",
         "numbered",
+        "diff_removed",
+        "comment",
+        "search",
+        "arrow",
     ],
 )
 def test_the_whole_private_key_body_is_masked(
@@ -490,6 +616,73 @@ def test_the_whole_private_key_body_is_masked(
     assert [line for line in _pem_body() if line in content] == []
     assert content.startswith(CONTROL)
     assert content.endswith("\n\nThe text after.")
+
+
+def _patch(prefix: str) -> dict[str, Any]:
+    lines = [prefix + line for line in _pem("\n").split("\n")]
+    after = [prefix + "", prefix + "the end"]
+    counts = {"oldStart": 1, "oldLines": 0, "newStart": 1, "newLines": len(lines)}
+    return counts | {"lines": [" " + CONTROL, *lines, *after]}
+
+
+def _file_result(tool: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The input and the result of an Edit and of a Write, as Claude Code sends them."""
+    where = "/work/keys/server.pem"
+    if tool == "Edit":
+        # The key was there before: it stands in the patch and in originalFile.
+        original = f"{CONTROL}\n{_pem(chr(10))}\n\nthe end\n"
+        change = {"file_path": where, "old_string": "x", "new_string": "y"}
+        return change, {
+            "filePath": where,
+            "oldString": "x",
+            "newString": "y",
+            "originalFile": original,
+            "structuredPatch": [_patch(" ")],
+            "userModified": False,
+            "replaceAll": False,
+        }
+    content = f"{CONTROL}\n{_pem(chr(10))}\n\nthe end\n"
+    return {"file_path": where, "content": content}, {
+        "type": "update",
+        "filePath": where,
+        "content": content,
+        "structuredPatch": [_patch("+")],
+        "originalFile": "x\n",
+    }
+
+
+@pytest.mark.parametrize("tool", ["Edit", "Write"])
+def test_a_private_key_in_the_lines_of_a_file_result_never_reaches_a_queue(
+    tool: str, jdir: Path
+) -> None:
+    """``structuredPatch`` holds one string for each line: no string holds a whole key."""
+    tool_input, response = _file_result(tool)
+    hook = _stdin("tool_result", "", {}) | {"tool_name": tool}
+    hook |= {"tool_input": tool_input, "tool_response": response}
+    for script in _SURFACES["tool_result"][0]:
+        _run_script(script, hook, jdir)
+    _wait_for(jdir, 1, 2)
+    for place in (jdir, journal.cloud_spool_dir(jdir), jdir.parent):
+        found = _text(place)
+        assert CONTROL in found, f"control: nothing was searched in {place}"
+        assert "the end" in found
+        assert [line for line in _pem_body() if line in found] == [], place.name
+
+
+@pytest.mark.parametrize("prefix", [" ", "+", "-", ""])
+@pytest.mark.parametrize("footer", [True, False], ids=["whole", "cut_off"])
+def test_a_list_keeps_its_length_and_its_other_lines(prefix: str, footer: bool) -> None:
+    key = [prefix + line for line in _pem("\n", footer=footer).split("\n")]
+    before, after = [" first", 7, None], [prefix, prefix + "plain words", {"a": "b"}]
+    masked = secret_redactor.mask_secret_values([*before, *key, *after])
+    assert len(masked) == len(before) + len(key) + len(after)
+    assert masked[:3] == before
+    assert masked[-3:] == after
+    assert masked[3:-3] == [
+        prefix + MARK,
+        *[MARK] * (len(key) - 1),
+    ]
+    assert [line for line in _pem_body() if line in json.dumps(masked)] == []
 
 
 def test_a_private_key_header_alone_does_not_eat_the_document(jdir: Path) -> None:
@@ -525,6 +718,52 @@ _ORDINARY = {
     "region": "ASIAPACIFICREGIONALTEAMNAME and asia-south1-docker.pkg.dev/x/y",
     "deep_brackets": "[" * 200_000,
 }
+
+
+#: Code and prose behind a token, auth or credential label, each changed by the first
+#: version: none of it is a key.
+_ORDINARY |= {
+    "code_count": "self._token_count = context_size_bytes\nn = usage.token_total",
+    "code_budget": "max_token_budget: int = DEFAULT_TOKEN_BUDGET",
+    "code_type": "access_token: str\n_token_verifier: TokenVerifier | None = None",
+    "code_name": "_credential_source = credential_source\nauth = oauth2_session",
+    "code_argument": "f(token=token, api_key=api_key, password=password)\n",
+    "code_client": "_secret_client: SecretClient\ndb_password: SecretStr",
+    "token_file": "export ONEX_TOKEN_FILE=/home/u/.config/onex/token1",
+    "token_path": "token: src/a1/b.py, secret_file=/run/secrets/db-1/token",
+    "secret_name": "secret_name=omninode-dev-runtime2 token_type: bearer_token_v2",
+    "page_token": '{"nextPageToken": "CAUQAA2x9Zq7Xw4Kp9", "page_token": "2"}',
+    "cancellation": f"cancellation_token={SESSION}",
+    "budget_prose": "the token budget is 5000, then the token limit is 1_000_000_000",
+    "ticket": "token: OMN-19551, credential: omninode-dev-2, auth: oauth2-login",
+    "authorization": '{"authorization": "operator said yes at 18:07"}',
+    "authorization_text": "authorization: required, or authorization: 2026-12-31T18:07Z",
+    "shell_pwd": "PWD=/home/u/work2/x\nOLDPWD=/home/u/Work3/y",
+    "url_port": "http://localhost:3000/a@b, https://h:8443?m=a@b, git@github.com:Omni/x.git",
+    "url_list": '["http://localhost:3000","a@b.c","http://h:80\',\'x@y"]',
+    "dashes": "- a\n- b\n# c\nfile:12: d\n--password-stdin and --token-file /a/b1",
+}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"authorization": "operator said yes at 18:07"},
+        {"authorization": "required"},
+        {"token": "OMN-19551"},
+        {"auth": "oauth2-login"},
+        {"secret": "secret_redactor.py"},
+        {"cancellation_token": SESSION},
+        {"nextPageToken": "CAUQAA2x9Zq7Xw4Kp9"},
+        {"argv": ["--token-file", "/home/u/.config/onex/token1", "--password"]},
+        {"required": ["password", "username1"]},
+        {"password": {"type": "string", "description": "The password of step 2"}},
+        {"name": "retries", "value": "Tr0ub4dor"},
+    ],
+    ids=lambda v: next(iter(v)),
+)
+def test_a_field_that_holds_no_key_is_left_alone(value: dict[str, Any]) -> None:
+    assert secret_redactor.mask_secret_values(value) == value
 
 
 @pytest.mark.parametrize("name", sorted(_ORDINARY))
@@ -678,6 +917,16 @@ def _long_texts() -> dict[str, str]:
         "header_then_base64": header + fill("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo"),
         "headers": fill(header + " "),
         "brackets": "[" * _MB,
+        # Each cost the square of its length in the first version.
+        "backslashes_after_a_label": "password=" + "\\" * _MB,
+        "backslashes": "\\" * _MB,
+        "labels_with_equals": fill("passphrase="),
+        "labels_with_colon": fill("passphrase:"),
+        "labels_after_a_slash": fill("a/passphrase="),
+        "name_of_labels": fill("a_token_secret_password_"),
+        "curl": fill("curl "),
+        "quoted_labels": fill("password='x "),
+        "key_starts_mixed": fill("eyJ-AQ.gsk_-SG."),
     }
 
 
@@ -688,8 +937,19 @@ def test_one_megabyte_is_masked_well_inside_the_hook_budget(name: str) -> None:
     secret_redactor.mask_secret_values({"tool_response": {"stdout": text}})
     spent = time.process_time() - start
     print(f"AC6g {name}: {spent:.2f}s")
-    # A tenth of the budget: one capture masks a text at most a few times.
-    assert spent < bounded.DEFAULT_BUDGET_S / 10
+    # One capture masks a text at most a few times.
+    assert spent < 5
+
+
+@pytest.mark.parametrize("name", sorted(_long_texts()))
+def test_a_long_tool_output_is_masked_while_the_user_waits(name: str) -> None:
+    """The guard on tool output runs the same patterns before the user sees the output."""
+    text = _long_texts()[name][:100_000]
+    start = time.process_time()
+    secret_redactor.redact_secrets_with_count(text)
+    spent = time.process_time() - start
+    print(f"100 KB {name}: {spent:.3f}s")
+    assert spent < 0.5
 
 
 def test_a_one_megabyte_tool_result_is_captured_inside_the_hook_budget(

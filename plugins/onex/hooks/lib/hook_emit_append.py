@@ -28,6 +28,8 @@ import hook_lane_attribution as lane_attribution  # noqa: E402
 import hook_turn_id  # noqa: E402
 from secret_redactor import mask_secret_values  # noqa: E402
 
+lane_attribution.mask_name = mask_secret_values
+
 # OMN-17427: the stdlib handler that owns developer-principal admission. A
 # missing file (a plugin tree without src/) falls back to the installed package.
 _HANDLER = "handlers/handler_hook_local_bus_publish.py"

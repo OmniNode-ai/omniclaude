@@ -20,8 +20,10 @@ change that brings a scrub, a content hash or a redaction field back:
 The operator's yes of 2026-12-31 (group DM) changes the ruling for keys and passwords only
 (OMN-19551): they are masked on the machine before the local queue. So this guard now also
 RUNS the shipped producers and the appender on a text with keys in it, one across a chunk
-border, and refuses a record that still holds a key, and one that differs from the text in
-anything but the masked keys: a cut, a hash or any other redaction.
+border, and refuses a record that still holds a key in any field, and one that differs from
+the text in anything but the masked keys: a cut, a hash or any other redaction. It also
+refuses a way around the mask: a queue write outside ``append_event``, a field excepted from
+the mask, and a switch or a size limit in it.
 
 Every static check takes source text, so each one has a negative control: the same check run on
 a copy of the real source with the forbidden thing added must report it. The positive
@@ -287,6 +289,8 @@ _ORDINARY = (
     "mail ops@example.com, call +49 30 1234567, host 192.0.2.10, docs/x.py:12, "
     "commit 2127ff44627053d14b9266680a33c244fa62ad0e, id " + _SESSION
 )
+#: Longer than any cut somebody may add, shorter than one chunk.
+_LONG = " ".join(f"word{i}" for i in range(4000))
 
 _PROBE = """
 import json, sys
@@ -306,10 +310,12 @@ topic = content.content_topic(chunk)
 chunk_chars = chunk.load_contract().topics[topic].content_policy.chunk_chars
 text = "a" * (chunk_chars - 20) + " " + given["text"]
 call = {"session_id": session, "tool_name": "Bash", "tool_use_id": "toolu_01GUARD",
-        "tool_input": {"command": given["text"]}}
+        "tool_input": {"command": given["text"], "email": "ops@example.com"}}
 content.capture({"session_id": session, "prompt": text}, kind="prompt", journal_dir=jdir)
 content.capture(call, kind="tool", journal_dir=jdir)
 claude.capture({**call, "hook_event_name": "PreToolUse"}, journal_dir=jdir)
+claude.capture({"session_id": session, "hook_event_name": "UserPromptSubmit",
+                "prompt": given["text"]}, journal_dir=jdir)
 appender.main(["--event-type", "tool.executed", "--journal-dir", str(jdir),
                "--payload", json.dumps({"session_id": session, "note": given["text"]})])
 json.dump({"text": text, "records": [
@@ -318,12 +324,24 @@ json.dump({"text": text, "records": [
 """
 
 
+def _strings(value: object, where: str) -> list[tuple[str, str]]:
+    """Every string in ``value``, a dict name too, with the path that leads to it."""
+    if isinstance(value, dict):
+        found = [(where, k) for k in value if isinstance(k, str)]
+        return found + [
+            s for k, v in value.items() for s in _strings(v, f"{where}.{k}")
+        ]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v, where)]
+    return [(where, value)] if isinstance(value, str) else []
+
+
 def pipeline_findings(lib: Path, state: Path) -> tuple[list[str], int]:
     """Run ``lib``'s producers; say what is not the text with only its key masked."""
     jdir = state / "hook_emit_journal"
     jdir.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ONEX_", "OMNI"))}
-    given = f"{_KEY} then {_ORDINARY}"
+    given = f"{_KEY} then {_ORDINARY} {_LONG}"
     done = subprocess.run(
         [sys.executable, "-c", _PROBE, str(lib), str(jdir)],
         input=json.dumps({"session_id": _SESSION, "text": given}),
@@ -340,20 +358,22 @@ def pipeline_findings(lib: Path, state: Path) -> tuple[list[str], int]:
     tool = [r for r in records if r.get("content_kind") == "tool_input"]
     events = [r for r in records if r["type"] == "hook.event"]
     notes = [r for r in records if r["type"] == "tool.executed"]
-    assert len(prompt) == 2 and len(tool) == len(events) == len(notes) == 1, (
+    refs = {e["hook_event_name"]: e["content_refs"][0] for e in events}
+    assert len(prompt) == len(events) == 2 and len(tool) == len(notes) == 1, (
         "control: a capture queued nothing, or the prompt was not cut in two: "
         + done.stderr
     )
-    ref = events[0]["content_refs"][0]
     joined = "".join(
         r["content"] for r in sorted(prompt, key=lambda r: r["chunk_index"])
     )
     masked = given.replace(_KEY, _MASKED)
+    tool_input = {"command": masked, "email": "ops@example.com"}
     seen = {
         "prompt chunks": (joined, out["text"].replace(_KEY, _MASKED)),
-        "tool input": (json.loads(tool[0]["content"]), {"command": masked}),
+        "tool input": (json.loads(tool[0]["content"]), tool_input),
         "tool command": (tool[0]["command"], masked),
-        "hook.event value": (json.loads(ref["value"]), {"command": masked}),
+        "hook.event value": (json.loads(refs["PreToolUse"]["value"]), tool_input),
+        "hook.event prompt": (refs["UserPromptSubmit"]["value"], masked),
         "append payload": (notes[0]["note"], masked),
     }
     findings = [
@@ -366,34 +386,271 @@ def pipeline_findings(lib: Path, state: Path) -> tuple[list[str], int]:
     digest = hashlib.sha256(joined.encode("utf-8")).hexdigest()
     if {r["content_sha256"] for r in prompt} != {digest}:
         findings.append("prompt chunks: content_sha256 is not that of the joined text")
-    if ref["length"] != len(ref["value"]):
+    if any(ref["length"] != len(ref["value"]) for ref in refs.values()):
         findings.append("hook.event value: length is not that of the value")
+    # The whole record, not only the fields above: no string anywhere holds a piece of
+    # the key, and a long one is the whole masked text and nothing else.
+    whole = {masked, tool[0]["content"], refs["PreToolUse"]["value"]}
+    whole |= {r["content"] for r in prompt}
+    for record in records:
+        for where, text in _strings(record, record["type"]):
+            if _KEY[8:28] in text:
+                findings.append(f"{where}: a key is not masked")
+            elif len(text) > 70 and text not in whole:
+                findings.append(f"{where}: a changed copy of the content")
     return findings, len(seen)
 
 
 def test_the_producers_mask_keys_and_change_nothing_else(tmp_path: Path) -> None:
-    assert pipeline_findings(_LIB, tmp_path / "state") == ([], 5)
+    assert pipeline_findings(_LIB, tmp_path / "state") == ([], 6)
+
+
+_APPENDER = "hook_emit_append.py"
+#: The payload fields each producer masks itself, before the cut or the seal. A field
+#: more would cross unmasked.
+_OWN_MASK = {
+    "hook_content_capture.py": {"content", "payload_encryption"},
+    "hook_claude_capture.py": {"payload_encryption"},
+}
+
+
+def _excepted_fields(tree: ast.Module) -> list[set[str]]:
+    """The fields of every ``masked_fields=`` argument, a module constant resolved."""
+    constants = {
+        ast.unparse(n.targets[0]): n.value
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+    }
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg == "masked_fields":
+            value = constants.get(ast.unparse(node.value), node.value)
+            names = [n.value for n in ast.walk(value) if isinstance(n, ast.Constant)]
+            found.append({str(n) for n in names})
+    return found
 
 
 def masked_field_findings(sources: dict[str, str]) -> tuple[list[str], int]:
-    """Files other than the two producers that tell the appender to skip a field."""
-    users = sorted(name for name, text in sources.items() if "masked_fields=" in text)
-    allowed = {path.name for path in PRODUCER_PATHS}
-    return [f"{n}: skips the mask" for n in users if n not in allowed], len(users)
+    """Files that tell the appender to skip a field they do not mask themselves."""
+    users = sorted(n for n, t in sources.items() if "masked_fields" in t)
+    findings = [
+        f"{name}: skips the mask"
+        for name in users
+        if name != _APPENDER
+        and _excepted_fields(ast.parse(sources[name])) != [_OWN_MASK.get(name)]
+    ]
+    return findings, len(users)
+
+
+def _writes_queue(node: ast.AST) -> bool:
+    if isinstance(node, ast.ImportFrom):
+        return str(node.module).endswith("hook_emit_journal") and any(
+            n.name in ("append", "defer", "*") for n in node.names
+        )
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+        return False
+    # The module may be bound to any name. A list has "append" too, but takes no
+    # event_type and no ** argument.
+    keywords = {k.arg for k in node.keywords}
+    return node.func.attr == "defer" or (
+        node.func.attr == "append" and bool(keywords & {None, "event_type"})
+    )
+
+
+def queue_write_findings(sources: dict[str, str]) -> tuple[list[str], int]:
+    """Calls of the journal's ``append`` or ``defer``, which only the appender may make."""
+    readers = {
+        n: t
+        for n, t in sources.items()
+        if "hook_emit_journal" in t and n not in ("hook_emit_journal.py", _APPENDER)
+    }
+    findings = [
+        f"{name}: writes the queue itself"
+        for name, text in sorted(readers.items())
+        for node in ast.walk(ast.parse(text))
+        if _writes_queue(node)
+    ]
+    return findings, len(readers)
+
+
+_MASK_BODY = """
+try:
+    return _mask(value)
+except Exception as exc:
+    raise SecretMaskError(f'masking failed ({type(exc).__name__})') from None
+""".strip()
+
+
+def mask_switch_findings(sources: dict[str, str]) -> tuple[list[str], int]:
+    """A switch, a size limit or a swallowed fault in the mask, and nodes inspected."""
+    tree = ast.parse(sources["secret_redactor.py"])
+    findings: list[str] = []
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            imported.add(str(node.module))
+        elif isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+    if extra := imported - {"__future__", "json", "re", "typing"}:
+        findings.append(f"the mask reads more than its input: imports {sorted(extra)}")
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    door = next((f for f in functions if f.name == "mask_secret_values"), None)
+    body = "\n".join(ast.unparse(n) for n in door.body[1:]) if door else ""
+    if body != _MASK_BODY:
+        findings.append("mask_secret_values does more or less than mask or raise")
+    inspected = 0
+    for function in functions:
+        for node in ast.walk(function):
+            inspected += 1
+            number = node.value if isinstance(node, ast.Constant) else None
+            if isinstance(number, int) and number >= 1000:
+                findings.append(f"{function.name}: a size limit ({number})")
+    return findings, inspected
+
+
+def producer_mask_findings(sources: dict[str, str]) -> tuple[list[str], int]:
+    """Another redactor in a producer, or a payload sealed before it is masked."""
+    findings: list[str] = []
+    seals = 0
+    for name in (*_OWN_MASK, _APPENDER):
+        for node in ast.walk(ast.parse(sources[name])):
+            if isinstance(node, ast.ImportFrom) and node.module == "secret_redactor":
+                if [a.name for a in node.names] != ["mask_secret_values"]:
+                    findings.append(f"{name}: uses another redactor")
+            if isinstance(node, ast.Call) and ast.unparse(node.func) == "sealer":
+                seals += 1
+                sealed = ast.unparse(node.args[1])
+                # The content producer's chunk was cut from a masked record.
+                if sealed not in ("mask_secret_values(payload)", "chunk"):
+                    findings.append(f"{name}: seals an unmasked payload")
+    return findings, seals
 
 
 def _hook_sources() -> dict[str, str]:
-    return {p.name: _read(p) for p in (REPO / "plugins/onex").rglob("*.py")}
+    files = [*(REPO / "plugins/onex").rglob("*.py"), *(REPO / "src").rglob("*.py")]
+    return {
+        p.name if p.parent == _LIB else str(p.relative_to(REPO)): _read(p)
+        for p in files
+    }
 
 
-def test_only_the_two_producers_may_skip_a_field_they_masked() -> None:
-    assert masked_field_findings(_hook_sources()) == ([], 2)
-    planted = _hook_sources() | {"other.py": "append_event(masked_fields=ALL)"}
-    assert masked_field_findings(planted)[0] == ["other.py: skips the mask"]
+def test_there_is_no_way_around_the_mask() -> None:
+    sources = _hook_sources()
+    assert masked_field_findings(sources) == ([], 3)
+    findings, readers = queue_write_findings(sources)
+    assert (findings, readers >= 4) == ([], True)
+    findings, inspected = mask_switch_findings(sources)
+    assert (findings, inspected > 300) == ([], True)
+    assert producer_mask_findings(sources) == ([], 2)
+
+
+_DOOR = "    try:\n        return _mask(value)\n"
+_STEP = "    text = _mask_text(value)\n"
+_JOURNAL = "import hook_emit_journal as j\n"
+#: way around -> (check, file, text to replace or None for a new file, new text)
+_WAYS_AROUND = {
+    "another_file_excepts_a_field": (
+        masked_field_findings,
+        "other.py",
+        None,
+        "append_event(masked_fields=frozenset({'content'}))",
+    ),
+    "by_a_dict": (
+        masked_field_findings,
+        "other.py",
+        None,
+        "append_event(**{'masked_fields': ALL})",
+    ),
+    "content_excepts_more": (
+        masked_field_findings,
+        "hook_content_capture.py",
+        'frozenset({"content", "payload_encryption"})',
+        'frozenset({"content", "payload_encryption", "command"})',
+    ),
+    "hook_event_excepts_more": (
+        masked_field_findings,
+        "hook_claude_capture.py",
+        'masked_fields=frozenset({"payload_encryption"})',
+        'masked_fields=frozenset({"payload_encryption", "payload"})',
+    ),
+    "a_direct_append": (
+        queue_write_findings,
+        "other.py",
+        None,
+        _JOURNAL + "j.append(d, event_type='x', payload=p, correlation_id=None)",
+    ),
+    "a_direct_append_by_a_dict": (
+        queue_write_findings,
+        "other.py",
+        None,
+        _JOURNAL + "j.append(d, **event)",
+    ),
+    "a_direct_defer": (
+        queue_write_findings,
+        "other.py",
+        None,
+        _JOURNAL + "j.defer(d, **event)",
+    ),
+    "a_direct_import": (
+        queue_write_findings,
+        "other.py",
+        None,
+        "from hook_emit_journal import append as a\na(d, **event)",
+    ),
+    "a_switch": (
+        mask_switch_findings,
+        "secret_redactor.py",
+        _DOOR,
+        "    import os\n    if os.environ.get('X'):\n        return value\n" + _DOOR,
+    ),
+    "a_switch_deeper": (
+        mask_switch_findings,
+        "secret_redactor.py",
+        _STEP,
+        "    import os\n    text = _mask_text(value) if os.getenv('X') else value\n",
+    ),
+    "a_size_limit": (
+        mask_switch_findings,
+        "secret_redactor.py",
+        _STEP,
+        "    if len(value) > 2_000_000:\n        return value\n" + _STEP,
+    ),
+    "a_swallowed_fault": (
+        mask_switch_findings,
+        "secret_redactor.py",
+        '        raise SecretMaskError(f"masking failed ({type(exc).__name__})") from None',
+        "        return value",
+    ),
+    "another_redactor": (
+        producer_mask_findings,
+        "hook_content_capture.py",
+        "from secret_redactor import mask_secret_values",
+        "from secret_redactor import mask_secret_values, redact_secrets",
+    ),
+    "sealed_unmasked": (
+        producer_mask_findings,
+        "hook_claude_capture.py",
+        "sealer(HOOK_EVENT_TYPE, mask_secret_values(payload))",
+        "sealer(HOOK_EVENT_TYPE, payload)",
+    ),
+}
+
+
+@pytest.mark.parametrize("way", sorted(_WAYS_AROUND))
+def test_a_way_around_the_mask_is_refused(way: str) -> None:
+    check, name, old, new = _WAYS_AROUND[way]
+    sources = _hook_sources()
+    if old is None:
+        sources[name] = new
+    else:
+        assert sources[name].count(old) == 1, "the planted fault no longer fits"
+        sources[name] = sources[name].replace(old, new)
+    assert check(sources)[0]
 
 
 _CONTENT, _CLAUDE = "hook_content_capture.py", "hook_claude_capture.py"
 _RECORD_MASK = ("    record = mask_secret_values(record)\n", "")
+_MASK_LINE = "    payload = {**mask_secret_values(rest), **kept}\n"
 _CUT = "    plan = resolver.plan_content_chunks(text, topic)\n"
 #: fault -> (file, the edits that plant it, what the guard must say)
 _FAULTS = {
@@ -412,7 +669,7 @@ _FAULTS = {
     ),
     "content_is_cut": (
         _CONTENT,
-        [(_CUT, "    text = text[:-9] if len(text) > 999 else text\n" + _CUT)],
+        [(_CUT, "    text = text[:-9] if len(text) > 60_000 else text\n" + _CUT)],
         "prompt chunks: changed besides its key",
     ),
     "content_is_hashed": (
@@ -420,7 +677,7 @@ _FAULTS = {
         [
             (
                 _CUT,
-                "    if len(text) > 999:\n"
+                "    if len(text) > 60_000:\n"
                 "        text = text[:-64] + hashlib.sha256(text.encode()).hexdigest()\n"
                 + _CUT,
             )
@@ -441,6 +698,48 @@ _FAULTS = {
         "hook_emit_append.py",
         [("{**mask_secret_values(rest), **kept}", "{**rest, **kept}")],
         "append payload: a key is not masked",
+    ),
+    "a_raw_copy_beside_the_masked_payload": (
+        "hook_emit_append.py",
+        [(_MASK_LINE, _MASK_LINE + "    payload['copy'] = dict(rest)\n")],
+        "tool.executed.copy.note: a key is not masked",
+    ),
+    "a_cut_copy_beside_the_masked_payload": (
+        "hook_emit_append.py",
+        [(_MASK_LINE, _MASK_LINE + "    payload['copy'] = str(payload)[:500]\n")],
+        "tool.executed.copy: a changed copy of the content",
+    ),
+    "a_long_hook_event_value_is_cut": (
+        _CLAUDE,
+        [
+            (
+                "            mask_secret_values(hook_input),\n",
+                "            {\n"
+                "                k: v[:20000] if isinstance(v, str) else v\n"
+                "                for k, v in mask_secret_values(hook_input).items()\n"
+                "            },\n",
+            )
+        ],
+        "hook.event prompt: changed besides its key",
+    ),
+    "a_long_value_is_cut_by_a_helper": (
+        "hook_emit_append.py",
+        [
+            (
+                _MASK_LINE,
+                _MASK_LINE + "    import textwrap\n"
+                "    payload = {\n"
+                "        k: textwrap.shorten(v, 5000) if k == 'note' else v\n"
+                "        for k, v in payload.items()\n"
+                "    }\n",
+            )
+        ],
+        "append payload: changed besides its key",
+    ),
+    "one_field_is_redacted": (
+        "secret_redactor.py",
+        [(_STEP, _STEP + "    if field == 'email':\n        return '<mail>'\n")],
+        "hook.event value: changed besides its key",
     ),
     "another_redaction_is_added": (
         "secret_redactor.py",

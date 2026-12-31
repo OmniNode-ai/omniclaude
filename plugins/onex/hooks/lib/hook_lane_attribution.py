@@ -62,7 +62,7 @@ import importlib
 import json
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 __all__ = [
@@ -125,6 +125,10 @@ CLAUDE_PROJECTS_ENV = "CLAUDE_PROJECTS_DIR"
 
 #: Set by the emitter: where the capture remembers a Workflow agent's run.
 sidecar_index_dir: Path | None = None
+
+#: Set by the emitter: masks a key in an agent's name before the name is cut
+#: (OMN-19551). Not imported here: this file is also installed on its own.
+mask_name: Callable[[str], str] = str
 
 #: Longest lane name carried onto an event, matching the close-time guard.
 _LANE_NAME_CHARS = 120
@@ -292,7 +296,7 @@ def sidecar_lane_name(
         for key in ("name",) if workflow else keys:
             value = payload.get(key)
             if isinstance(value, str) and value.strip():
-                return value.strip()[:_LANE_NAME_CHARS]
+                return mask_name(value.strip())[:_LANE_NAME_CHARS]
     return ""
 
 
