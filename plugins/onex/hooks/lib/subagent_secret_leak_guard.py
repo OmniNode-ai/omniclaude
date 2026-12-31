@@ -144,8 +144,11 @@ def scan_stop_event(stop_event: dict[str, Any]) -> ModelSecretGuardResult:
             "secret-assignment",
             "password-flag",
             "secret-flag",
+            "setenv-call",
+            "plain-secret",
             "env-entry",
             "prose-password",
+            "password-sentence",
             "prose-credential",
         )
         locations = tuple(

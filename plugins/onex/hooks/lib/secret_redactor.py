@@ -56,9 +56,14 @@ THIRD COVERAGE LIMIT (OMN-19551): how much a label is worth.
   or letters whose case goes up and down. Names, types, dotted names, paths, dates
   and words with short numbers stay. Only right behind "secret=", "token=" and
   "api_key=" length alone is enough, unless the value is a name in code.
+* Four plain values count behind one exact label: a word of 12 letters or more behind
+  client_secret, dotted words with a number or (tight "=") three joined words behind
+  secret, and 8 digits or more behind token.
+* "the password is X" and "the secret is X", with nothing between, need 6 characters
+  and a shape; with words between 10, as before.
 
-So an all-lowercase passphrase after "password: " or "client_secret: " is not
-matched: shape alone cannot tell it from an ordinary word.
+So an all-lowercase passphrase after "password: " is not matched, nor is
+"token: violet-harbor-42": shape alone cannot tell them from an ordinary word or name.
 """
 
 from __future__ import annotations
@@ -111,13 +116,23 @@ _NOT_PATH = r"(?![~.]{0,2}/[\w.\-]{1,64}/)"
 _SHAPED = r"(?=[^\s'\"]{0,64}(?:[0-9!@#$%^&+]|(?-i:[a-z][A-Z])))"
 # One character of a value: up to a blank, a quote (also a written \"), or the
 # next setting of a query or a connection string.
-_CHAR = r"(?:(?!\\{1,16}['\"]|[&;][\w.\- ]{1,32}=)[^\s'\"])"
+_CHAR = r"(?:(?!\\{1,16}['\"]|[&;] ?[\w.\-]{1,32}=)[^\s'\"])"
 # Between a label and its value; "::", "==" and "=>" are none.
-_SEP = r"[ \t]{0,64}(?::=|=(?![=>])|:(?!:))[ \t]{0,64}"
-_QUOTE = r"\\{0,8}['\"]"
+# Bold stars may stand on either side of it, a "]" (os.environ["X"] =) before it, and
+# a type inside it (key: str = "x"). "***" is the mark of a masked value.
+_TYPE = r"(?:str|string|bytes|SecretStr)(?:[ \t]\|[ \t]None)?"
+_SEP = (
+    r"\]?\*{0,2}[ \t]{0,64}(?::=|=(?![=>])"
+    r"|:(?!:)(?:[ \t]{0,4}" + _TYPE + r"[ \t]{0,4}=(?![=>]))?)"
+    r"(?:\*{1,2}(?!\*))?[ \t]{0,64}"
+)
+_QUOTE = r"\\{0,8}['\"`]"
+_LABEL_END = r"\\{0,8}['\"`]?"
 # A label is a whole name of 128 characters or less with a separator after it.
 _NAME = (
-    r"(?<![A-Za-z0-9_\-])(?=[A-Za-z0-9_\-]{2,128}\\{0,8}['\"]?[ \t]{0,64}[:=])"
+    r"(?<![A-Za-z0-9_\-])(?=[A-Za-z0-9_\-]{2,128}"
+    + _LABEL_END
+    + r"\]?\*{0,2}[ \t]{0,64}[:=])"
     r"[A-Za-z0-9_\-]{0,128}"
 )
 _PHRASE_ROOT = (
@@ -133,8 +148,15 @@ _KEY_ROOT = (
     r"(?<!page)(?<!page_)(?<!cancellation)(?<!cancellation_)"
     r"(?<!continuation)(?<!continuation_)token"
 )
+# OPENAI_KEY says as much as OPENAI_API_KEY; CACHE_KEY says nothing.
+_PROVIDER = (
+    r"(?:openai|anthropic|claude|gemini|google|groq|grok|xai|z_?ai|glm|openrouter"
+    r"|mistral|deepseek|perplexity|nvidia|cerebras|fireworks|together|replicate"
+    r"|cohere|huggingface|hf)"
+)
 _OTHER_ROOT = (
     r"(?:(?:secret|credential|api[_-]?key|password|passwd"
+    r"|(?<=api )key|(?<=secret )key|(?<=access )key|" + _PROVIDER + r"[_-]key"
     r"|(?:private|encryption|signing|access|master|auth)[_-]?key"
     r"|" + _KEY_ROOT + r")"
     r"[A-Za-z0-9_]{0,32}(?<!tokens)(?<!file)(?<!path)(?<!name)(?<!type)(?<!_id)"
@@ -157,12 +179,24 @@ _KEY_VALUE = (
     + _END
     + r"]|\Z))"
     r"(?:(?=[^" + _END + r"]{0,64}[0-9])(?=[^" + _END + r"]{0,64}[A-Za-z])"
-    r"|(?=[^" + _END + r"]{0,64}(?-i:[a-z][A-Z][a-z][A-Z])))"
+    r"|(?=[^" + _END + r"]{0,64}(?-i:[a-z][A-Z][a-z][A-Z]))"
+    r"|(?!\{)(?=[^" + _END + r"]{0,64}[A-Za-z0-9]![A-Za-z0-9]))"
     r"(?:(?<=['\"])(?:(?!\\{1,16}['\"])[^\s'\"]){8,}"
     r"|(?:(?!\\{1,16}['\"])[^" + _END + r"]){8,})"
 )
 # Flag and value as two strings of a list.
 _NEXT_ITEM = _QUOTE + r"[ \t]{0,8},\s{0,16}(?=" + _QUOTE + r")"
+# One character of a value in a sentence. A written newline (\n) ends it.
+_SENTENCE_CHAR = (
+    r"(?:[A-Za-z0-9!@#$%^&*()_+\-.]|;(?=[^\s'\"`])|\\{1,8}(?![nrtu\\'\"`\s]))"
+)
+# What else follows "the password is": a ticket, a version, an encoding, a length.
+_NOT_FACT = (
+    r"(?![A-Z]{2,}-\d+(?![\w\-]))(?!v?\d+(?:\.\d+)+(?!\w))(?!\d+-[a-z])"
+    r"(?!(?i:base\d\d|sha-?\d|md5|utf-?\d|aes|k8s))"
+)
+# Where a plain word ends as a value: not before more words.
+_VALUE_END = r"(?=\\{0,8}['\"`,;}]|\\+n|[ \t]{0,8}(?:\r?\n|\Z))"
 # Between the lines of a private key: blanks, written newlines, and what a diff,
 # a comment, a quoted string list, a YAML block, a numbered listing or a search
 # (file:12:) puts there.
@@ -336,7 +370,7 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # closing quote; without one (a text cut off by a limit) up to a blank.
     (
         re.compile(
-            r"(" + _NAME + _PHRASE_ROOT + r"\\{0,8}['\"]?" + _SEP + r"(?P<e>\\{0,8})"
+            r"(" + _NAME + _PHRASE_ROOT + _LABEL_END + _SEP + r"(?P<e>\\{0,8})"
             r"(?P<q>['\"]))"
             + _NOT_MASKED
             + _NOT_SHELL
@@ -356,7 +390,7 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             + _NAME
             + _PHRASE_ROOT
             + _SEP
-            + r")"
+            + r"(?:`|(?!`)))"
             + _NOT_CODE
             + _NOT_WORD
             + _NOT_NAME
@@ -379,7 +413,7 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             r"("
             + _NAME
             + _OTHER_ROOT
-            + r"\\{0,8}['\"]?"
+            + _LABEL_END
             + _SEP
             + r"(?:"
             + _QUOTE
@@ -400,8 +434,9 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             + _NAME
             + r"(?:secret|"
             + _KEY_ROOT
-            + r"|api[_-]?key|secret_?access_?key)\\{0,8}['\"]?"
-            r"[ \t]{0,64}=(?![=>])(?:[ \t]{0,64}"
+            + r"|api[_-]?key|secret_?access_?key)"
+            + _LABEL_END
+            + r"[ \t]{0,64}=(?![=>])(?:[ \t]{0,64}"
             + _QUOTE
             + r")?)"
             + _NOT_CODE
@@ -443,6 +478,59 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         ),
         r"\1***REDACTED***",
     ),
+    # setenv("DB_PASSWORD", "x"), in Python, Go or C.
+    (
+        re.compile(
+            r"(setenv[ \t]{0,4}\(\s{0,16}"
+            + _QUOTE
+            + r"[A-Za-z0-9_]{0,64}(?:password|passwd|passphrase|secret|token|api_?key"
+            r"|secret_key|_pass|_pwd)"
+            + _NEXT_ITEM
+            + _QUOTE
+            + r")"
+            + _NOT_CODE
+            + _KEY_VALUE,
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # Plain values that only a clear label makes a secret: a word behind
+    # client_secret, dotted words with a number or (behind a tight "=") three joined
+    # words behind secret, and 8 digits or more behind the bare label token.
+    (
+        re.compile(
+            r"((?:"
+            + _NAME
+            + r"(?:client_?secret"
+            + _LABEL_END
+            + _SEP
+            + r"(?:"
+            + _QUOTE
+            + r")?(?=(?-i:[a-z]{12,64})"
+            + _VALUE_END
+            + r")|secret"
+            + _LABEL_END
+            + _SEP
+            + r"(?:"
+            + _QUOTE
+            + r")?(?=(?-i:[a-z]{3,32}(?:\.[a-z]{3,32}){1,8}\d{1,4})"
+            + _VALUE_END
+            + r")|secret=(?![a-z_]{0,64}(?:secret|token|key|passw|cred))"
+            r"(?=(?-i:[a-z]{1,32}(?:_[a-z]{1,32}){2,8})"
+            + _VALUE_END
+            + r"))|(?<![\w\-])token"
+            + _LABEL_END
+            + _SEP
+            + r"(?:"
+            + _QUOTE
+            + r")?(?=\d{8,64}"
+            + _VALUE_END
+            + r")))"
+            + r"[\w.]{8,}",
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
     # A Kubernetes env entry: the label is the value of "name".
     (
         re.compile(
@@ -474,8 +562,27 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             r"((?i:\b(?:password|passwd|passphrase)\b"
             r"(?:\s+[^\s=]+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
             + _NOT_CODE
-            + r"(?=[A-Za-z0-9!@#$%^&*()_+\-.]*(?:[0-9!@#$%^&*()+]|[a-z][A-Z]))"
-            r"([A-Za-z0-9!@#$%^&*()_+\-.]{10,})"
+            + r"(?="
+            + _SENTENCE_CHAR
+            + r"*(?:[0-9!@#$%^&*()+;\\]|[a-z][A-Z]))"
+            + _SENTENCE_CHAR
+            + r"{10,}"
+        ),
+        r"\1***REDACTED***",
+    ),
+    # The same with nothing between: "the password is X". 6 characters are enough,
+    # with a digit and a letter, a special inside, or a case step.
+    (
+        re.compile(
+            r"((?i:\b(?:password|passwd|passphrase|secret)\s{1,8}(?:is|was):?\s{1,8})"
+            r"[`'\"]?)"
+            + _NOT_CODE
+            + _NOT_NAME
+            + _NOT_FACT
+            + r"(?:(?=[^\s'\"`]{0,64}[0-9])(?=[^\s'\"`]{0,64}[A-Za-z])"
+            r"|(?=[^\s'\"`]{0,64}(?:[!@#$%^&*+;\\][A-Za-z0-9]|[a-z][A-Z])))"
+            + _SENTENCE_CHAR
+            + r"{6,}"
         ),
         r"\1***REDACTED***",
     ),
@@ -580,7 +687,7 @@ class SecretMaskError(RuntimeError):
 _PASSWORD_FIELD = re.compile(
     r"(?i:(?:password|passwd|passphrase)s?)$|(?<=_)P(?:ASS|WD)$"
 )
-_SECRET_FIELD = re.compile(r"[A-Za-z0-9_\-]{0,128}" + _OTHER_ROOT, re.IGNORECASE)
+_SECRET_FIELD = re.compile(r"[A-Za-z0-9_\- ]{0,128}" + _OTHER_ROOT, re.IGNORECASE)
 _PASSWORD_VALUE = re.compile(
     _NOT_MASKED + _NOT_SHELL + _NOT_WORD + r"[\s\S]{4,}", re.IGNORECASE
 )

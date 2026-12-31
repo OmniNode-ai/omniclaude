@@ -19,6 +19,9 @@ The failures these tests catch, each seen on the code before the change:
    ``structuredPatch`` of an Edit or a Write result;
 8. a name, a type, a path or a word in ordinary code is masked because it stands
    behind a label such as ``token`` or ``authorization``.
+9. a label as people write it in chat, in markdown or in code is not seen as one: two
+   words, bold, backticks, a sentence, a name in square brackets, a setenv call;
+10. a guard that blocked a labelled secret before the change now lets it pass.
 
 Every planted value is made up and put together from parts, so no key-shaped literal
 sits in this file.
@@ -52,6 +55,7 @@ import hook_emit_health as health  # noqa: E402
 import hook_emit_journal as journal  # noqa: E402
 import hook_lane_attribution  # noqa: E402
 import secret_redactor  # noqa: E402
+import subagent_secret_leak_guard  # noqa: E402
 
 from omniclaude.hooks import schemas  # noqa: E402
 from omniclaude.hooks.capture_redaction import load_contract  # noqa: E402
@@ -165,6 +169,45 @@ LABELLED |= {
     "name_and_plain_word": (f"db_password: {_PLAIN_PW}", _PLAIN_PW),
     "comma_inside": (f"password=abc,{_P2}", _P2),
     "authorization_scheme": (f"Authorization: token {_P2}", _P2),
+}
+
+#: Forms the second review found, as people write them in chat, markdown and code.
+_K = _AN[:32]
+LABELLED |= {
+    "two_words": (f"api key: {_K}", _K),
+    "two_words_equals": (f"API Key = {_K}", _K),
+    "two_words_provider": (f"my OpenAI API key: {_K}", _K),
+    "two_words_secret": (f"Secret key: {_K}", _K),
+    "two_words_json": (f'x {{"API key": "{_K}"}}', _K),
+    "bold_with_colon": (f"- **API key:** {_K}", _K),
+    "bold_before_colon": (f"**Token**: {_K}", _K),
+    "bold_one_star": (f"*Password:* {_P2}", _P2),
+    "bold_password": (f"**Password:** {_P2}", _P2),
+    "backticks": (f"**Token:** `{_K}`", _K),
+    "backticks_label": (f"`api_key`: `{_K}`", _K),
+    "backticks_password": (f"**Password:** `{_P2}`", _P2),
+    "sentence_six": ("the password is " + "Dog" + "9xQ", "Dog" + "9xQ"),
+    "sentence_eight": ("The password was `" + "hunt" + "er22`.", "hunt" + "er22"),
+    "sentence_semicolon": ("the password is " + "Summ;" + "er2026", "er2026"),
+    "sentence_hash": ("the password is " + "#Kd8" + "aPz2q", "aPz2q"),
+    "sentence_backslash": ("the password is " + "Kd8\\" + "aPz2qW", "aPz2qW"),
+    "provider_key": (f"ZAI_KEY={_K}", _K),
+    "provider_key_yaml": (f"openai_key: {_K}", _K),
+    "square_brackets": (f'os.environ["ZAI_API_KEY"] = "{_K}"', _K),
+    "square_brackets_password": (f"os.environ['DB_PASSWORD'] = '{_P2}'", _P2),
+    "setenv": (f'monkeypatch.setenv("ZAI_API_KEY", "{_K}")', _K),
+    "setenv_password": (f'os.Setenv("DB_PASSWORD", "{_P2}")', _P2),
+    "annotated": (f'api_key: str = "{_K}"', _K),
+    "annotated_password": (f'password: str | None = "{_P2}"', _P2),
+    "dsn_semicolon": ("host=x password=" + "Pa5;" + "woRd9x dbname=z", "woRd9x"),
+    "dsn_ampersand": ("host=x password=" + "Pa5&" + "woRd9x dbname=z", "woRd9x"),
+    "token_flag": (f"tool --token {_K} run", _K),
+    "secret_flag": (f"tool --client-secret '{_K}' run", _K),
+    "api_key_flag": (f"tool --api-key {_K} run", _K),
+    "discord_webhook": (
+        "https://discord.com/api/webhooks/123456789012345678/" + _AN[:68],
+        _AN[:68],
+    ),
 }
 
 
@@ -440,6 +483,54 @@ def test_each_labelled_form_is_masked(name: str) -> None:
     assert MARK in masked
     if name in ("password_json", "aws_secret_json"):
         assert list(json.loads(masked).values()) == [MARK], "still JSON, quotes kept"
+
+
+def test_a_sentence_goes_on_after_a_masked_password() -> None:
+    """A written newline ends the value, as a real one does."""
+    text = "the password is " + "Summer" + "2026" + "\\nnext line; the end"
+    masked = secret_redactor.redact_secrets(text)
+    assert masked == f"the password is {MARK}\\nnext line; the end"
+
+
+@pytest.mark.parametrize("label", ["password=", "**Password:** ", "`token`: `"])
+def test_a_masked_value_is_not_masked_again(label: str) -> None:
+    """The stars of the mark are not the stars of a bold label."""
+    once = secret_redactor.redact_secrets(label + _K)
+    assert once == label + MARK
+    assert secret_redactor.redact_secrets(once) == once
+
+
+def test_two_names_that_are_equal_after_masking_keep_both_values() -> None:
+    names = [KEYS["linear"], KEYS["linear"][:-1] + "z"]
+    masked = secret_redactor.mask_secret_values({names[0]: 1, names[1]: 2})
+    assert list(masked.values()) == [1, 2]
+    assert not any(name in masked for name in names)
+
+
+def test_a_field_named_in_two_words_is_masked() -> None:
+    masked = secret_redactor.mask_secret_values({"API key": _K, "Client Secret": _K})
+    assert list(masked.values()) == [MARK, MARK]
+
+
+_LOWER = "violet" + "harborlantern"
+#: Blocked before the mask patterns grew stricter on ordinary code.
+_BLOCKED = {
+    "client_secret_yaml": f"client_secret: {_LOWER}",
+    "client_secret_json": f'{{"clientSecret":"{_LOWER}"}}',
+    "secret_sentence": "the secret is " + "violet-" + "harbor-42",
+    "secret_exclamation": "secret: " + "viol!" + "etHarbor",
+    "secret_dotted": "secret: " + "violet." + "harbor.lantern1",
+    "secret_snake": "secret=" + "violet_" + "harbor_lantern",
+    "token_digits": "token: " + "83749" + "26150",
+}
+
+
+@pytest.mark.parametrize("name", sorted(_BLOCKED))
+def test_the_leak_guard_still_blocks_what_it_blocked(name: str) -> None:
+    event = {"hook_event_name": "SubagentStop"}
+    event["last_assistant_message"] = "Report. " + _BLOCKED[name]
+    result = subagent_secret_leak_guard.scan_stop_event(event)
+    assert result.verdict == "block"
 
 
 def test_the_two_pattern_lists_are_equal() -> None:
@@ -742,6 +833,26 @@ _ORDINARY |= {
     "url_port": "http://localhost:3000/a@b, https://h:8443?m=a@b, git@github.com:Omni/x.git",
     "url_list": '["http://localhost:3000","a@b.c","http://h:80\',\'x@y"]',
     "dashes": "- a\n- b\n# c\nfile:12: d\n--password-stdin and --token-file /a/b1",
+}
+
+#: Beside the forms of the second review: the same shapes with no key in them.
+_ORDINARY |= {
+    "sentence": "the password is required! The password is SecretStr, the password is "
+    "OMN-19551; the password is in step2. The token is omninode-dev-2 (the secret is not).",
+    "bold": "**Token:** OMN-19551\n**Secret:** `omninode-dev-2`\n**Password:** required\n"
+    "**API key**: `settings.api_key`\n*Token:* none, 2**token",
+    "two_words": "api key: see docs/keys-2.md, secret key: none, API key: required",
+    "annotated": 'password: str = ""\ntoken: str = settings.token\napi_key: str = API_KEY',
+    "brackets": 'os.environ["API_KEY"] = value\nrow["token"] = row_token\nx[token] = y',
+    "formatted": "f'bad token: {value!r} and secrets_dir={self.secrets_dir!r}'",
+    "setenv": 'monkeypatch.setenv("X_TOKEN", "test-token")\nsetenv("API_KEY", value)',
+    "other_keys": "CACHE_KEY="
+    + "9f86d081" * 4
+    + "\nSORT_KEY=createdAt2 key: abc123def4",
+    "secret_names": "secret = webhook_signing_secret\nf(secret=my_client_secret)",
+    "token_numbers": "token: 5000, max_token: 10000000, token_total=12345678",
+    "client_secret_words": "client_secret: required\nclientSecret: string\n"
+    "client_secret: SecretStr\nclient_secret: client_secret_value",
 }
 
 
