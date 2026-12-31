@@ -17,6 +17,11 @@ Two rows, both carried by the core ticket-creation contract
   contract block. The title row is the hook's own (``title_edit``): core compares
   blocks only, and a title is the one other field the ticket file also owns.
 
+Linear stores a fence with the language word alone, so a ``yaml`` block right
+under the contract heading that states the standard form is a contract block too
+(the hook's own ``stored_block`` row). Both forms yield the same body, so
+restoring the info string over equal content is not an edit.
+
 The vocabulary is policy data. ``tests/hooks/test_ticket_route_rows_match_core.py``
 reads the core rows from the installed ``omnibase_core`` and compares them with the
 policy's, so a changed row on one side turns the suite red.
@@ -67,6 +72,8 @@ class RouteRows(NamedTuple):
     block: Mapping[str, str]
     title: Mapping[str, str]
     block_pattern: re.Pattern[str]
+    stored_pattern: re.Pattern[str]
+    stored_standard_line: str
 
 
 _CREATE_KEYS = (
@@ -81,6 +88,7 @@ _CREATE_KEYS = (
 )
 _BLOCK_KEYS = ("block_pattern", "sync_command", "message", "fix")
 _TITLE_KEYS = ("message", "fix")
+_STORED_KEYS = ("heading", "info", "standard_line")
 
 
 def _row(
@@ -103,13 +111,31 @@ def load_rows(raw: object, source: Path, error: type[Exception]) -> RouteRows:
     create = _row(raw, "create_route", _CREATE_KEYS, source, error)
     block = _row(raw, "contract_block_edit", _BLOCK_KEYS, source, error)
     title = _row(raw, "title_edit", _TITLE_KEYS, source, error)
+    stored = _row(raw, "stored_block", _STORED_KEYS, source, error)
     try:
         pattern = re.compile(block["block_pattern"])
     except re.error as exc:
         raise error(
             f"{source}: 'route_rows.contract_block_edit.block_pattern' is not a regex ({exc})"
         ) from exc
-    return RouteRows(create, block, title, pattern)
+    stored_pattern_text = (
+        r"(?ms)^"
+        + re.escape(stored["heading"])
+        + r"[ \t]*\n(?:[ \t]*\n)*"
+        + r"(?P<fence>`{3,})[ \t]*"
+        + re.escape(stored["info"])
+        + r"[ \t]*\n"
+        + r"(?P<body>.*?)^(?P=fence)[ \t]*$"
+    )
+    try:
+        stored_pattern = re.compile(stored_pattern_text)
+    except re.error as exc:
+        raise error(
+            f"{source}: 'route_rows.stored_block' does not compile to a regex ({exc})"
+        ) from exc
+    return RouteRows(
+        create, block, title, pattern, stored_pattern, stored["standard_line"]
+    )
 
 
 def read_switch(env: Mapping[str, str], home: Path) -> str | None:
@@ -155,9 +181,18 @@ def _create_dicts(
 
 
 def _blocks(rows: RouteRows, text: str) -> tuple[str, ...]:
-    return tuple(
-        m.group("body") for m in rows.block_pattern.finditer(text.replace("\r\n", "\n"))
-    )
+    normalized = text.replace("\r\n", "\n")
+    found: list[tuple[int, str]] = [
+        (m.start(), m.group("body")) for m in rows.block_pattern.finditer(normalized)
+    ]
+    for match in rows.stored_pattern.finditer(normalized):
+        body = match.group("body")
+        if any(
+            line.rstrip() == rows.stored_standard_line for line in body.splitlines()
+        ):
+            found.append((match.start(), body))
+    found.sort(key=lambda item: item[0])
+    return tuple(body for _, body in found)
 
 
 def edit_findings(

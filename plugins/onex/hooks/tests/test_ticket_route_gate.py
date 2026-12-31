@@ -316,3 +316,87 @@ def test_session_the_hook_script_refuses_a_raw_create_and_the_node_create_succee
         check=False,
     )
     assert node.returncode == 0, node.stdout + node.stderr
+
+
+# Linear keeps only the language word of a fence info string, so this is the form
+# a standard ticket's description has when the hook reads it back from the tracker
+# (omnimarket node_ticket_contract_render_compute).
+_STORED_BLOCK = (
+    "```yaml\nschema_version: 1.1.0\nticket_id: OMN-1\ncriteria: [AC1]\n```\n"
+)
+_STORED_BODY = f"Gate: OMN-16729 AC-5\n\n## Contract\n\n{_STORED_BLOCK}"
+
+
+@pytest.mark.parametrize(
+    "tool_input",
+    [
+        {"id": "OMN-1", "title": "A different title"},
+        {
+            "id": "OMN-1",
+            "description": _STORED_BODY.replace("[AC1]", "[AC1, AC9]"),
+        },
+        {
+            "id": "OMN-1",
+            "description": _STORED_BODY.replace("## Contract\n\n", ""),
+        },
+        {
+            "id": "OMN-1",
+            "patch": [{"op": "replace", "old_string": "[AC1]", "new_string": "[]"}],
+        },
+    ],
+    ids=["title", "block", "heading-removed", "patch"],
+)
+def test_contract_block_edit_refused_for_the_fence_as_linear_stores_it(
+    guard: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tool_input: dict[str, Any],
+) -> None:
+    rc, out = _run_update(
+        guard,
+        monkeypatch,
+        tool_input,
+        current_body=_STORED_BODY,
+        current_title="Standard ticket",
+        switch="allow",
+    )
+    assert rc == 3, out
+    assert "[contract_block_edit]" in out["reason"]
+    assert "onex ticket sync" in out["reason"]
+
+
+@pytest.mark.parametrize(
+    ("current_body", "tool_input"),
+    [
+        (_STORED_BODY, {"id": "OMN-1", "description": f"{_STORED_BODY}\nA note.\n"}),
+        (
+            _STORED_BODY,
+            {
+                "id": "OMN-1",
+                "description": _STORED_BODY.replace(
+                    "```yaml\n", "```yaml onex-ticket-contract\n"
+                ),
+            },
+        ),
+        (f"Example:\n\n{_STORED_BLOCK}", {"id": "OMN-1", "title": "Renamed"}),
+        (
+            "## Contract\n\n```yaml\nkey: value\n```\n",
+            {"id": "OMN-1", "title": "Renamed"},
+        ),
+    ],
+    ids=["note-below", "info-string-restored", "no-heading", "not-standard-form"],
+)
+def test_contract_block_edit_refused_stored_fence_controls_are_admitted(
+    guard: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    current_body: str,
+    tool_input: dict[str, Any],
+) -> None:
+    rc, out = _run_update(
+        guard,
+        monkeypatch,
+        tool_input,
+        current_body=current_body,
+        current_title="Standard ticket",
+        switch="refuse",
+    )
+    assert rc == 0, out
