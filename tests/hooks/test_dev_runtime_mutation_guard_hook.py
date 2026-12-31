@@ -135,3 +135,92 @@ def test_ac3_read_only_and_other_projects_pass(tmp_path: Path, command: str) -> 
     assert decision["decision"] == "block"
     assert decision["reason"].startswith("BLOCKED (OMN-21795)")
     assert "grant=compose:omnibase-infra" in decision["reason"]
+
+
+# OMN-21989: recorded read-only calls refused or unjudged on 2026-11-02.
+RECORDED_CALLS: list[dict[str, str]] = json.loads(
+    (
+        Path(__file__).parent / "fixtures" / "dev_runtime_recorded_refused_calls.json"
+    ).read_text(encoding="utf-8")
+)["calls"]
+
+
+def _logging_wrapper(path: Path, tmp_path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f'#!/bin/sh\nprintf \'%s\\n\' "$*" >> "{tmp_path / "interpreter.log"}"\n'
+        f'exec "{sys.executable}" "$@"\n',
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
+    return path
+
+
+def _host_env(tmp_path: Path, host: str) -> dict[str, str]:
+    env = _env(tmp_path)
+    if host == "plugin":
+        env["PLUGIN_PYTHON_BIN"] = str(
+            _logging_wrapper(tmp_path / "plugin-python", tmp_path)
+        )
+        return env
+    if host == "lab":
+        env.pop("PLUGIN_PYTHON_BIN", None)
+        registry = Path(env["OMNI_HOME"])
+        _logging_wrapper(
+            registry / "omnimarket" / ".venv" / "bin" / "python3", tmp_path
+        )
+        env["PLUGIN_ROOT"] = str(tmp_path / "plugin_root")
+        return env
+    raise ValueError(f"unknown host: {host}")
+
+
+def _decision(result: subprocess.CompletedProcess[str]) -> dict[str, str]:
+    return json.loads(result.stdout.strip().splitlines()[0])
+
+
+@pytest.mark.parametrize("host", ["plugin", "lab"])
+@pytest.mark.parametrize("call", RECORDED_CALLS, ids=lambda call: call["id"])
+def test_omn21989_recorded_read_only_call_passes(
+    tmp_path: Path, host: str, call: dict[str, str]
+) -> None:
+    env = _host_env(tmp_path, host)
+    result = _run(call["command"], env)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "OMN-21795" not in result.stdout + result.stderr
+    assert "could not judge" not in result.stdout + result.stderr
+    log = (tmp_path / "interpreter.log").read_text(encoding="utf-8")
+    assert "node_dev_runtime_mutation_guard_effect" in log
+
+    protected = _run(PLANTED_RESTART, env)
+    assert protected.returncode == 2, (protected.stdout, protected.stderr)
+    assert _decision(protected)["reason"].startswith("BLOCKED (OMN-21795)")
+
+
+@pytest.mark.parametrize(
+    "verb", ["up", "down", "rm", "restart", "stop", "kill", "start", "create"]
+)
+@pytest.mark.parametrize("form", ["local", "ssh"])
+def test_omn21989_mutating_verb_stays_refused(
+    tmp_path: Path, verb: str, form: str
+) -> None:
+    inner = f"docker compose -p omnibase-infra {verb}"
+    command = inner if form == "local" else f"ssh lab-dev-host '{inner}'"
+    result = _run(command, _env(tmp_path))
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    decision = _decision(result)
+    assert decision["decision"] == "block"
+    assert decision["reason"].startswith("BLOCKED (OMN-21795)")
+    assert "grant=compose:omnibase-infra" in decision["reason"]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [call for call in RECORDED_CALLS if " --dry-run" in call["command"]],
+    ids=lambda call: call["id"],
+)
+def test_omn21989_dry_run_call_without_the_flag_is_refused(
+    tmp_path: Path, call: dict[str, str]
+) -> None:
+    result = _run(call["command"].replace(" --dry-run", ""), _env(tmp_path))
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert _decision(result)["reason"].startswith("BLOCKED (OMN-21795)")
