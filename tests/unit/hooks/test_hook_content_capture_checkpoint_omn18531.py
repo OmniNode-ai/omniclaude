@@ -182,8 +182,9 @@ def test_a_drainer_that_cannot_publish_the_type_journals_no_checkpoint(
     assert _records(jdir) == []
 
 
-def test_a_credential_in_the_checkpoint_rides_raw(jdir: Path) -> None:
-    """OMN-19513 RULING 2026-10-15T04:24:42Z: no redaction on the bus."""
+def test_a_checkpoint_rides_raw_but_for_a_credential_in_it(jdir: Path) -> None:
+    """RULING 2026-10-15T04:24:42Z (raw), changed for keys and passwords only by
+    The operator's yes of 2026-12-31 (group DM)."""
     text = json.dumps({"schema": "omni.session-checkpoint/1", "t": GITHUB_FAKE})
 
     capture_mod.capture(
@@ -195,7 +196,7 @@ def test_a_credential_in_the_checkpoint_rides_raw(jdir: Path) -> None:
 
     records = _records(jdir)
     assert records
-    assert _reassembled(records) == text
+    assert _reassembled(records) == text.replace(GITHUB_FAKE, "ghp_***REDACTED***")
     assert all("producer_redaction" not in r for r in records)
 
 

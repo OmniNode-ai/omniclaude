@@ -7,7 +7,8 @@
 OMN-19551, the hook half of OMN-19550. Operator ruling 2026-09-25 (ledger
 RULING row 2026-09-25T11:23:30Z): full content is captured through hooks, not
 an API proxy, local-first. OMN-19513 (operator RULING 2026-10-15T04:24:42Z):
-the content is captured raw, with no redaction and no hashing.
+the content is captured raw, with no redaction and no hashing. Changed for keys
+and passwords only by the operator's yes of 2026-12-31 (group DM): those are masked.
 
 What this does, per hook call
 -----------------------------
@@ -42,9 +43,10 @@ journalled once per session; a first Stop looks back at most
 ``OPERATOR_LOOKBACK_SECONDS``. A message typed while a turn was running never
 fires UserPromptSubmit and is recorded here too.
 
-Each item is captured raw and split only by the content topic's size bound
+Each item is captured in full, its keys and passwords masked before it is split
+(OMN-19551), and split only by the content topic's size bound
 (``content_policy`` in the capture contract: the broker's message cap); every
-chunk is journalled as one ``content.captured`` record. Nothing is scrubbed,
+chunk is journalled as one ``content.captured`` record. Nothing else is scrubbed,
 hashed in place or swapped for a secret-store reference.
 
 It runs AFTER the bus mirror's own metadata append, in the same backgrounded
@@ -94,10 +96,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hook_emit_append as appender  # noqa: E402
 import hook_emit_health as health  # noqa: E402
 import hook_emit_journal as journal  # noqa: E402
+from secret_redactor import mask_secret_values  # noqa: E402
 
 #: The semantic event type journalled for one content item or chunk. The
 #: emit registry routes it; the topic is read from the contract, never here.
 CONTENT_EVENT_TYPE = "content.captured"
+
+#: Payload fields masked whole before the cut (``content``) and before the seal
+#: (``payload_encryption``): the appender leaves them as they are (OMN-19551).
+MASKED_FIELDS = frozenset({"content", "payload_encryption"})
 
 #: Opt-out switch. Unset means capture (the ruling); these values turn it off.
 OPT_OUT_ENV = "OMNICLAUDE_CONTENT_CAPTURE"
@@ -667,14 +674,18 @@ _SRC = {
 def raw_chunks(
     resolver: ModuleType, record: dict[str, Any], *, topic: str
 ) -> list[dict[str, Any]]:
-    """Split one content item into records, its content exactly as captured.
+    """Mask one content item, then split it into records.
 
-    OMN-19513 (operator RULING 2026-10-15T04:24:42Z): nothing is scrubbed,
-    hashed in place or swapped for a secret-store reference. The split is the
+    OMN-19513 (operator RULING 2026-10-15T04:24:42Z, changed for keys and
+    passwords only by the operator's yes of 2026-12-31, group DM): the whole record is
+    masked before the cut, so no key survives across a chunk border (OMN-19551).
+    Nothing else is scrubbed, hashed in place or swapped for a secret-store
+    reference. The split is the
     topic's size bound only (``content_policy``: the broker's message cap), and
     ``content_sha256`` is the content address of the published chunks, beside
     the raw text and never in place of it.
     """
+    record = mask_secret_values(record)
     content = record.get("content")
     text = content if isinstance(content, str) else _as_text(content)
     plan = resolver.plan_content_chunks(text, topic)
@@ -798,6 +809,7 @@ def capture(
             transcript_path=transcript_path,
             session_id=session,
             journal_dir=str(journal_dir),
+            masked_fields=MASKED_FIELDS,
         )
     if operator_ids:
         record_operator_marker(turn_dir, session, operator_ids)

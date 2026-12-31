@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
-"""Hook and content capture stays raw: no redaction, no hashing (OMN-19513).
+"""Hook and content capture stays raw but for keys and passwords (OMN-19513, OMN-19551).
 
 Operator RULING 2026-10-15T04:24:42Z (rolling work ledger): no redacted text goes on
 the event bus; the ledger records everything, and encryption of the payload is an
@@ -17,7 +17,13 @@ change that brings a scrub, a content hash or a redaction field back:
   and keeps the ``payload_encryption`` block with its ``enabled`` and
   ``key_secret_ref`` keys.
 
-Every check takes source text, so each one has a negative control: the same check run on
+The operator's yes of 2026-12-31 (group DM) changes the ruling for keys and passwords only
+(OMN-19551): they are masked on the machine before the local queue. So this guard now also
+RUNS the shipped producers and the appender on a text with keys in it, one across a chunk
+border, and refuses a record that still holds a key, and one that differs from the text in
+anything but the masked keys: a cut, a hash or any other redaction.
+
+Every static check takes source text, so each one has a negative control: the same check run on
 a copy of the real source with the forbidden thing added must report it. The positive
 control counts what each check inspected, so a check that matches nothing fails.
 
@@ -28,6 +34,12 @@ Surface job (a member of the required CI Summary umbrella).
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -259,3 +271,202 @@ def test_missing_encryption_block_is_refused() -> None:
     assert contract_findings(mutated)[0] == [
         "payload_encryption: block with enabled and key_secret_ref is missing"
     ]
+
+
+# ---------------------------------------------------------------------------
+# OMN-19551: the producers run, and only keys and passwords are masked
+# ---------------------------------------------------------------------------
+
+_LIB = REPO / "plugins/onex/hooks/lib"
+_SESSION = "0f0f0f0f-1111-2222-3333-666666666666"
+# Made up, and put together from parts.
+_KEY = "sk-" + "or-v1-" + "0a1b2c3d" * 8
+_MASKED = "sk-***REDACTED***"
+#: What a wider redaction, a hash or a cut would change: all of it must cross as it is.
+_ORDINARY = (
+    "mail ops@example.com, call +49 30 1234567, host 192.0.2.10, docs/x.py:12, "
+    "commit 2127ff44627053d14b9266680a33c244fa62ad0e, id " + _SESSION
+)
+
+_PROBE = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+jdir, given = Path(sys.argv[2]), json.load(sys.stdin)
+import hook_claude_capture as claude, hook_content_capture as content
+import hook_emit_append as appender, hook_emit_health as health, hook_emit_journal as journal
+claude.lane_grant_pending = lambda: False
+types = ("hook.event", "content.captured", "tool.executed")
+health.write_status(jdir.parent / health.STATUS_FILENAME, health.ModelDrainerStatus(
+    last_cycle_at=1.0, last_publish_at=None, published_total=0, pid=1,
+    publishable_event_types=types))
+session = given["session_id"]
+chunk = content.load_resolver()
+topic = content.content_topic(chunk)
+chunk_chars = chunk.load_contract().topics[topic].content_policy.chunk_chars
+text = "a" * (chunk_chars - 20) + " " + given["text"]
+call = {"session_id": session, "tool_name": "Bash", "tool_use_id": "toolu_01GUARD",
+        "tool_input": {"command": given["text"]}}
+content.capture({"session_id": session, "prompt": text}, kind="prompt", journal_dir=jdir)
+content.capture(call, kind="tool", journal_dir=jdir)
+claude.capture({**call, "hook_event_name": "PreToolUse"}, journal_dir=jdir)
+appender.main(["--event-type", "tool.executed", "--journal-dir", str(jdir),
+               "--payload", json.dumps({"session_id": session, "note": given["text"]})])
+json.dump({"text": text, "records": [
+    {"type": e.record.event_type, **e.record.payload} for e in journal.list_pending(jdir)
+]}, sys.stdout)
+"""
+
+
+def pipeline_findings(lib: Path, state: Path) -> tuple[list[str], int]:
+    """Run ``lib``'s producers; say what is not the text with only its key masked."""
+    jdir = state / "hook_emit_journal"
+    jdir.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ONEX_", "OMNI"))}
+    given = f"{_KEY} then {_ORDINARY}"
+    done = subprocess.run(
+        [sys.executable, "-c", _PROBE, str(lib), str(jdir)],
+        input=json.dumps({"session_id": _SESSION, "text": given}),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+        env=env | {"HOME": str(state), "ONEX_STATE_DIR": str(state)},
+    )
+    assert done.returncode == 0, done.stderr
+    out = json.loads(done.stdout)
+    records = out["records"]
+    prompt = [r for r in records if r.get("content_kind") == "prompt"]
+    tool = [r for r in records if r.get("content_kind") == "tool_input"]
+    events = [r for r in records if r["type"] == "hook.event"]
+    notes = [r for r in records if r["type"] == "tool.executed"]
+    assert len(prompt) == 2 and len(tool) == len(events) == len(notes) == 1, (
+        "control: a capture queued nothing, or the prompt was not cut in two: "
+        + done.stderr
+    )
+    ref = events[0]["content_refs"][0]
+    joined = "".join(
+        r["content"] for r in sorted(prompt, key=lambda r: r["chunk_index"])
+    )
+    masked = given.replace(_KEY, _MASKED)
+    seen = {
+        "prompt chunks": (joined, out["text"].replace(_KEY, _MASKED)),
+        "tool input": (json.loads(tool[0]["content"]), {"command": masked}),
+        "tool command": (tool[0]["command"], masked),
+        "hook.event value": (json.loads(ref["value"]), {"command": masked}),
+        "append payload": (notes[0]["note"], masked),
+    }
+    findings = [
+        f"{where}: a key is not masked"
+        if _KEY in json.dumps(got)
+        else f"{where}: changed besides its key"
+        for where, (got, expected) in seen.items()
+        if got != expected
+    ]
+    digest = hashlib.sha256(joined.encode("utf-8")).hexdigest()
+    if {r["content_sha256"] for r in prompt} != {digest}:
+        findings.append("prompt chunks: content_sha256 is not that of the joined text")
+    if ref["length"] != len(ref["value"]):
+        findings.append("hook.event value: length is not that of the value")
+    return findings, len(seen)
+
+
+def test_the_producers_mask_keys_and_change_nothing_else(tmp_path: Path) -> None:
+    assert pipeline_findings(_LIB, tmp_path / "state") == ([], 5)
+
+
+def masked_field_findings(sources: dict[str, str]) -> tuple[list[str], int]:
+    """Files other than the two producers that tell the appender to skip a field."""
+    users = sorted(name for name, text in sources.items() if "masked_fields=" in text)
+    allowed = {path.name for path in PRODUCER_PATHS}
+    return [f"{n}: skips the mask" for n in users if n not in allowed], len(users)
+
+
+def _hook_sources() -> dict[str, str]:
+    return {p.name: _read(p) for p in (REPO / "plugins/onex").rglob("*.py")}
+
+
+def test_only_the_two_producers_may_skip_a_field_they_masked() -> None:
+    assert masked_field_findings(_hook_sources()) == ([], 2)
+    planted = _hook_sources() | {"other.py": "append_event(masked_fields=ALL)"}
+    assert masked_field_findings(planted)[0] == ["other.py: skips the mask"]
+
+
+_CONTENT, _CLAUDE = "hook_content_capture.py", "hook_claude_capture.py"
+_RECORD_MASK = ("    record = mask_secret_values(record)\n", "")
+_CUT = "    plan = resolver.plan_content_chunks(text, topic)\n"
+#: fault -> (file, the edits that plant it, what the guard must say)
+_FAULTS = {
+    "producer_does_not_mask": (
+        _CONTENT,
+        [_RECORD_MASK],
+        "prompt chunks: a key is not masked",
+    ),
+    "mask_after_the_cut": (
+        _CONTENT,
+        [
+            _RECORD_MASK,
+            ('"content": chunk,', '"content": mask_secret_values(chunk),'),
+        ],
+        "prompt chunks: a key is not masked",
+    ),
+    "content_is_cut": (
+        _CONTENT,
+        [(_CUT, "    text = text[:-9] if len(text) > 999 else text\n" + _CUT)],
+        "prompt chunks: changed besides its key",
+    ),
+    "content_is_hashed": (
+        _CONTENT,
+        [
+            (
+                _CUT,
+                "    if len(text) > 999:\n"
+                "        text = text[:-64] + hashlib.sha256(text.encode()).hexdigest()\n"
+                + _CUT,
+            )
+        ],
+        "prompt chunks: changed besides its key",
+    ),
+    "hook_event_is_masked_too_late": (
+        _CLAUDE,
+        [
+            (
+                "            mask_secret_values(hook_input),\n",
+                "            hook_input,\n",
+            )
+        ],
+        "hook.event value: length is not that of the value",
+    ),
+    "appender_does_not_mask": (
+        "hook_emit_append.py",
+        [("{**mask_secret_values(rest), **kept}", "{**rest, **kept}")],
+        "append payload: a key is not masked",
+    ),
+    "another_redaction_is_added": (
+        "secret_redactor.py",
+        [
+            (
+                "SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [\n",
+                "SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [\n"
+                '    (re.compile(r"\\S+@\\S+"), "<mail>"),\n',
+            )
+        ],
+        "append payload: changed besides its key",
+    ),
+}
+
+
+@pytest.mark.parametrize("fault", sorted(_FAULTS))
+def test_a_planted_fault_in_the_mask_is_refused(fault: str, tmp_path: Path) -> None:
+    name, edits, said = _FAULTS[fault]
+    hooks = tmp_path / "plugin/onex/hooks"
+    skip = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(_LIB, hooks / "lib", ignore=skip)
+    shutil.copytree(_LIB.parent / "contracts", hooks / "contracts", ignore=skip)
+    source = _read(hooks / "lib" / name)
+    for old, new in edits:
+        assert source.count(old) == 1, "the planted fault no longer fits the source"
+        source = source.replace(old, new)
+    (hooks / "lib" / name).write_text(source, encoding="utf-8")
+    findings, _ = pipeline_findings(hooks / "lib", tmp_path / "state")
+    assert said in findings, findings

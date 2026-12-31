@@ -7,6 +7,7 @@
 Only the resident drainer publishes; a remote acknowledgement must never spend
 the hook's time budget. Stdlib-only (see ``hook_emit_journal``). A journal
 failure exits 1, which ``hook_emit_bounded.py`` turns into a block (OMN-20110).
+Keys and passwords are masked here, last, for every caller (OMN-19551).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import hook_actor  # noqa: E402
 import hook_emit_journal as journal  # noqa: E402
 import hook_lane_attribution as lane_attribution  # noqa: E402
 import hook_turn_id  # noqa: E402
+from secret_redactor import mask_secret_values  # noqa: E402
 
 # OMN-17427: the stdlib handler that owns developer-principal admission. A
 # missing file (a plugin tree without src/) falls back to the installed package.
@@ -95,11 +97,16 @@ def append_event(
     session_id: str | None,
     journal_dir: str | None,
     drainer_status: str | None = None,
+    masked_fields: frozenset[str] = frozenset(),
 ) -> str | None:
     """Admit, stamp and journal one event, returning its turn id.
 
     Unknown work-ledger types are deferred beside the journal until the drainer
     lists them as publishable. A journal failure propagates to main's error path.
+
+    ``masked_fields`` names payload fields the caller masked whole before it cut
+    or encrypted them. They are left alone: masking a piece of a text or a
+    ciphertext would break its sha256 or its seal (OMN-19551).
     """
     # OMN-17427: drop the complete class before turn allocation, transport or
     # journal. Filtering a fan-out topic downstream would leave its evt half and
@@ -136,6 +143,11 @@ def append_event(
         host_turn_id=host_turn_id,
     )
     payload["turn_id"] = turn_id
+    # OMN-19551: the last gate before the queue, and so before the cloud queue, a
+    # hard link of it. A fault in the mask raises and the event is not queued.
+    kept = {k: v for k, v in payload.items() if k in masked_fields}
+    rest = {k: v for k, v in payload.items() if k not in masked_fields}
+    payload = {**mask_secret_values(rest), **kept}
     event = {"event_type": event_type, "payload": payload}
     event["correlation_id"] = correlation_id
     if _deferred_by_status(event_type, drainer_status):

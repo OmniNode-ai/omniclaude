@@ -146,15 +146,18 @@ def test_content_capture_tool_input_and_result_carry_tool_use_id_and_turn(
     assert "nothing to commit" in by_kind["tool_response"]["content"]
 
 
-def test_content_capture_journals_a_planted_secret_raw(jdir: Path) -> None:
-    """OMN-19513 RULING 2026-10-15T04:24:42Z: no redaction on the bus."""
+def test_content_capture_masks_a_planted_key_and_keeps_the_rest_raw(
+    jdir: Path,
+) -> None:
+    """RULING 2026-10-15T04:24:42Z (raw), changed for keys and passwords only by
+    The operator's yes of 2026-12-31 (group DM)."""
     capture_mod.capture(
         {"session_id": SESSION, "prompt": "use " + GITHUB_FAKE + " to push"},
         kind="prompt",
         journal_dir=jdir,
     )
     (record,) = _records(jdir)
-    assert record["content"] == "use " + GITHUB_FAKE + " to push"
+    assert record["content"] == "use ghp_***REDACTED*** to push"
     assert "producer_redaction" not in record
 
 
@@ -190,21 +193,23 @@ def test_content_capture_needs_no_secret_store(
         journal_dir=jdir,
     )
     (record,) = _records(jdir)
-    assert GITHUB_FAKE in record["content"]
+    # Masked on the machine, by pattern (the operator's yes of 2026-12-31): no store.
+    assert record["content"] == "token ghp_***REDACTED***"
 
 
 # ---------------------------------------------------------------------------
-# chunking is a size bound only: the joined chunks are the raw item
+# chunking is a size bound only: the joined chunks are the item, its key masked
 # ---------------------------------------------------------------------------
 
 
-def test_chunks_join_back_to_the_raw_item(jdir: Path) -> None:
+def test_chunks_join_back_to_the_raw_item_with_its_key_masked(jdir: Path) -> None:
     topic = TopicBase.CONTENT_CAPTURED.value
     chunk = load_contract().topics[topic].content_policy.chunk_chars
     key_body = ("FAKEKEYBODY" * 20 + "\n") * 4
     label = "RSA PRIVATE" + " KEY"
     pem = "-----BEGIN " + label + "-----\n" + key_body + "-----END " + label + "-----"
-    prompt = "a" * (chunk - 100) + pem + "\nafter"
+    head, tail = "a" * (chunk - 20) + "\n", "\nafter"
+    prompt = head + pem + tail
 
     capture_mod.capture(
         {"session_id": SESSION, "prompt": prompt}, kind="prompt", journal_dir=jdir
@@ -212,7 +217,9 @@ def test_chunks_join_back_to_the_raw_item(jdir: Path) -> None:
 
     records = sorted(_records(jdir), key=lambda r: r["chunk_index"])
     assert len(records) == 2
-    assert "".join(r["content"] for r in records) == prompt
+    # the operator's yes of 2026-12-31 (group DM): the key goes, header to footer.
+    masked = "-----BEGIN ***REDACTED*** PRIVATE" + " KEY-----"
+    assert "".join(r["content"] for r in records) == head + masked + tail
     assert len({r["content_sha256"] for r in records}) == 1
 
 

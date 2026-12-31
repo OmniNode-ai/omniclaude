@@ -167,11 +167,11 @@ repos:
         stages: [pre-commit]
 
       - id: raw-capture-guard
-        name: Hook and content capture stays raw (OMN-19513)
+        name: Hook and content capture stays raw but for masked keys (OMN-19513, OMN-19551)
         entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_raw_capture_guard_omn19513.py -q --no-cov
         language: system
         pass_filenames: false
-        files: '^(src/omniclaude/hooks/(model_claude_hook_event\.py|contracts/contract_hook_claude_capture\.yaml)|plugins/onex/hooks/lib/(hook_claude_capture|hook_content_capture)\.py|tests/ci/test_raw_capture_guard_omn19513\.py|\.pre-commit-config\.yaml)$'
+        files: '^(src/omniclaude/hooks/(model_claude_hook_event\.py|contracts/contract_hook_claude_capture\.yaml)|plugins/onex/hooks/lib/(hook_claude_capture|hook_content_capture|hook_emit_append|secret_redactor)\.py|tests/ci/test_raw_capture_guard_omn19513\.py|\.pre-commit-config\.yaml)$'
         stages: [pre-commit]
 
       - id: capture-routes-full-payload
@@ -179,7 +179,7 @@ repos:
         entry: bash scripts/uv-run-worktree-safe.sh python src/omniclaude/validation/checker_capture_routes_full_payload.py
         language: system
         pass_filenames: false
-        files: '^(src/omniclaude/hooks/event_registry\.py|plugins/onex/lib/event_registry/omniclaude\.yaml|src/omniclaude/validation/checker_capture_routes_full_payload\.py|tests/ci/test_capture_routes_full_payload_omn24302\.py|\.pre-commit-config\.yaml)$'
+        files: '^(src/omniclaude/hooks/event_registry\.py|plugins/onex/lib/event_registry/omniclaude\.yaml|plugins/onex/hooks/lib/hook_emit_append\.py|src/omniclaude/validation/checker_capture_routes_full_payload\.py|tests/ci/test_capture_routes_full_payload_omn24302\.py|\.pre-commit-config\.yaml)$'
         stages: [pre-commit]
 
       - id: anthropic-key-prefix-workflows

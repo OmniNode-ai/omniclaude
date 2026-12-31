@@ -114,10 +114,11 @@ def test_a_failed_call_is_captured_raw_like_a_completed_one(jdir: Path) -> None:
     records = _records(jdir)
     assert len(records) == 2
     by_kind = {r["content_kind"]: r for r in records}
-    assert GITHUB_FAKE in by_kind["tool_input"]["content"]
+    # Raw but for the key (the operator's yes of 2026-12-31, group DM).
+    assert "token ghp_***REDACTED***' x" in by_kind["tool_input"]["content"]
     assert (
         by_kind["tool_error"]["content"]
-        == f"Exit code 22\nrejected token {GITHUB_FAKE}"
+        == "Exit code 22\nrejected token ghp_***REDACTED***"
     )
     assert not any("producer_redaction" in r for r in records)
 

@@ -23,7 +23,9 @@ tells a subagent's tool calls from the main thread's, which share the session.
 
 Every content field rides this event raw (operator RULING 2026-10-15T04:24:42Z):
 the field name, the value as the harness sent it, its length and a
-deterministic content-record id. Nothing is scrubbed or hashed.
+deterministic content-record id. Nothing is scrubbed or hashed except keys and
+passwords, masked before the event is mapped (OMN-19551, the operator's yes of
+2026-12-31 in the group DM, which changes that ruling for them only).
 
 Payload encryption is one contract setting, ``payload_encryption`` in
 ``contract_hook_claude_capture.yaml``, off by default; see
@@ -91,6 +93,7 @@ import hook_emit_health as health  # noqa: E402
 import hook_emit_journal as journal  # noqa: E402
 import hook_lane_attribution as lane_attribution  # noqa: E402
 import hook_turn_id  # noqa: E402
+from secret_redactor import mask_secret_values  # noqa: E402
 
 #: The semantic event type journalled for every hook. The emit registry routes
 #: it to the metadata topic; the topic string lives in the contracts only.
@@ -374,7 +377,8 @@ def read_sidecar(
         if not isinstance(raw, dict):
             continue
         run = path.parent.name if path.parent.parent.name == "workflows" else None
-        fields = raw | {"workflow_run_id": run}
+        # Masked before the model cuts the description to its bound (OMN-19551).
+        fields = mask_secret_values(raw) | {"workflow_run_id": run}
         try:
             return contract.ModelSubagentSidecar.model_validate(fields)
         except ValueError as exc:
@@ -503,7 +507,9 @@ def capture(
 
     try:
         payload = build_event_payload(
-            hook_input,
+            # Masked here, so a reference's length is that of its value. The stamp
+            # below pairs the two hooks by the input itself (OMN-19551).
+            mask_secret_values(hook_input),
             contract=contract,
             turn_dir=hook_turn_id.turn_dir_for(journal_dir),
             emitted_at=now or datetime.now(UTC),
@@ -521,7 +527,7 @@ def capture(
     payload = item_identity.stamp_lineage_event(journal_dir, payload, hook_input)
     lineage = payload["lineage"]
     if sealer is not None:
-        payload = sealer(HOOK_EVENT_TYPE, payload)
+        payload = sealer(HOOK_EVENT_TYPE, mask_secret_values(payload))
     appender.append_event(
         # The literal, not the constant: validate_hook_edge_lane.py finds the
         # classes this edge emits by scanning call sites for it.
@@ -537,6 +543,8 @@ def capture(
         transcript_path=_transcript(hook_input, journal_dir),
         session_id=lineage["session_id"],
         journal_dir=str(journal_dir),
+        # Only a sealed payload has this field; plain content is masked again.
+        masked_fields=frozenset({"payload_encryption"}),
     )
     return 1
 

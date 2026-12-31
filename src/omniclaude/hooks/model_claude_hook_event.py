@@ -107,8 +107,10 @@ class ModelHookContentRef(BaseModel):
     """One content field exactly as the harness sent it (OMN-19513).
 
     ``value`` is the raw string, or the canonical JSON of a non-string value.
-    Nothing is scrubbed and nothing is hashed (operator RULING
-    2026-10-15T04:24:42Z on the rolling work ledger).
+    Nothing is scrubbed and nothing is hashed here (operator RULING
+    2026-10-15T04:24:42Z on the rolling work ledger). The producer masks keys and
+    passwords in the stdin before it is mapped (OMN-19551, the operator's yes of
+    2026-12-31 in the group DM, which changes that ruling for them only).
     """
 
     model_config = _EVENT_MODEL_CONFIG

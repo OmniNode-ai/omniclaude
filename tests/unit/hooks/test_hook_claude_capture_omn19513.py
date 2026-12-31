@@ -65,6 +65,7 @@ _LINEAGE_KEYS = (
     "causation_id",
 )
 ANTHROPIC_FAKE = "sk-" + "ant-" + "FAKE" + "0" * 28
+ANTHROPIC_MASKED = "sk-***REDACTED***"
 
 
 @pytest.fixture(autouse=True)
@@ -145,8 +146,9 @@ def test_every_registered_hook_type_journals_one_contract_event(
     assert payload["turn_id"] == event.lineage.turn_id
 
 
-def test_the_event_carries_the_raw_tool_response(jdir: Path) -> None:
-    """OMN-19513 RULING 2026-10-15T04:24:42Z: raw content, no scrub, no hash."""
+def test_the_event_carries_the_raw_tool_response_but_for_its_key(jdir: Path) -> None:
+    """RULING 2026-10-15T04:24:42Z: raw content, no hash. Changed for keys and
+    passwords only by the operator's yes of 2026-12-31 (group DM): those are masked."""
     stdin = _stdin("PostToolUse")
     response = {"output": "private output " + ANTHROPIC_FAKE}
     stdin["tool_response"] = response
@@ -156,13 +158,13 @@ def test_the_event_carries_the_raw_tool_response(jdir: Path) -> None:
     (payload,) = _events(jdir)
     (ref,) = payload["content_refs"]
     assert ref["field"] == "tool_response"
-    assert json.loads(ref["value"]) == response
-    assert ANTHROPIC_FAKE in ref["value"]
+    assert json.loads(ref["value"]) == {"output": "private output " + ANTHROPIC_MASKED}
     assert "sha256" not in ref
     assert payload["payload"]["tool_response_ref"] == ref
 
 
-# Every content field the harness sends, per hook, rides the event verbatim.
+# Every content field the harness sends, per hook, rides the event verbatim but for
+# its keys and passwords (the operator's yes of 2026-12-31, group DM).
 _RAW_FIELDS = (
     ("PreToolUse", "tool_input", {"command": "cat .env " + ANTHROPIC_FAKE}),
     ("UserPromptSubmit", "prompt", "prompt with " + ANTHROPIC_FAKE),
@@ -174,7 +176,7 @@ _RAW_FIELDS = (
 
 
 @pytest.mark.parametrize(("hook", "key", "value"), _RAW_FIELDS)
-def test_every_content_field_rides_raw(
+def test_every_content_field_rides_raw_but_for_its_key(
     hook: str, key: str, value: object, jdir: Path
 ) -> None:
     stdin = _stdin(hook)
@@ -190,7 +192,7 @@ def test_every_content_field_rides_raw(
         else json.dumps(
             value, ensure_ascii=False, separators=(",", ":"), sort_keys=True
         )
-    )
+    ).replace(ANTHROPIC_FAKE, ANTHROPIC_MASKED)
     refs = {ref.field: ref for ref in event.content_refs}
     field = "agent_transcript_path" if key == "agent_transcript_path" else key
     assert refs[field].value == expected

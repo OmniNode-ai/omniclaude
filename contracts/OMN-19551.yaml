@@ -1,0 +1,47 @@
+schema_version: "1.0.0"
+ticket_id: OMN-19551
+title: "Keys and passwords are masked on the machine before a hook event is queued"
+summary: >
+  Every Claude Code hook event is captured in full, and so was a key or password in it. The hook
+  producers and the journal appender now mask keys and passwords before the event is cut into
+  chunks, sealed or written to the local queue, and so before the cloud queue, a hard link of it.
+  Everything else stays in full. The operator's yes of 2026-12-31 (group DM), for keys and passwords only,
+  changes RULINGs 2026-10-15T04:24:42Z and 2026-12-06T22:19:23Z. Only AC6 of the ticket is delivered here.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC6
+requirements:
+  - id: "req-omn19551-mask-before-queue"
+    statement: "Keys and passwords are masked on the machine before a hook event is queued, and nothing else changes."
+    acceptance:
+      - id: AC6
+        statement: 'AC6: a made-up key of each listed type, a labelled password, a password in a URL and the whole body of a private key, planted in a prompt, a tool input, a tool result and an assistant reply, are in no file of the local queue or the cloud queue, also when they lie across a chunk border; text with no key is queued byte for byte; a fault in the mask queues nothing and names no value -- falsifier: `uv run pytest tests/unit/hooks/test_hook_secret_mask_omn19551.py -q --no-cov` fails at the merge base'
+evidence_requirements:
+  - kind: tests
+    description: "The mask tests run the shipped hook scripts and search the queue files; the two capture guards demand the mask and refuse any other cut, hash or redaction."
+    command: "uv run pytest tests/unit/hooks/test_hook_secret_mask_omn19551.py tests/ci/test_raw_capture_guard_omn19513.py tests/ci/test_capture_routes_full_payload_omn24302.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn19551-mask-before-queue
+    description: "No planted key or password reaches a queue file, text without one is unchanged, a fault in the mask queues nothing, and 1 MB is masked inside the hook budget."
+    source: manual
+    binds_ac:
+      - AC6
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/hooks/test_hook_secret_mask_omn19551.py -q --no-cov"
+        cwd: "."
+  - id: dod-omn19551-guards
+    description: "Each guard passes on the shipped code and refuses each planted fault: no mask, a mask after the cut or the queue write, a cut, a hash, another redaction."
+    source: manual
+    binds_ac:
+      - AC6
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/ci/test_raw_capture_guard_omn19513.py tests/ci/test_capture_routes_full_payload_omn24302.py -q --no-cov"
+        cwd: "."

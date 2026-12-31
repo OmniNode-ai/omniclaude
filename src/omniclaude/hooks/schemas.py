@@ -196,94 +196,203 @@ PROMPT_PREVIEW_MAX_LENGTH: int = 100
 #     which would cause incorrect counts or unexpected behavior
 #   - If you need to count matches without replacing, use sum(1 for _ in pattern.finditer(text))
 #
+# The same text as SECRET_PATTERNS in plugins/onex/hooks/lib/secret_redactor.py: the
+# hooks cannot afford this module's import. A test refuses a difference (OMN-19551).
+# Building blocks of the patterns below (OMN-19551).
+# A token starts at a word boundary, or right after a written \n, \r, \t or a
+# terminal colour code: those end in a letter and hide the boundary.
+_START = r"(?:\b|(?<=\\[nrt])|(?<=\dm))"
+# Not a credential, whatever its length: a value masked already, a dotted code
+# expression (settings.api_key), a call (get_password(), os.getenv(...)), or a
+# shell reference ($DB_PASSWORD, ${db_password}, $(cat file)).
+_NOT_CODE = (
+    r"(?!(?i:\*\*\*REDACTED\*\*\*|[\[(<]redacted))"
+    r"(?!(?-i:[a-z_]+(?:\.[a-z_]+)+)(?![A-Za-z0-9_.\-]))"
+    r"(?!(?-i:[A-Za-z_]+(?:\.[A-Za-z_]+)*\())"
+    r"(?!\$\(|(?-i:\$(?:[A-Z_][A-Z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\}))(?![^\s'\"\\;,)]))"
+)
+# Shape floor: a digit, a special, or a lowercase-to-uppercase step.
+_SHAPED = r"(?=[^\s'\"]*(?:[0-9!@#$%^&*()+]|(?-i:[a-z][A-Z])))"
+# Eight characters or more, up to a blank or a quote (also a written \").
+_VALUE = r"(?:(?!\\+['\"])[^\s'\"]){8,}"
+# Between the lines of a private key: blanks, written newlines, and what a diff,
+# a quoted string list, a YAML block or a numbered listing puts there.
+_KEY_GAP = r"(?:\s|\\+[nrt]|[>|+\"',]|\d{1,6}(?=\t|\\t))"
+
 _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    # API keys with common prefixes
-    # Note: No capturing groups - sub()/subn() replace the full match
-    (re.compile(r"\bsk-[a-zA-Z0-9]{20,}", re.IGNORECASE), "sk-***REDACTED***"),
-    (re.compile(r"\bAKIA[A-Z0-9]{16}", re.IGNORECASE), "AKIA***REDACTED***"),
-    (re.compile(r"\bghp_[a-zA-Z0-9]{36}", re.IGNORECASE), "ghp_***REDACTED***"),
-    (re.compile(r"\bgho_[a-zA-Z0-9]{36}", re.IGNORECASE), "gho_***REDACTED***"),
+    # OpenAI, Anthropic (sk-ant-) and OpenRouter (sk-or-) API keys
     (
-        re.compile(r"\bxox[baprs]-[a-zA-Z0-9-]{10,}", re.IGNORECASE),
+        re.compile(
+            _START + r"sk-(?:[a-z0-9]{20,}"
+            r"|(?:ant|or|proj|svcacct|admin|none)-[a-z0-9_\-]{20,})",
+            re.IGNORECASE,
+        ),
+        "sk-***REDACTED***",
+    ),
+    # AWS access key ids: long-lived, and temporary (upper case only, because
+    # "asia" also starts ordinary region names)
+    (re.compile(_START + r"AKIA[A-Z0-9]{16}", re.IGNORECASE), "AKIA***REDACTED***"),
+    (re.compile(_START + r"ASIA[A-Z0-9]{16}\b"), "ASIA***REDACTED***"),
+    # GitHub tokens (personal, OAuth, user, server, refresh, fine-grained)
+    (
+        re.compile(
+            _START + r"gh([pousr])_[a-z0-9][a-z0-9._\-]{34,}[a-z0-9]", re.IGNORECASE
+        ),
+        r"gh\1_***REDACTED***",
+    ),
+    (
+        re.compile(_START + r"github_pat_[a-z0-9_]{36,}", re.IGNORECASE),
+        "ghpat_***REDACTED***",
+    ),
+    # Linear API keys, OAuth tokens and webhook secrets
+    (
+        re.compile(_START + r"lin_(?:api|oauth|wh)_[a-z0-9]{32,}", re.IGNORECASE),
+        "lin_***REDACTED***",
+    ),
+    # Webhook signing secrets (Stripe, Svix)
+    (re.compile(_START + r"whsec_[A-Za-z0-9+/=_\-]{24,}"), "whsec_***REDACTED***"),
+    # Slack tokens, app tokens and incoming webhook addresses
+    (
+        re.compile(
+            _START + r"(?:xox[a-z]-[a-z0-9%\-]{10,}|xapp-\d-[a-z0-9\-]{10,})",
+            re.IGNORECASE,
+        ),
         "xox*-***REDACTED***",
     ),
-    # Stripe API keys (publishable, secret, and restricted)
-    # Format: (sk|pk|rk)_(live|test)_[a-zA-Z0-9]{24,}
-    # Reference: https://stripe.com/docs/keys
-    # Note: (?:...) is non-capturing group for alternation, not for backreference
     (
-        re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[a-zA-Z0-9]{24,}", re.IGNORECASE),
+        re.compile(r"(hooks\.slack\.com/(?:services|workflows|triggers)/)[\w/\-]{20,}"),
+        r"\1***REDACTED***",
+    ),
+    # Stripe API keys (publishable, secret, and restricted)
+    (
+        re.compile(
+            _START + r"(?:sk|pk|rk)_(?:live|test)_[a-zA-Z0-9]{24,}", re.IGNORECASE
+        ),
         "stripe_***REDACTED***",
     ),
     # Google Cloud Platform API keys
-    # Format: AIza[0-9A-Za-z-_]{35}
-    # Reference: https://cloud.google.com/docs/authentication/api-keys
-    (re.compile(r"\bAIza[0-9A-Za-z\-_]{35}"), "AIza***REDACTED***"),
-    # JWT tokens (JSON Web Tokens)
-    # Format: base64url(header).base64url(payload).base64url(signature)
-    # Header always starts with eyJ (base64 of '{"')
-    # Reference: RFC 7519 (JSON Web Token)
-    (
-        re.compile(r"\beyJ[a-zA-Z0-9_-]*\.eyJ[a-zA-Z0-9_-]*\.[a-zA-Z0-9_-]*"),
-        "jwt_***REDACTED***",
-    ),
-    # Private keys (PEM format)
-    # Matches RSA, EC, DSA, OPENSSH, generic, and encrypted private key headers
-    # Reference: RFC 7468 (Textual Encodings of PKIX, PKCS, and CMS Structures)
-    # Reference: OpenSSH PROTOCOL.key format for OPENSSH keys
+    (re.compile(_START + r"AIza[0-9A-Za-z\-_]{35}"), "AIza***REDACTED***"),
+    # JWT tokens. The header is bounded: unbounded, a long run of "eyJ-" costs
+    # the square of its length.
     (
         re.compile(
-            r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"
+            _START + r"eyJ[a-zA-Z0-9_-]{0,2048}\.eyJ[a-zA-Z0-9_-]*\.[a-zA-Z0-9_-]*"
+        ),
+        "jwt_***REDACTED***",
+    ),
+    # Private keys (PEM and PGP armour), header, body and footer (OMN-19551).
+    # With a footer within 20,000 characters and no other header before it,
+    # everything between goes. Without one (a key cut off by a limit) only the
+    # lines that look like key material go: runs of 40 base64 characters or more
+    # and the one shorter run that ends the key, so prose after a quoted header
+    # stays.
+    (
+        re.compile(
+            r"-----BEGIN (?:[A-Z0-9]+ ){0,4}PRIVATE KEY(?: BLOCK)?-----"
+            r"(?:(?:(?!-----BEGIN )[\s\S]){0,20000}?"
+            r"-----END (?:[A-Z0-9]+ ){0,4}PRIVATE KEY(?: BLOCK)?-----"
+            r"|(?:" + _KEY_GAP + r"*(?:Proc-Type|DEK-Info|Version|Comment):"
+            r"[^\n\\]{0,200})*"
+            r"(?:(?:" + _KEY_GAP + r"*[A-Za-z0-9+/=]{40,})+"
+            r"(?:" + _KEY_GAP + r"+[A-Za-z0-9+/]+={0,2}(?=[\s\\\"']|\Z))?)?)"
         ),
         "-----BEGIN ***REDACTED*** PRIVATE KEY-----",
     ),
     # Bearer tokens
     (
         re.compile(
-            r"(Bearer\s+)[a-zA-Z0-9._-]{20,}",
-            re.IGNORECASE,  # pragma: allowlist secret
+            r"(Bearer\s+)(?!(?i:\*\*\*REDACTED\*\*\*|[\[(<]redacted))"
+            r"[a-zA-Z0-9._~+/=-]{20,}",
+            re.IGNORECASE,
         ),
         r"\1***REDACTED***",
     ),
-    # Password in URLs (postgres://user:password@host, mysql://user:password@host, mongodb://...)  # pragma: allowlist secret
-    # This pattern intentionally covers all database connection string formats.
-    # Bounded to a URL authority -- no whitespace/slash/@ inside the userinfo
-    # (OMN-15462/OMN-16277 fix). MUST stay in sync with
-    # plugins/onex/hooks/lib/secret_redactor.py -- the prior unbounded
-    # classes (`[^:]+`/`[^@]+`) matched "any later colon, any later @"
-    # across whitespace and newlines, mass-redacting ordinary multi-line
-    # text that merely contained a URL followed eventually by a colon and
-    # an @ref-pin.
-    (re.compile(r"(://[^:/\s@]+:)[^@/\s]+(@)"), r"\1***REDACTED***\2"),
-    # Generic secret patterns in key=value format
-    # Note: Requires 8+ char values to reduce false positives like "password=true"
-    # Word boundary \b ensures we don't match "reset_password" when looking for "password"
+    # Basic authorization headers: base64 of user:password
     (
         re.compile(
-            r"(\b(?:password|passwd|secret|token|api_key|apikey|auth)\s*[=:]\s*)['\"]?[^\s'\"]{8,}['\"]?",
+            r"(Authorization\\*[\"']?\s*[:=]\s*\\*[\"']?Basic\s+)[a-z0-9+/=]{8,}",
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # Password in URLs. Bounded to a URL authority -- no whitespace, `/`, `@`
+    # or quote inside the userinfo (OMN-15462 fix). The prior unbounded classes
+    # (`[^:]+` / `[^@]+`) matched "any later colon, any later @" across
+    # whitespace and newlines, so two ordinary lines of prose containing a
+    # URL, a later colon, and a later @dev/@main ref-pin were treated as one
+    # giant userinfo match. The user may be empty (redis://:pw@host).
+    (
+        re.compile(
+            r"(://[^:/\s@\"']*:)(?!(?i:\*\*\*REDACTED\*\*\*|[\[(<]redacted))"
+            r"[^@/\s\"']+(@)"
+        ),
+        r"\1***REDACTED***\2",
+    ),
+    # Generic secret patterns in key=value format
+    (
+        re.compile(
+            r"(\b(?:password|passwd|secret|token|api[_-]?key|auth"
+            r"|secret_?access_?key)"
+            # A quoted name takes a quoted value. Colon-space needs credential
+            # shape; '=' and tight ':' only need length. Separator whitespace
+            # cannot consume a newline.
+            r"(?:\\*['\"]\s*:\s*\\*['\"]" + _SHAPED + r"|\s*(?:=[ \t]*|:(?!\s)|:[ \t]+"
+            r"(?=['\"]?" + _SHAPED + r"))(?:\\*['\"])?))" + _NOT_CODE + _VALUE,
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # Password under a longer name (DB_PASSWORD=...) or a quoted one, with any
+    # character in it.
+    (
+        re.compile(
+            r"((?<![A-Za-z0-9_\-])[A-Za-z0-9_\-]*(?:password|passwd|passphrase)"
+            r"(?:\\*['\"]\s*[:=]\s*\\*['\"]"
+            r"|\s*[:=][ \t]*(?:\\*['\"])?" + _SHAPED + r"))"
+            r"(?!(?:true|false|null|none)\b)" + _NOT_CODE + _VALUE,
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    # Command-line flags: --password VALUE, --api-key VALUE
+    (
+        re.compile(
+            r"((?<![\w-])--(?:[a-z0-9]+-)*(?:password|passwd|token|secret|api-?key)"
+            r"[ \t]+['\"]?)" + _NOT_CODE + _SHAPED + _VALUE,
             re.IGNORECASE,
         ),
         r"\1***REDACTED***",
     ),
     # Secret-bearing key NAMES with no word boundary before the label root
-    # (OMN-16277). MUST stay in sync with
-    # plugins/onex/hooks/lib/secret_redactor.py -- see that module's
-    # comment for the full rationale (JSON/map keys like "clientSecret"
-    # have no \b between "client" and "Secret", both word characters).
+    # (OMN-16277): JSON/map/env keys like "clientSecret", "client_secret",
+    # "dbApiKey" are not caught by the \b-anchored pattern above -- \b never
+    # fires between "client" and "Secret" in camelCase (both are word
+    # characters), so a `kubectl -o json`/jsonpath dump of a k8s Secret
+    # object (2026-08-19 morning incident) passed through untouched. This
+    # pattern anchors on KEY SHAPE instead: an identifier ending in one of
+    # the label roots, immediately followed (optionally quoted) by `:`/`=`
+    # and a token-shaped value with no embedded whitespace. Deliberately
+    # broader than a word-boundary match. Plural 'tokens' keys represent
+    # counts, and lowercase dotted values represent code attributes.
     (
         re.compile(
-            r'(["\']?[A-Za-z][A-Za-z0-9_]*(?:secret|token|passwd|password|'
-            r'apikey|api_key|credential)[A-Za-z0-9_]*["\']?\s*[:=]\s*)'
-            r"""["']?[A-Za-z0-9+/=_.\-]{8,}""",
+            r"((?<![A-Za-z0-9_])[A-Za-z0-9_]+(?:secret|token|passwd|password|"
+            r"apikey|api_key|credential)[A-Za-z0-9_]{0,64}(?<!tokens)"
+            r"(?:\\*['\"])?\s*[:=][ \t]*(?:\\*['\"])?)"
+            + _NOT_CODE
+            + r"[A-Za-z0-9+/=_.\-]{8,}",
             re.IGNORECASE,
         ),
         r"\1***REDACTED***",
     ),
-    # Prose-form credential mentions (OMN-15062). MUST stay in sync with
-    # plugins/onex/hooks/lib/secret_redactor.py's SECRET_PATTERNS -- see
-    # that module's docstring for the coverage-limit rationale (bare
-    # unlabeled high-entropy strings are NOT caught by this or any pattern
-    # here; a labeled mention like "the password is <token>" is).
+    # Prose-form credential mentions (OMN-15062): catches free-text agent
+    # report language like "the Postgres password is <token>" or
+    # "credential: `<token>`" that the strict key=value pattern above misses
+    # because there is no literal "=" or ":" immediately before the value in
+    # some phrasings, or the value is wrapped in backticks/quotes with
+    # intervening words ("password for the db is"). Still requires a label
+    # word within a few tokens of the value -- a bare unlabeled high-entropy
+    # string is not caught.
     (
         re.compile(
             # The LABEL half is case-insensitive. The VALUE half deliberately
@@ -291,7 +400,7 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             # real case, and a module-level re.IGNORECASE would make
             # ``[a-z][A-Z]`` match any two letters and nullify it.
             r"((?i:\b(?:password|passwd|secret|credential|api[_ ]?key|token)\b"
-            r"(?:\s+\S+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
+            r"(?:\s+\S+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)" + _NOT_CODE +
             # OMN-18827: the value must be VALUE-SHAPED, not merely long.
             # Same charset and the same 10-character floor as before, plus a
             # shape floor -- the token must carry a digit, a non-word special,
