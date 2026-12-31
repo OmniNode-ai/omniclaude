@@ -379,33 +379,44 @@ _resolve_lane() {
   _lane="parent:$(_clean "$parent")"; _lane_src="parent"
 }
 
-# Sets _cls, _method and _repo, _endpoint for the argv in "$@".
+# Read the command words and repository without changing the argv forwarded to gh.
 _classify() {
-  _cls=""; _method=""; _repo=""; _endpoint=""
-  local group="${1:-}" sub="${2:-}" a prev="" repo_flag="" has_field=0 is_mutation=0
-  for a in "$@"; do
-    case "$prev" in
-      -R|--repo) repo_flag="$a" ;;
-      -X|--method) _method="$a" ;;
-    esac
+  _cls=""; _method=""; _repo=""; _endpoint=""; _repo_flag=""
+  local group="" sub="" a
+  while [ "$#" -gt 0 ]; do
+    a="$1"; shift
     case "$a" in
-      --repo=*) repo_flag="${a#--repo=}" ;;
-      --method=*) _method="${a#--method=}" ;;
-      -f|-F|--field|--raw-field|--input|--field=*|--raw-field=*|--input=*) has_field=1 ;;
+      -R|--repo) [ "$#" -gt 0 ] || break; _repo_flag="$1"; shift ;;
+      --repo=*) _repo_flag="${a#--repo=}" ;;
+      -R?*) _repo_flag="${a#-R}"; _repo_flag="${_repo_flag#=}" ;;
+      *)
+        if [ -z "$group" ]; then
+          group="$a"
+          [ "$group" = "api" ] && break
+        elif [ -z "$sub" ]; then
+          sub="$a"
+        fi ;;
     esac
-    case "$a" in *mutation*) is_mutation=1 ;; esac
-    prev="$a"
   done
   if [ "$group" = "api" ]; then
-    # First positional after `api` that is not the value of an option.
-    local skip=0
-    shift
+    # Options can follow the endpoint. Consume each value once, even when it
+    # looks like another flag, and let an explicit method win over fields.
+    local value_for="" default_method=GET is_mutation=0
     for a in "$@"; do
-      if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+      case "$a" in *mutation*) is_mutation=1 ;; esac
+      if [ -n "$value_for" ]; then
+        case "$value_for" in -X|--method) _method="$a" ;; esac
+        value_for=""
+        continue
+      fi
       case "$a" in
-        -X|--method|-H|--header|-f|--raw-field|-F|--field|--input|-q|--jq|-t|--template|--cache|--hostname|-p|--preview) skip=1 ;;
+        --method=*) _method="${a#--method=}" ;;
+        -X?*) _method="${a#-X}"; _method="${_method#=}" ;;
+        -f|-F|--field|--raw-field|--input) default_method=POST; value_for="$a" ;;
+        --field=*|--raw-field=*|--input=*) default_method=POST ;;
+        -X|--method|-H|--header|-q|--jq|-t|--template|--cache|--hostname|-p|--preview) value_for="$a" ;;
         -*) ;;
-        *) _endpoint="${a%%\?*}"; break ;;
+        *) [ -n "$_endpoint" ] || _endpoint="${a%%\?*}" ;;
       esac
     done
     _endpoint="${_endpoint#/}"
@@ -414,22 +425,19 @@ _classify() {
       if [ "$is_mutation" -eq 1 ]; then _method="MUTATION"; else _method="POST"; fi
     else
       _cls="api"
-      if [ -z "$_method" ]; then
-        if [ "$has_field" -eq 1 ]; then _method="POST"; else _method="GET"; fi
-      fi
+      _ascii_upper_into _method "${_method:-$default_method}"
       case "$_endpoint" in
         repos/*/*) _repo="${_endpoint#repos/}"; _repo="${_repo#*/}"; _repo="${_repo%%/*}" ;;
       esac
     fi
-    _method="$(printf '%s' "$_method" | tr '[:lower:]' '[:upper:]')"
   else
     case "$sub" in
       ""|-*) _cls="$group" ;;
       *) _cls="$group $sub" ;;
     esac
     case "$group" in
-      ""|-*|auth|config|alias|extension|help|completion|version|status) _method="LOCAL" ;;
-      search|browse) _method="GET" ;;
+      ""|-*|auth|config|alias|extension|help|completion|version) _method="LOCAL" ;;
+      search|browse|status) _method="GET" ;;
       *)
         case "$sub" in
           view|list|checks|diff|status|download|watch|ls) _method="GET" ;;
@@ -437,15 +445,13 @@ _classify() {
         esac
         ;;
     esac
-    [ "$group" = "status" ] && _method="GET"
-    if [ -n "$repo_flag" ]; then
-      _repo="${repo_flag##*/}"
+    if [ -n "$_repo_flag" ]; then
+      _repo="${_repo_flag##*/}"
     else
       case "$group" in
         pr|issue|run|workflow|release|label|repo|cache|ruleset)
           _read_origin
-          _repo="$_origin_url"
-          _repo="${_repo%.git}"; _repo="${_repo##*/}"; _repo="${_repo##*:}"
+          _repo="${_origin##*/}"
           ;;
       esac
     fi
@@ -778,17 +784,12 @@ _prs_exact_head() {
 # alternatives text. Sets _rs_owner, _rs_repo, _rs_n; each is "" when unresolved.
 _prs_resolve() {
   _rs_owner=""; _rs_repo=""; _rs_n=""
-  local a prev="" v="" u="" rest="" seen_pos=0 slot_n="" ep
-  for a in "$@"; do
-    case "$prev" in -R|--repo) v="$a" ;; esac
-    case "$a" in --repo=*) v="${a#--repo=}" ;; esac
-    prev="$a"
-  done
+  local a v="$_repo_flag" u="" rest="" slot_n="" ep
   if [ -n "$v" ]; then
     _rs_repo="${v##*/}"
     case "$v" in */*) rest="${v%/*}"; _rs_owner="${rest##*/}" ;; esac
   fi
-  if [ "${1:-}" = "api" ]; then
+  if [ "$_cls" = "api" ]; then
     ep="${_endpoint#https://api.github.com/}"; ep="${ep#/}"
     case "$ep" in
       repos/*/*)
@@ -798,8 +799,7 @@ _prs_resolve() {
           */pulls/[0-9]*) slot_n="${rest#*/pulls/}"; _rs_n="${slot_n%%[!0-9]*}" ;;
         esac ;;
     esac
-  elif [ "${1:-}" = "pr" ]; then
-    shift 2
+  elif [ "${_cls%% *}" = "pr" ]; then
     for a in "$@"; do
       case "$a" in
         http://*/pull/*|https://*/pull/*)
@@ -807,9 +807,8 @@ _prs_resolve() {
           _rs_owner="${u%%/*}"; rest="${u#*/}"; _rs_repo="${rest%%/*}"; rest="${rest#*/}"
           slot_n="${rest#pull/}"; _rs_n="${slot_n%%[!0-9]*}"
           break ;;
-        -*) ;;
         *[!0-9]*|"") ;;
-        *) [ "$seen_pos" -eq 0 ] && { _rs_n="$a"; seen_pos=1; } ;;
+        *) [ -n "$_rs_n" ] || _rs_n="$a" ;;
       esac
     done
   fi
@@ -826,7 +825,6 @@ _prs_resolve() {
 #   gh api repos/<o>/<r>/actions/jobs/<digits>/logs   (the endpoint ends there, no "..")
 _prs_job_log() {
   local a log=0
-  shift 2
   for a in "$@"; do
     case "$a" in
       --log|--log-failed) log=1 ;;

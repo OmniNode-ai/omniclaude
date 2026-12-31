@@ -125,6 +125,12 @@ GUARDED = [
     ["api", "https://api.github.com/repos/OmniNode-ai/omnimarket/pulls?state=open"],
     ["api", "-X", "GET", "repos/OmniNode-ai/omnimarket/pulls/9002"],
     ["api", "-X", "HEAD", "repos/OmniNode-ai/omnimarket/pulls/9002"],
+    ["api", "-XGET", "-f", "state=open", "repos/o/r/pulls"],
+    ["api", "-X=GET", "repos/o/r/commits/abc/check-runs", "-f", "per_page=10"],
+    ["api", "--method=GET", "repos/o/r/pulls/9"],
+    ["api", "repos/o/r/pulls/9", "-Xget", "--field", "page=1"],
+    ["api", "repos/o/r/pulls/9", "--template", "-XPOST"],
+    ["api", "--method", "GET", "repos/o/r/commits/abc/check-runs"],
     ["api", "repos/OmniNode-ai/omnimarket/commits/abc123/check-runs"],
     ["api", "repos/OmniNode-ai/omnimarket/commits/abc123/check-suites"],
     ["api", "repos/OmniNode-ai/omnimarket/commits/abc123/status"],
@@ -180,11 +186,43 @@ def test_refusal_names_only_readers_that_exist(
         assert script == "pr_state_local.py", script
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("verb", ["view", "checks"])
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        ["-R", "o/r", "pr"],
+        ["--repo", "o/r", "pr"],
+        ["--repo=o/r", "pr"],
+        ["-Ro/r", "pr"],
+        ["-R=o/r", "pr"],
+        ["pr", "-R", "o/r"],
+        ["pr", "--repo", "o/r"],
+        ["pr", "--repo=o/r"],
+        ["pr", "-Ro/r"],
+        ["pr", "-R=o/r"],
+    ],
+    ids=" ".join,
+)
+def test_refusal_resolves_repository_options(
+    env: dict[str, str], prefix: list[str], verb: str
+) -> None:
+    argv = [*prefix, verb, "9"]
+    result = _run(env, *argv)
+
+    _assert_refused(env, result)
+    assert "pr_state_local.py --pr o/r#9" in result.stderr
+    assert "git -C $OMNI_HOME/r " in result.stderr
+    assert "drain_map" not in result.stderr
+    assert _call_log_rows(env)[0][3:5] == [f"pr {verb}", "GET"]
+
+
 JOB_LOGS = [
     ["run", "view", "123456", "--repo", "OmniNode-ai/omnimarket", "--log-failed"],
     ["run", "view", "123456", "--log-failed", "--job", "555"],
     ["run", "view", "--job", "555", "--repo", "OmniNode-ai/omnimarket", "--log"],
     ["api", "repos/OmniNode-ai/omnimarket/actions/jobs/555/logs"],
+    ["api", "-X", "GET", "repos/o/r/actions/jobs/555/logs"],
     ["api", "/repos/OmniNode-ai/omnimarket/actions/jobs/555/logs"],
     [
         "api",
@@ -211,8 +249,31 @@ def test_job_log_read_passes_the_guard(env: dict[str, str], argv: list[str]) -> 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
+    "prefix",
+    [["-R", "o/r", "run"], ["run", "--repo=o/r"]],
+    ids=" ".join,
+)
+def test_job_log_with_repository_option_uses_gateway(
+    env: dict[str, str], prefix: list[str]
+) -> None:
+    argv = [*prefix, "view", "123456", "--log-failed"]
+    first = _run(env, *argv)
+    second = _run(env, *argv)
+
+    assert first.returncode == second.returncode == 0
+    assert first.stdout == second.stdout == "ok"
+    assert _calls(env) == [argv]
+    rows = _call_log_rows(env)
+    assert [row[3:5] for row in rows] == [["run view", "GET"]] * 2
+    assert [row[7] for row in rows] == ["allowed", "allowed"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
     "argv",
     [
+        ["-R", "o/r", "run", "view", "123456"],
+        ["run", "--repo", "o/r", "view", "123456", "--log-failed", "--json", "jobs"],
         ["run", "view", "123456", "--log-failed", "--json", "jobs"],
         ["run", "view", "123456", "--log-failed", "--jq", ".jobs"],
         ["api", "repos/OmniNode-ai/omnimarket/actions/jobs/555/logs/../../runs/9"],
@@ -328,6 +389,7 @@ def test_harness_link_lookup_is_still_served(
 
 WRITES = [
     ["api", "-X", "POST", "repos/o/r/pulls/9/comments", "-f", "body=hi"],
+    ["api", "-XPOST", "repos/o/r/pulls/9/comments"],
     ["api", "-X", "PUT", "repos/o/r/pulls/9/merge"],  # queue guard handles this one
     ["api", "-X", "PATCH", "repos/o/r/pulls/9", "-f", "title=t"],
     ["api", "-X", "POST", "repos/o/r/actions/runs/123/rerun"],
@@ -395,7 +457,15 @@ def test_other_reads_pass_this_guard_outside_a_lane(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("argv", GUARDED[:6], ids=lambda a: " ".join(a)[:70])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        *GUARDED[:6],
+        ["--repo", "o/r", "pr", "view", "9"],
+        ["pr", "-Ro/r", "checks", "9"],
+    ],
+    ids=lambda a: " ".join(a)[:70],
+)
 def test_watcher_marker_allows_guarded_reads(
     env: dict[str, str], argv: list[str]
 ) -> None:
@@ -459,12 +529,19 @@ def _run_from_parent_script(
 @pytest.mark.parametrize(
     "name", ["landing_controller.py", "landing_lab_prover.py", "landing_worker_run.py"]
 )
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["pr", "view", "9002", "--repo", "o/r", "--json", "statusCheckRollup"],
+        ["-R", "o/r", "pr", "checks", "9002"],
+    ],
+    ids=" ".join,
+)
 def test_direct_parent_landing_script_under_the_root_is_allowed(
-    env: dict[str, str], tmp_path: Path, name: str
+    env: dict[str, str], tmp_path: Path, name: str, argv: list[str]
 ) -> None:
     root = tmp_path / "ctl"
     script = _controller_tree(root, name)
-    argv = ["pr", "view", "9002", "--repo", "o/r", "--json", "statusCheckRollup"]
 
     result = _run_from_parent_script(
         env, script, argv, extra={"ONEX_LANDING_CONTROLLER_ROOT": str(root)}

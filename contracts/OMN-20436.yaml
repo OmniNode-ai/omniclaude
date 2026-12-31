@@ -5,11 +5,10 @@ schema_version: "1.0.0"
 ticket_id: OMN-20436
 title: "The gh shim refuses lane PR-state reads and its refusal names only readers that exist"
 summary: >-
-  The shim behaviour is already on dev (omniclaude#2528, omniclaude#2530). This contract
-  binds the three criteria to the guard tests and changes no code. Shapes the shim allows
-  by later or earlier design, outside the refusal AC2 describes: the two cached harness
-  PR-link lookups, the declared exact-head check, and one check run's detail by id
-  (repos/<o>/<r>/check-runs/<id>, OMN-20911), which goes through the cached, budgeted gateway.
+  The gh shim classifies PR-state reads, logs refusals and directs callers to
+  local readers. Failing-job logs use the cached gateway. The existing harness
+  link lookups, declared exact-head check and individual check-run details
+  retain their dedicated paths.
 delivers:
   - AC1
   - AC2
@@ -37,7 +36,7 @@ emergency_bypass:
   follow_up_ticket_id: ""
 dod_evidence:
   - id: dod-omn20436-ac1-refusal-text
-    description: The refusal names pr_state_local.py and canonical-clone git and no drain_map flag. A shim copy with a drain_map line added fails this selection.
+    description: Refusals resolve the repository and PR number, name the local reader and canonical clone, and omit obsolete commands.
     source: manual
     binds_ac:
       - AC1
@@ -46,7 +45,7 @@ dod_evidence:
         check_value: uv run pytest tests/scripts/test_gh_pr_state_read_guard.py -q --no-cov -k refusal
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn20436-ac2-guarded-shapes
-    description: Guarded PR-state shapes are refused with a call-log row and the allowed callers pass. Shim copies that open gh pr checks or drop the log row fail this file.
+    description: PR-state reads produce a logged refusal. The watcher and landing scripts retain their original arguments.
     source: manual
     binds_ac:
       - AC2
@@ -55,7 +54,7 @@ dod_evidence:
         check_value: uv run pytest tests/scripts/test_gh_pr_state_read_guard.py -q --no-cov
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn20436-ac3-job-log
-    description: Failing-job log reads pass the guard. A shim copy that guards every gh run view fails this selection.
+    description: Failing-job logs pass through the cached gateway. A repeated request reuses the response, and state queries stay subject to the guard.
     source: manual
     binds_ac:
       - AC3
