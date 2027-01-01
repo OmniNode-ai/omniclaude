@@ -64,7 +64,7 @@ from enum import StrEnum
 from typing import Any
 
 from extract_last_assistant_message_utils import _extract_last_assistant_message
-from secret_redactor import SECRET_PATTERNS, redact_secrets_with_count
+from secret_redactor import PATTERN_IDS, SECRET_PATTERNS, redact_secrets_with_count
 
 
 class EnumSecretGuardVerdict(StrEnum):
@@ -120,45 +120,11 @@ def scan_stop_event(stop_event: dict[str, Any]) -> ModelSecretGuardResult:
         result = redact_secrets_with_count(message)
         # IDs describe rules, never captured labels or values. Scan the original
         # message for line positions: prior replacements can change offsets.
-        pattern_ids = (
-            "openai-key",
-            "aws-access-key",
-            "aws-temporary-key",
-            "github-pat",
-            "github-fine-grained-pat",
-            "linear-key",
-            "webhook-secret",
-            "slack-token",
-            "webhook-address",
-            "stripe-key",
-            "google-api-key",
-            "provider-key",
-            "jwt",
-            "private-key",
-            "bearer-token",
-            "basic-auth",
-            "url-password",
-            "quoted-password",
-            "named-password",
-            "labelled-secret",
-            "secret-assignment",
-            "password-flag",
-            "secret-flag",
-            "setenv-call",
-            "plain-secret",
-            "env-entry",
-            "prose-mix",
-            "prose-password",
-            "prose-credential",
-            "password-sentence",
-            "signed-value",
-            "signed-sentence",
-        )
         locations = tuple(
             dict.fromkeys(
                 f"pattern={pattern_id} line={message.count(chr(10), 0, match.start()) + 1}"
                 for pattern_id, (pattern, _) in zip(
-                    pattern_ids, SECRET_PATTERNS, strict=True
+                    PATTERN_IDS, SECRET_PATTERNS, strict=True
                 )
                 for match in pattern.finditer(message)
             )

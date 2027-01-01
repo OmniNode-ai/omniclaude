@@ -53,18 +53,18 @@ _LIB = _HOOKS / "lib"
 if str(_LIB) not in sys.path:
     sys.path.insert(0, str(_LIB))
 
-import hook_claude_capture as claude_mod  # noqa: E402
-import hook_content_capture as content_mod  # noqa: E402
-import hook_emit_append as appender  # noqa: E402
-import hook_emit_health as health  # noqa: E402
-import hook_emit_journal as journal  # noqa: E402
-import hook_lane_attribution  # noqa: E402
-import secret_redactor  # noqa: E402
-import subagent_secret_leak_guard  # noqa: E402
+import hook_claude_capture as claude_mod
+import hook_content_capture as content_mod
+import hook_emit_append as appender
+import hook_emit_health as health
+import hook_emit_journal as journal
+import hook_lane_attribution
+import secret_redactor
+import subagent_secret_leak_guard
 
-from omniclaude.hooks import schemas  # noqa: E402
-from omniclaude.hooks.capture_redaction import load_contract  # noqa: E402
-from omniclaude.hooks.topics import TopicBase  # noqa: E402
+from omniclaude.hooks import schemas
+from omniclaude.hooks.capture_redaction import load_contract
+from omniclaude.hooks.topics import TopicBase
 
 pytestmark = pytest.mark.unit
 
@@ -869,13 +869,6 @@ def test_the_leak_guard_names_the_rule_that_matched() -> None:
     }
 
 
-def test_the_two_pattern_lists_are_equal() -> None:
-    def shape(patterns: Any) -> list[tuple[str, int, str]]:
-        return [(p.pattern, p.flags, r) for p, r in patterns]
-
-    assert shape(schemas._SECRET_PATTERNS) == shape(secret_redactor.SECRET_PATTERNS)
-
-
 def test_a_payload_given_to_the_append_command_is_masked(jdir: Path) -> None:
     """The last gate: a caller that masks nothing itself, a key in a dict name too."""
     payload = {
@@ -1250,13 +1243,18 @@ def test_text_with_no_key_is_queued_byte_for_byte(name: str, jdir: Path) -> None
     as_sent = json.dumps(tool_input, ensure_ascii=False, sort_keys=True)
     assert joined.encode() == as_sent.encode()
     assert all(r["command"] == text for r in queued)
-    (event,) = [r.payload for r in records if r.event_type == "hook.event"]
-    (ref,) = event["content_refs"]  # type: ignore[misc,attr-defined]
+    (event,) = [dict(r.payload) for r in records if r.event_type == "hook.event"]
+    ref = _only_reference(event)
     canonical = json.dumps(
         tool_input, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     )
     assert ref["value"].encode() == canonical.encode()
     assert ref["length"] == len(canonical)
+
+
+def _only_reference(event: dict[str, Any]) -> dict[str, Any]:
+    (ref,) = event["content_refs"]
+    return dict(ref)
 
 
 def test_the_reference_length_is_the_length_of_the_masked_value(jdir: Path) -> None:
@@ -1267,7 +1265,7 @@ def test_the_reference_length_is_the_length_of_the_masked_value(jdir: Path) -> N
     }
     assert claude_mod.capture(hook, journal_dir=jdir) == 1
     (entry,) = journal.list_pending(jdir)
-    (ref,) = entry.record.payload["content_refs"]  # type: ignore[misc]
+    ref = _only_reference(dict(entry.record.payload))
     assert ref["value"] == f"use sk-{MARK} now"
     assert ref["length"] == len(ref["value"])
 

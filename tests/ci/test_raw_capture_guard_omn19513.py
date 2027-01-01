@@ -473,31 +473,54 @@ def queue_write_findings(sources: dict[str, str]) -> tuple[list[str], int]:
     return findings, len(readers)
 
 
+#: The one pattern list and the mask, and the door the hooks use to it.
+_MASK = "src/omniclaude/handlers/secret_mask.py"
+_DOOR_FILE = "secret_redactor.py"
+#: What each may import: nothing that could be a switch.
+_MASK_IMPORTS = {
+    _MASK: {"__future__", "json", "re", "typing"},
+    _DOOR_FILE: {
+        "__future__",
+        "importlib.machinery",
+        "importlib.util",
+        "omniclaude.handlers.secret_mask",
+        "pathlib",
+        "sys",
+        "types",
+        "typing",
+    },
+}
 _MASK_BODY = """
 try:
-    return _mask(value)
+    return mask_values(value)
 except Exception as exc:
     raise SecretMaskError(f'masking failed ({type(exc).__name__})') from None
 """.strip()
 
 
+#: Between the door and the mask: nothing but the call.
+_PASSED_ON = {"mask_values": "return _mask(value)"}
+
+
 def mask_switch_findings(sources: dict[str, str]) -> tuple[list[str], int]:
     """A switch, a size limit or a swallowed fault in the mask, and nodes inspected."""
-    tree = ast.parse(sources["secret_redactor.py"])
     findings: list[str] = []
-    imported: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            imported.add(str(node.module))
-        elif isinstance(node, ast.Import):
-            imported.update(alias.name for alias in node.names)
-    if extra := imported - {"__future__", "json", "re", "typing"}:
-        findings.append(f"the mask reads more than its input: imports {sorted(extra)}")
-    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
-    door = next((f for f in functions if f.name == "mask_secret_values"), None)
-    body = "\n".join(ast.unparse(n) for n in door.body[1:]) if door else ""
-    if body != _MASK_BODY:
-        findings.append("mask_secret_values does more or less than mask or raise")
+    functions: list[ast.FunctionDef] = []
+    for name, allowed in _MASK_IMPORTS.items():
+        tree = ast.parse(sources[name])
+        imported: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                imported.add(str(node.module))
+            elif isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+        if extra := imported - allowed:
+            findings.append(f"{name} reads more than its input: {sorted(extra)}")
+        functions += [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    bodies = {f.name: "\n".join(ast.unparse(n) for n in f.body[1:]) for f in functions}
+    for name, body in (("mask_secret_values", _MASK_BODY), *_PASSED_ON.items()):
+        if bodies.get(name) != body:
+            findings.append(f"{name} does more or less than mask or raise")
     inspected = 0
     for function in functions:
         for node in ast.walk(function):
@@ -511,19 +534,32 @@ def mask_switch_findings(sources: dict[str, str]) -> tuple[list[str], int]:
 def producer_mask_findings(sources: dict[str, str]) -> tuple[list[str], int]:
     """Another redactor in a producer, or a payload sealed before it is masked."""
     findings: list[str] = []
+    handed_on = next(
+        ast.unparse(n.body[-1])
+        for n in ast.parse(sources[_APPENDER]).body
+        if isinstance(n, ast.FunctionDef) and n.name == "mask_secret_values"
+    )
+    if handed_on != "return mask(value)":
+        findings.append(f"{_APPENDER}: hands on something else than the mask")
     seals = 0
     for name in (*_OWN_MASK, _APPENDER):
         for node in ast.walk(ast.parse(sources[name])):
             if isinstance(node, ast.ImportFrom) and node.module == "secret_redactor":
-                if [a.name for a in node.names] != ["mask_secret_values"]:
+                # The producers take the mask from the appender.
+                known = _FROM_THE_DOOR if name == _APPENDER else []
+                if [a.name for a in node.names] not in known:
                     findings.append(f"{name}: uses another redactor")
             if isinstance(node, ast.Call) and ast.unparse(node.func) == "sealer":
                 seals += 1
                 sealed = ast.unparse(node.args[1])
                 # The content producer's chunk was cut from a masked record.
-                if sealed not in ("mask_secret_values(payload)", "chunk"):
+                if sealed not in ("appender.mask_secret_values(payload)", "chunk"):
                     findings.append(f"{name}: seals an unmasked payload")
     return findings, seals
+
+
+#: What the appender takes from the door: the mask, and the loader of a handler.
+_FROM_THE_DOOR = [["mask_secret_values"], ["load_handler"]]
 
 
 def _hook_sources() -> dict[str, str]:
@@ -544,7 +580,7 @@ def test_there_is_no_way_around_the_mask() -> None:
     assert producer_mask_findings(sources) == ([], 2)
 
 
-_DOOR = "    try:\n        return _mask(value)\n"
+_DOOR = "    try:\n        return mask_values(value)\n"
 _STEP = "    text = _mask_text(value)\n"
 _JOURNAL = "import hook_emit_journal as j\n"
 #: way around -> (check, file, text to replace or None for a new file, new text)
@@ -605,15 +641,27 @@ _WAYS_AROUND = {
     ),
     "a_switch_deeper": (
         mask_switch_findings,
-        "secret_redactor.py",
+        _MASK,
         _STEP,
         "    import os\n    text = _mask_text(value) if os.getenv('X') else value\n",
     ),
     "a_size_limit": (
         mask_switch_findings,
-        "secret_redactor.py",
+        _MASK,
         _STEP,
         "    if len(value) > 2_000_000:\n        return value\n" + _STEP,
+    ),
+    "a_switch_between": (
+        mask_switch_findings,
+        _MASK,
+        "    return _mask(value)\n",
+        "    return _mask(value) if len(str(value)) < 999 else value\n",
+    ),
+    "the_appender_hands_on_no_mask": (
+        producer_mask_findings,
+        "hook_emit_append.py",
+        "    return mask(value)\n",
+        "    return value\n",
     ),
     "a_swallowed_fault": (
         mask_switch_findings,
@@ -624,13 +672,14 @@ _WAYS_AROUND = {
     "another_redactor": (
         producer_mask_findings,
         "hook_content_capture.py",
-        "from secret_redactor import mask_secret_values",
-        "from secret_redactor import mask_secret_values, redact_secrets",
+        'CONTENT_EVENT_TYPE = "content.captured"\n',
+        "from secret_redactor import redact_secrets\n"
+        'CONTENT_EVENT_TYPE = "content.captured"\n',
     ),
     "sealed_unmasked": (
         producer_mask_findings,
         "hook_claude_capture.py",
-        "sealer(HOOK_EVENT_TYPE, mask_secret_values(payload))",
+        "sealer(HOOK_EVENT_TYPE, appender.mask_secret_values(payload))",
         "sealer(HOOK_EVENT_TYPE, payload)",
     ),
 }
@@ -649,7 +698,7 @@ def test_a_way_around_the_mask_is_refused(way: str) -> None:
 
 
 _CONTENT, _CLAUDE = "hook_content_capture.py", "hook_claude_capture.py"
-_RECORD_MASK = ("    record = mask_secret_values(record)\n", "")
+_RECORD_MASK = ("    record = appender.mask_secret_values(record)\n", "")
 _MASK_LINE = "    payload = {**mask_secret_values(rest), **kept}\n"
 _CUT = "    plan = resolver.plan_content_chunks(text, topic)\n"
 #: fault -> (file, the edits that plant it, what the guard must say)
@@ -663,7 +712,7 @@ _FAULTS = {
         _CONTENT,
         [
             _RECORD_MASK,
-            ('"content": chunk,', '"content": mask_secret_values(chunk),'),
+            ('"content": chunk,', '"content": appender.mask_secret_values(chunk),'),
         ],
         "prompt chunks: a key is not masked",
     ),
@@ -688,7 +737,7 @@ _FAULTS = {
         _CLAUDE,
         [
             (
-                "            mask_secret_values(hook_input),\n",
+                "            appender.mask_secret_values(hook_input),\n",
                 "            hook_input,\n",
             )
         ],
@@ -713,10 +762,10 @@ _FAULTS = {
         _CLAUDE,
         [
             (
-                "            mask_secret_values(hook_input),\n",
+                "            appender.mask_secret_values(hook_input),\n",
                 "            {\n"
                 "                k: v[:20000] if isinstance(v, str) else v\n"
-                "                for k, v in mask_secret_values(hook_input).items()\n"
+                "                for k, v in appender.mask_secret_values(hook_input).items()\n"
                 "            },\n",
             )
         ],
@@ -737,12 +786,12 @@ _FAULTS = {
         "append payload: changed besides its key",
     ),
     "one_field_is_redacted": (
-        "secret_redactor.py",
+        _MASK,
         [(_STEP, _STEP + "    if field == 'email':\n        return '<mail>'\n")],
         "hook.event value: changed besides its key",
     ),
     "another_redaction_is_added": (
-        "secret_redactor.py",
+        _MASK,
         [
             (
                 "SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [\n",
@@ -762,10 +811,14 @@ def test_a_planted_fault_in_the_mask_is_refused(fault: str, tmp_path: Path) -> N
     skip = shutil.ignore_patterns("__pycache__")
     shutil.copytree(_LIB, hooks / "lib", ignore=skip)
     shutil.copytree(_LIB.parent / "contracts", hooks / "contracts", ignore=skip)
-    source = _read(hooks / "lib" / name)
+    # Laid out as in a checkout, so that the copied hooks load the copied mask.
+    (tmp_path / _MASK).parent.mkdir(parents=True)
+    shutil.copy(REPO / _MASK, tmp_path / _MASK)
+    target = tmp_path / name if name == _MASK else hooks / "lib" / name
+    source = _read(target)
     for old, new in edits:
         assert source.count(old) == 1, "the planted fault no longer fits the source"
         source = source.replace(old, new)
-    (hooks / "lib" / name).write_text(source, encoding="utf-8")
+    target.write_text(source, encoding="utf-8")
     findings, _ = pipeline_findings(hooks / "lib", tmp_path / "state")
     assert said in findings, findings

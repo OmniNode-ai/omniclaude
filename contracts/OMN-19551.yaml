@@ -21,7 +21,7 @@ requirements:
 evidence_requirements:
   - kind: tests
     description: "The mask tests run the shipped hook scripts and search the queue files; the two capture guards demand the mask and refuse any other cut, hash or redaction."
-    command: "uv run pytest tests/unit/hooks/test_hook_secret_mask_omn19551.py tests/ci/test_raw_capture_guard_omn19513.py tests/ci/test_capture_routes_full_payload_omn24302.py -q --no-cov"
+    command: "uv run pytest tests/unit/hooks/test_hook_secret_mask_omn19551.py tests/unit/hooks/test_hook_secret_mask_module_omn19551.py tests/ci/test_raw_capture_guard_omn19513.py tests/ci/test_capture_routes_full_payload_omn24302.py -q --no-cov"
 emergency_bypass:
   enabled: false
   justification: ""
@@ -34,7 +34,7 @@ dod_evidence:
       - AC6
     checks:
       - check_type: test_passes
-        check_value: "uv run pytest tests/unit/hooks/test_hook_secret_mask_omn19551.py -q --no-cov"
+        check_value: "uv run pytest tests/unit/hooks/test_hook_secret_mask_omn19551.py tests/unit/hooks/test_hook_secret_mask_module_omn19551.py -q --no-cov"
         cwd: "."
   - id: dod-omn19551-guards
     description: "Each guard passes on the shipped code and refuses each planted fault: no mask, a mask after the cut or the queue write, a cut, a hash, another redaction."

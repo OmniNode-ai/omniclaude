@@ -73,7 +73,6 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
-from secret_redactor import redact_secrets_with_count
 
 
 class EnumRedactionDecision(StrEnum):
@@ -174,6 +173,9 @@ def evaluate_and_redact(
     original = tool_response if isinstance(tool_response, dict) else {}
 
     try:
+        # Here, so that a mask that cannot be loaded withholds the output too.
+        from secret_redactor import redact_secrets_with_count
+
         stdout_result = redact_secrets_with_count(stdout) if stdout else None
         stderr_result = redact_secrets_with_count(stderr) if stderr else None
     except Exception:  # noqa: BLE001 - fail SAFE: cannot prove clean, never pass through raw

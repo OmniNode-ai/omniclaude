@@ -21,11 +21,9 @@ Every event carries the lineage the legacy topics lack (session, agent, sidecar,
 tool, prompt and turn ids, correlation and causation ids); ``agent_id`` alone
 tells a subagent's tool calls from the main thread's, which share the session.
 
-Every content field rides this event raw (operator RULING 2026-10-15T04:24:42Z):
-the field name, the value as the harness sent it, its length and a
-deterministic content-record id. Nothing is scrubbed or hashed except keys and
-passwords, masked before the event is mapped (OMN-19551, the operator's yes of
-2026-12-31 in the group DM, which changes that ruling for them only).
+Every content field rides this event raw (operator RULING 2026-10-15T04:24:42Z)
+but for masked keys and passwords (OMN-19551): its name, value, length and a
+deterministic content-record id. Nothing else is scrubbed, nothing is hashed.
 
 Payload encryption is one contract setting, ``payload_encryption`` in
 ``contract_hook_claude_capture.yaml``, off by default; see
@@ -93,7 +91,6 @@ import hook_emit_health as health  # noqa: E402
 import hook_emit_journal as journal  # noqa: E402
 import hook_lane_attribution as lane_attribution  # noqa: E402
 import hook_turn_id  # noqa: E402
-from secret_redactor import mask_secret_values  # noqa: E402
 
 #: The semantic event type journalled for every hook. The emit registry routes
 #: it to the metadata topic; the topic string lives in the contracts only.
@@ -378,7 +375,7 @@ def read_sidecar(
             continue
         run = path.parent.name if path.parent.parent.name == "workflows" else None
         # Masked before the model cuts the description to its bound (OMN-19551).
-        fields = mask_secret_values(raw) | {"workflow_run_id": run}
+        fields = appender.mask_secret_values(raw) | {"workflow_run_id": run}
         try:
             return contract.ModelSubagentSidecar.model_validate(fields)
         except ValueError as exc:
@@ -509,7 +506,7 @@ def capture(
         payload = build_event_payload(
             # Masked here, so a reference's length is that of its value. The stamp
             # below pairs the two hooks by the input itself (OMN-19551).
-            mask_secret_values(hook_input),
+            appender.mask_secret_values(hook_input),
             contract=contract,
             turn_dir=hook_turn_id.turn_dir_for(journal_dir),
             emitted_at=now or datetime.now(UTC),
@@ -527,7 +524,7 @@ def capture(
     payload = item_identity.stamp_lineage_event(journal_dir, payload, hook_input)
     lineage = payload["lineage"]
     if sealer is not None:
-        payload = sealer(HOOK_EVENT_TYPE, mask_secret_values(payload))
+        payload = sealer(HOOK_EVENT_TYPE, appender.mask_secret_values(payload))
     appender.append_event(
         # The literal, not the constant: validate_hook_edge_lane.py finds the
         # classes this edge emits by scanning call sites for it.
@@ -763,11 +760,7 @@ def main(argv: list[str] | None = None) -> int:
         raw = sys.stdin.read()
         parsed = json.loads(raw) if raw.strip() else {}
         hook_input = parsed if isinstance(parsed, dict) else {}
-        journal_dir = (
-            Path(args.journal_dir)
-            if args.journal_dir
-            else journal.default_journal_dir()
-        )
+        journal_dir = content_capture.journal_dir_for(args.journal_dir)
         actor = args.actor or None
         if capture(hook_input, journal_dir=journal_dir, actor=actor):
             lineage_note = "subagent" if hook_input.get("agent_id") else "main"

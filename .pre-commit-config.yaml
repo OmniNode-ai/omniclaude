@@ -171,7 +171,7 @@ repos:
         entry: bash scripts/uv-run-worktree-safe.sh pytest tests/ci/test_raw_capture_guard_omn19513.py -q --no-cov
         language: system
         pass_filenames: false
-        files: '^(src/omniclaude/hooks/(model_claude_hook_event\.py|contracts/contract_hook_claude_capture\.yaml)|plugins/onex/hooks/lib/(hook_claude_capture|hook_content_capture|hook_emit_append|secret_redactor)\.py|tests/ci/test_raw_capture_guard_omn19513\.py|\.pre-commit-config\.yaml)$'
+        files: '^(src/omniclaude/hooks/(model_claude_hook_event\.py|contracts/contract_hook_claude_capture\.yaml)|src/omniclaude/handlers/secret_mask\.py|plugins/onex/hooks/lib/(hook_claude_capture|hook_content_capture|hook_emit_append|secret_redactor)\.py|tests/ci/test_raw_capture_guard_omn19513\.py|\.pre-commit-config\.yaml)$'
         stages: [pre-commit]
 
       - id: capture-routes-full-payload

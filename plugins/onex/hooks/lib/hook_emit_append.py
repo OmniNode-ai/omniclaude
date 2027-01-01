@@ -7,14 +7,11 @@
 Only the resident drainer publishes; a remote acknowledgement must never spend
 the hook's time budget. Stdlib-only (see ``hook_emit_journal``). A journal
 failure exits 1, which ``hook_emit_bounded.py`` turns into a block (OMN-20110).
-Keys and passwords are masked here, last, for every caller (OMN-19551).
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib.machinery
-import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -26,7 +23,16 @@ import hook_actor  # noqa: E402
 import hook_emit_journal as journal  # noqa: E402
 import hook_lane_attribution as lane_attribution  # noqa: E402
 import hook_turn_id  # noqa: E402
-from secret_redactor import mask_secret_values  # noqa: E402
+
+
+def mask_secret_values(value: Any) -> Any:
+    """Mask keys and passwords, for every producer and last here (OMN-19551)."""
+    # Imported in the call: without the mask module the producer's own boundary says so
+    # in one line, and nothing is queued.
+    from secret_redactor import mask_secret_values as mask
+
+    return mask(value)
+
 
 lane_attribution.mask_name = mask_secret_values
 
@@ -37,19 +43,9 @@ _BUS_HANDLER = Path(__file__).resolve().parents[4] / "src/omniclaude" / _HANDLER
 
 
 def _load_bus_handler() -> Any:
-    source: Path | None = _BUS_HANDLER
-    if not _BUS_HANDLER.is_file():
-        # Plugin caches carry no src tree. Locate the installed package without
-        # executing its expensive __init__; the verified plugin venv owns it.
-        package = importlib.machinery.PathFinder.find_spec("omniclaude")
-        roots = (package.submodule_search_locations if package else None) or []
-        source = next((p for r in roots if (p := Path(r) / _HANDLER).is_file()), None)
-    spec = source and importlib.util.spec_from_file_location("hook_local_bus", source)
-    if not spec or spec.loader is None:
-        return None
-    bus = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bus)
-    return bus
+    from secret_redactor import load_handler
+
+    return load_handler(_BUS_HANDLER, _HANDLER, "hook_local_bus")
 
 
 def developer_event_suppressed(event_type: str) -> bool:
@@ -106,9 +102,8 @@ def append_event(
     Unknown work-ledger types are deferred beside the journal until the drainer
     lists them as publishable. A journal failure propagates to main's error path.
 
-    ``masked_fields`` names payload fields the caller masked whole before it cut
-    or encrypted them. They are left alone: masking a piece of a text or a
-    ciphertext would break its sha256 or its seal (OMN-19551).
+    ``masked_fields`` were masked whole by the caller before it cut or sealed them;
+    masking a piece would break their sha256 or seal (OMN-19551).
     """
     # OMN-17427: drop the complete class before turn allocation, transport or
     # journal. Filtering a fan-out topic downstream would leave its evt half and

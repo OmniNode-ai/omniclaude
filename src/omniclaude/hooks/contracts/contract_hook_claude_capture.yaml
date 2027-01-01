@@ -113,8 +113,9 @@ content_reference:
     only, changing RULINGs 2026-10-15T04:24:42Z and 2026-12-06T22:19:23Z: the
     producers and the journal appender mask them on the machine, before the
     event is cut, sealed or queued (mask_secret_values in
-    plugins/onex/hooks/lib/secret_redactor.py). length is the length of the
-    masked value. A fault in the mask queues nothing.
+    plugins/onex/hooks/lib/secret_redactor.py, which loads the one pattern list,
+    src/omniclaude/handlers/secret_mask.py). length is the length of the masked
+    value. A fault in the mask, or a mask that cannot be loaded, queues nothing.
 
 # OMN-19513: payload encryption, one setting, off by default. When on, both
 # capture producers read the key from the secret store by key_secret_ref and

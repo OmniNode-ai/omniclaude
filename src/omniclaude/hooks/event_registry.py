@@ -48,9 +48,6 @@ Privacy Considerations:
     - The observability topic receives a sanitized, truncated prompt preview
     - The intelligence topic receives the full prompt for analysis
     - This separation allows different retention/access policies per topic
-    - "No redaction" below is about this registry's transforms. Keys and passwords,
-      and nothing else, are masked on the machine before an event is queued: the
-      operator's yes of 2026-12-31 (group DM), OMN-19551
 
 Single-owner registry (OMN-15967 / OMN-13146):
     ``EVENT_REGISTRY`` below is a **generated projection**, not a hand-maintained

@@ -20,7 +20,7 @@ from tests.unit.hooks import test_hook_secret_mask_omn19551 as mask
 pytestmark = pytest.mark.unit
 
 # The module above has put the hook library on the path.
-import hook_emit_bounded as bounded  # noqa: E402
+import hook_emit_bounded as bounded
 
 #: The queue of a test's own, and the machine's settings switched off.
 jdir = mask.jdir
