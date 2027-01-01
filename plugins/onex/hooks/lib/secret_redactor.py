@@ -888,15 +888,13 @@ class SecretMaskError(RuntimeError):
 
 # A field whose NAME says that its value is a credential (OMN-19551). A password
 # field is masked whole; any other needs a value with the shape of a key.
-_PASSWORD_FIELD = re.compile(
-    r"(?i:(?:password|passwd|passphrase)s?)$|(?<=_)P(?:ASS|WD)$"
-)
-_SECRET_FIELD = re.compile(r"[A-Za-z0-9_\- ]{0,128}" + _OTHER_ROOT, re.IGNORECASE)
-_PASSWORD_VALUE = re.compile(
+_PW_FIELD = re.compile(r"(?i:(?:password|passwd|passphrase)s?)$|(?<=_)P(?:ASS|WD)$")
+_KEYED_FIELD = re.compile(r"[A-Za-z0-9_\- ]{0,128}" + _OTHER_ROOT, re.IGNORECASE)
+_PW_VALUE = re.compile(
     _NOT_MASKED + _NOT_SHELL + _NOT_WORD + r"[\s\S]{4,}", re.IGNORECASE
 )
-_INNER_PASSWORD_VALUE = re.compile(_NOT_CODE + _NOT_PATH + _SHAPED + r"\S{4,}")
-_SECRET_VALUE = re.compile(
+_PW_INNER_VALUE = re.compile(_NOT_CODE + _NOT_PATH + _SHAPED + r"\S{4,}")
+_KEYED_VALUE = re.compile(
     _SCHEME + r"\S+|" + _SCHEME + r"?" + _NOT_CODE + _KEY_VALUE + r"\S*", re.IGNORECASE
 )
 # A parsed value has clear ends, so a sign inside it is part of it. Names and numbers
@@ -911,7 +909,7 @@ _FIELD_NAME = re.compile(
     r"(?:[A-Z][a-z]?)?|[A-Z]+|[A-Za-z]{1,2})\d{0,5}"
 )
 #: Names of what describes a secret, in a dict under the secret's name.
-_ABOUT_SECRET = re.compile(
+_DESCRIBES = re.compile(
     r"(?:.*[_-])?(?:id|uuid|name|fullname|path|file|url|uri|type|kind|sha\d*|hash|digest|at|"
     r"date|time|expires|expiry|scope|description|status)|.*(?:Id|Name|Path|Url|At|Type)"
 )
@@ -920,7 +918,7 @@ _FLAG = re.compile(
     re.IGNORECASE,
 )
 #: The private key pattern of the list, for a key whose lines are list elements.
-_PRIVATE_KEY = next(p for p, r in SECRET_PATTERNS if r.endswith("PRIVATE KEY-----"))
+_KEY_BLOCK = next(p for p, r in SECRET_PATTERNS if r.endswith("PRIVATE KEY-----"))
 
 
 #: A pair of brackets is one kind of sign.
@@ -958,7 +956,7 @@ def _mask_key_lines(items: list[Any]) -> list[Any]:
     if "PRIVATE KEY" not in joined:
         return items
     masked = list(items)
-    for match in _PRIVATE_KEY.finditer(joined):
+    for match in _KEY_BLOCK.finditer(joined):
         start = 0
         for index, text in enumerate(texts):
             low, high = max(match.start(), start), min(match.end(), start + len(text))
@@ -996,8 +994,8 @@ def _mask_list(items: list[Any], field: str) -> list[Any]:
         if isinstance(before, str) and isinstance(item, str):
             if _FLAG.fullmatch(before) and not item.startswith("-"):
                 label = before.lstrip("-")  # ["--password", "x"]
-            elif len(items) == 2 and _SECRET_FIELD.fullmatch(before):
-                label = before if not _PASSWORD_FIELD.search(before) else field
+            elif len(items) == 2 and _KEYED_FIELD.fullmatch(before):
+                label = before if not _PW_FIELD.search(before) else field
         masked.append(_mask(item, label, inner=label == field))
         before = item
     return masked
@@ -1008,8 +1006,8 @@ def _mask(value: Any, field: str = "", *, inner: bool = False) -> Any:
     if isinstance(value, dict):
         # A Kubernetes env entry: {"name": "DB_PASSWORD", "value": "x"}.
         entry = value.get("name")
-        password = bool(_PASSWORD_FIELD.search(field))
-        around = field if password or _SECRET_FIELD.fullmatch(field) else ""
+        password = bool(_PW_FIELD.search(field))
+        around = field if password or _KEYED_FIELD.fullmatch(field) else ""
         masked: dict[Any, Any] = {}
         for key, item in value.items():
             name = redact_secrets(key) if isinstance(key, str) else key
@@ -1018,9 +1016,9 @@ def _mask(value: Any, field: str = "", *, inner: bool = False) -> Any:
             own = key if isinstance(key, str) else ""
             if own == "value" and isinstance(entry, str):
                 own = entry
-            holder = _PASSWORD_FIELD.search(own) or _SECRET_FIELD.fullmatch(own)
+            holder = _PW_FIELD.search(own) or _KEYED_FIELD.fullmatch(own)
             # A password's holder names all of it, a key's all but what describes it.
-            if around and not holder and (password or not _ABOUT_SECRET.fullmatch(own)):
+            if around and not holder and (password or not _DESCRIBES.fullmatch(own)):
                 own = around
             masked[name] = _mask(item, own, inner=not holder)
         return masked
@@ -1029,16 +1027,16 @@ def _mask(value: Any, field: str = "", *, inner: bool = False) -> Any:
     if not isinstance(value, str):
         return value
     text = _mask_text(value)
-    secret = not _PASSWORD_FIELD.search(field) and _SECRET_FIELD.fullmatch(field)
+    secret = not _PW_FIELD.search(field) and _KEYED_FIELD.fullmatch(field)
     # What is left beside a mark counts too.
     if secret and _is_random(text.replace("***REDACTED***", "").strip()):
         return "***REDACTED***"
     if "***REDACTED***" in text:
         return text
-    if _PASSWORD_FIELD.search(field):
-        shape = _INNER_PASSWORD_VALUE if inner else _PASSWORD_VALUE
+    if _PW_FIELD.search(field):
+        shape = _PW_INNER_VALUE if inner else _PW_VALUE
     elif secret:
-        shape = _SECRET_VALUE
+        shape = _KEYED_VALUE
     else:
         return text
     return "***REDACTED***" if shape.fullmatch(text) else text
