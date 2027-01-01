@@ -5,7 +5,6 @@
 
 Covers:
 - agent_status_emitter: data_quality=degraded metadata tag when sentinels used
-- shadow_validation: warning logged when session_id falls back to "unknown"
 - pipeline_event_emitters: run_id rejection, correlation_id warning
 """
 
@@ -13,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 from unittest.mock import MagicMock, patch
@@ -395,116 +394,4 @@ class TestPipelineEmitterCorrelationIdWarning:
 
 
 # =============================================================================
-# shadow_validation: session_id sentinel warning (OMN-6907)
 # =============================================================================
-
-
-class TestShadowValidationSessionIdWarning:
-    """Verify shadow_validation warns when session_id falls back to 'unknown'."""
-
-    def test_empty_session_id_logs_warning(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        from pathlib import Path
-
-        # Insert hooks/lib for direct import
-        hooks_lib = (
-            Path(__file__).parent.parent.parent.parent.parent
-            / "plugins"
-            / "onex"
-            / "hooks"
-            / "lib"
-        )
-        if str(hooks_lib) not in sys.path:
-            sys.path.insert(0, str(hooks_lib))
-
-        import shadow_validation as sv
-
-        with caplog.at_level(logging.WARNING):
-            # Call the internal _emit function which does the session_id resolution
-            # We mock the schema import and emit to isolate the warning behavior
-            with (
-                patch.object(sv, "_get_consecutive_passing_days", return_value=0),
-                patch.object(sv, "_get_exit_threshold", return_value=0.95),
-                patch.object(sv, "_get_exit_window_days", return_value=30),
-                patch("emit_client_wrapper.emit_event", return_value=True),
-            ):
-                try:
-                    sv._emit_shadow_comparison_event(
-                        session_id="",
-                        correlation_id=str(__import__("uuid").uuid4()),
-                        task_type="test",
-                        local_model="test-model",
-                        shadow_model="claude-sonnet-4-6",
-                        comparison={
-                            "local_response_length": 100,
-                            "shadow_response_length": 100,
-                            "length_divergence_ratio": 0.0,
-                            "keyword_overlap_score": 1.0,
-                            "structural_match": True,
-                            "quality_gate_passed": True,
-                            "divergence_reason": None,
-                        },
-                        shadow_latency_ms=100,
-                        sample_rate=1.0,
-                        emitted_at=datetime(2025, 1, 15, 12, 0, 0, tzinfo=UTC),
-                        auto_disable_triggered=False,
-                    )
-                except Exception:
-                    pass  # Schema import may fail; we only care about the warning
-
-        assert any(
-            "session_id resolved to 'unknown'" in r.message for r in caplog.records
-        )
-
-    def test_valid_session_id_no_warning(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        from pathlib import Path
-
-        hooks_lib = (
-            Path(__file__).parent.parent.parent.parent.parent
-            / "plugins"
-            / "onex"
-            / "hooks"
-            / "lib"
-        )
-        if str(hooks_lib) not in sys.path:
-            sys.path.insert(0, str(hooks_lib))
-
-        import shadow_validation as sv
-
-        with caplog.at_level(logging.WARNING):
-            with (
-                patch.object(sv, "_get_consecutive_passing_days", return_value=0),
-                patch.object(sv, "_get_exit_threshold", return_value=0.95),
-                patch.object(sv, "_get_exit_window_days", return_value=30),
-                patch("emit_client_wrapper.emit_event", return_value=True),
-            ):
-                try:
-                    sv._emit_shadow_comparison_event(
-                        session_id="real-session-id",
-                        correlation_id=str(__import__("uuid").uuid4()),
-                        task_type="test",
-                        local_model="test-model",
-                        shadow_model="claude-sonnet-4-6",
-                        comparison={
-                            "local_response_length": 100,
-                            "shadow_response_length": 100,
-                            "length_divergence_ratio": 0.0,
-                            "keyword_overlap_score": 1.0,
-                            "structural_match": True,
-                            "quality_gate_passed": True,
-                            "divergence_reason": None,
-                        },
-                        shadow_latency_ms=100,
-                        sample_rate=1.0,
-                        emitted_at=datetime(2025, 1, 15, 12, 0, 0, tzinfo=UTC),
-                        auto_disable_triggered=False,
-                    )
-                except Exception:
-                    pass
-
-        assert not any(
-            "session_id resolved to 'unknown'" in r.message for r in caplog.records
-        )

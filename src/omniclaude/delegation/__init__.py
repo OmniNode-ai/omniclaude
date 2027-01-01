@@ -18,11 +18,6 @@ from omniclaude.delegation.evidence_bundle import (
     hash_prompt,
     new_bundle_id,
 )
-from omniclaude.delegation.inprocess_runner import (
-    DelegationRunnerError,
-    EnumDelegationTaskType,
-    InProcessDelegationRunner,
-)
 from omniclaude.delegation.runner import (
     DelegationRunner,
     ModelBifrostRunnerResult,
@@ -37,15 +32,12 @@ from omniclaude.delegation.sensitivity_gate import (
 
 __all__: list[str] = [
     "DelegationRunner",
-    "DelegationRunnerError",
     "ProtocolProjectionDatabaseSync",
     "bootstrap_delegation_bus",
     "emit_task_delegated",
     "EnumBundleArtifact",
-    "EnumDelegationTaskType",
     "EnumSensitivityPolicy",
     "EvidenceBundleWriter",
-    "InProcessDelegationRunner",
     "ModelBifrostResponse",
     "ModelBifrostRunnerResult",
     "ModelBundleReceipt",

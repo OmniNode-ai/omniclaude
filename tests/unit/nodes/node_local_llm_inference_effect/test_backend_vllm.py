@@ -5,8 +5,7 @@
 Coverage:
 - Success path: choices[0].message.content returned
 - Timeout -> ModelSkillResult(error_code="TIMEOUT")
-- NetworkError -> BACKEND_UNAVAILABLE
-- Non-200 response -> error with status code in detail
+- Connection error and 5xx -> BACKEND_UNAVAILABLE
 - Missing `choices` in response -> BACKEND_UNAVAILABLE
 - Semaphore blocks beyond MAX_CONCURRENT (test with 5 concurrent calls, cap=4)
 """
@@ -14,8 +13,9 @@ Coverage:
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -39,7 +39,7 @@ from omniclaude.shared.models.model_skill_result import SkillResultStatus
 
 _FAKE_ENDPOINT = ModelContractEndpoint(
     backend_id="local-coder",
-    url="http://localhost:8000/v1/chat/completions",
+    url="http://127.0.0.1:8000/v1/chat/completions",
     model_name="test-model",
 )
 
@@ -62,6 +62,21 @@ def _make_request(
         prompt=prompt,
         correlation_id=correlation_id or uuid4(),
     )
+
+
+@pytest.fixture(autouse=True)
+def _endpoint_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_ENDPOINT_CIDR_ALLOWLIST", "127.0.0.0/8")
+    monkeypatch.setenv("LOCAL_LLM_SHARED_SECRET", "test-only-value")
+
+
+def _backend(
+    handler: Callable[[httpx.Request], Any],
+    endpoint: ModelContractEndpoint = _FAKE_ENDPOINT,
+) -> VllmInferenceBackend:
+    """Backend whose inference effect sends through a mock transport."""
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return VllmInferenceBackend(endpoints=_make_registry(endpoint), http_client=client)
 
 
 def _success_response(content: str = "world") -> httpx.Response:
@@ -88,153 +103,74 @@ def _success_response(content: str = "world") -> httpx.Response:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_success_path() -> None:
-    """Successful inference returns SUCCESS with output text."""
-    registry = _make_registry()
-    backend = VllmInferenceBackend(endpoints=registry)
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:8000/v1/chat/completions",
+        "http://127.0.0.1:8000/v4/chat/completions",
+    ],
+)
+async def test_infer_posts_to_the_contract_url_verbatim(url: str) -> None:
+    """The contract's complete URL is used as-is (OMN-17103)."""
+    seen: list[str] = []
 
-    mock_response = _success_response("Hello from LLM")
-    backend._client = AsyncMock(spec=httpx.AsyncClient)
-    backend._client.post = AsyncMock(return_value=mock_response)
+    def _handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return _success_response("Hello from LLM")
 
-    request = _make_request(prompt="test prompt")
-    result = await backend.infer(request)
+    endpoint = ModelContractEndpoint(
+        backend_id="local-coder", url=url, model_name="test-model"
+    )
+    result = await _backend(_handler, endpoint).infer(_make_request())
 
     assert result.status == SkillResultStatus.SUCCESS
     assert result.output == "Hello from LLM"
-    assert result.error is None
-
-    # Verify the correct URL was called
-    backend._client.post.assert_called_once()
-    call_args = backend._client.post.call_args
-    assert "v1/chat/completions" in call_args[0][0]
+    assert seen == [url]
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_infer_posts_to_the_contract_url_verbatim() -> None:
-    """The contract's complete URL is posted to as-is; the backend adds no path (OMN-17103)."""
-    endpoint = ModelContractEndpoint(
-        backend_id="local-coder",
-        url="http://localhost:8000/v4/chat/completions",
-        model_name="test-model",
-    )
-    backend = VllmInferenceBackend(endpoints=_make_registry(endpoint))
-    backend._client = AsyncMock(spec=httpx.AsyncClient)
-    backend._client.post = AsyncMock(return_value=_success_response())
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (httpx.ReadTimeout("read timed out"), "TIMEOUT"),
+        (httpx.ConnectError("refused"), "BACKEND_UNAVAILABLE"),
+        (httpx.Response(503, json={"error": "overloaded"}), "BACKEND_UNAVAILABLE"),
+        (httpx.Response(200, json={"id": "abc"}), "BACKEND_UNAVAILABLE"),
+    ],
+)
+async def test_failures_answer_a_failed_result(
+    failure: Exception | httpx.Response, expected: str
+) -> None:
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
 
-    result = await backend.infer(_make_request())
-
-    assert result.status == SkillResultStatus.SUCCESS
-    assert backend._client.post.call_args[0][0] == (
-        "http://localhost:8000/v4/chat/completions"
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_timeout_returns_timeout_error() -> None:
-    """httpx.TimeoutException results in FAILED with TIMEOUT error."""
-    registry = _make_registry()
-    backend = VllmInferenceBackend(endpoints=registry)
-
-    backend._client = AsyncMock(spec=httpx.AsyncClient)
-    backend._client.post = AsyncMock(
-        side_effect=httpx.TimeoutException("read timed out")
-    )
-
-    request = _make_request()
-    result = await backend.infer(request)
+    result = await _backend(_handler).infer(_make_request())
 
     assert result.status == SkillResultStatus.FAILED
-    assert result.error == "TIMEOUT"
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_network_error_returns_backend_unavailable() -> None:
-    """httpx.NetworkError results in FAILED with BACKEND_UNAVAILABLE error."""
-    registry = _make_registry()
-    backend = VllmInferenceBackend(endpoints=registry)
-
-    backend._client = AsyncMock(spec=httpx.AsyncClient)
-    backend._client.post = AsyncMock(
-        side_effect=httpx.NetworkError("Connection refused")
-    )
-
-    request = _make_request()
-    result = await backend.infer(request)
-
-    assert result.status == SkillResultStatus.FAILED
-    assert result.error == "BACKEND_UNAVAILABLE"
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_non_200_response_returns_http_error() -> None:
-    """Non-200 HTTP status returns FAILED with status code in error."""
-    registry = _make_registry()
-    backend = VllmInferenceBackend(endpoints=registry)
-
-    error_response = httpx.Response(status_code=503, json={"error": "overloaded"})
-    backend._client = AsyncMock(spec=httpx.AsyncClient)
-    backend._client.post = AsyncMock(return_value=error_response)
-
-    request = _make_request()
-    result = await backend.infer(request)
-
-    assert result.status == SkillResultStatus.FAILED
-    assert "503" in (result.error or "")
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_missing_choices_returns_backend_unavailable() -> None:
-    """Response without choices field returns FAILED with BACKEND_UNAVAILABLE."""
-    registry = _make_registry()
-    backend = VllmInferenceBackend(endpoints=registry)
-
-    # Response body missing 'choices' key
-    bad_response = httpx.Response(status_code=200, json={"id": "abc"})
-    backend._client = AsyncMock(spec=httpx.AsyncClient)
-    backend._client.post = AsyncMock(return_value=bad_response)
-
-    request = _make_request()
-    result = await backend.infer(request)
-
-    assert result.status == SkillResultStatus.FAILED
-    assert "BACKEND_UNAVAILABLE" in (result.error or "")
+    assert (result.error or "").startswith(expected)
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_semaphore_blocks_beyond_max_concurrent() -> None:
     """Semaphore limits concurrency to MAX_CONCURRENT (4 default)."""
-    registry = _make_registry()
-    backend = VllmInferenceBackend(endpoints=registry)
-    backend._semaphore = asyncio.Semaphore(4)
-
     call_count = 0
     max_concurrent = 0
-    lock = asyncio.Lock()
 
-    original_post = AsyncMock()
-
-    async def slow_post(*args: Any, **kwargs: Any) -> httpx.Response:
+    async def slow_handler(request: httpx.Request) -> httpx.Response:
         nonlocal call_count, max_concurrent
-        async with lock:
-            call_count += 1
-            current = call_count
-        if current > max_concurrent:
-            max_concurrent = current
+        call_count += 1
+        max_concurrent = max(max_concurrent, call_count)
         # Simulate work
         await asyncio.sleep(0.05)
-        async with lock:
-            call_count -= 1
+        call_count -= 1
         return _success_response("ok")
 
-    backend._client = AsyncMock(spec=httpx.AsyncClient)
-    backend._client.post = slow_post
+    backend = _backend(slow_handler)
+    backend._semaphore = asyncio.Semaphore(4)
 
     # Launch 5 concurrent calls with cap=4
     requests = [_make_request(prompt=f"prompt-{i}") for i in range(5)]
@@ -260,17 +196,3 @@ async def test_no_endpoint_returns_backend_unavailable() -> None:
 
     assert result.status == SkillResultStatus.FAILED
     assert "BACKEND_UNAVAILABLE" in (result.error or "")
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_aclose_closes_client() -> None:
-    """aclose() delegates to the httpx client."""
-    registry = _make_registry()
-    backend = VllmInferenceBackend(endpoints=registry)
-
-    backend._client = AsyncMock(spec=httpx.AsyncClient)
-    backend._client.aclose = AsyncMock()
-
-    await backend.aclose()
-    backend._client.aclose.assert_called_once()

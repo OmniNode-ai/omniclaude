@@ -39,10 +39,6 @@ RECORDED_FREESTANDING_ENTRIES = [
     ("src/omniclaude/hooks/lib/decision_record_subscriber.py", "raw_kafka"),
     ("src/omniclaude/hooks/topics.py", "hardcoded_topic"),
     (
-        "src/omniclaude/nodes/node_local_llm_inference_effect/backends/backend_vllm.py",
-        "raw_http_inference",
-    ),
-    (
         "src/omniclaude/nodes/node_personality_logging_effect/sinks/sink_slack.py",
         "raw_http_inference",
     ),
@@ -56,6 +52,8 @@ FINDING_KEYS = (
     "freestanding_violations",
     "non_live_freestanding_violations",
 )
+# OMN-28883 moved model calls onto the shared inference and embedding effects and removed
+# dead modules, so their raw_http_inference rows left; backend_vllm left the allowlist too.
 # All finding fields, including details, line numbers, reachability and allowlisting.
 # OMN-21536 moved two CLI mains out of handlers/, so their two dead-handler
 # non_live_violations rows (handler_lane_github_read_cli, handler_pr_ownership_cli) left.
@@ -85,7 +83,7 @@ FINDING_KEYS = (
 # rows of action_event_publisher.py, ci_relay/publisher.py and linear_relay/publisher.py moved
 # down one line; no finding was added or dropped.
 RECORDED_OCC_FINDING_DIGEST = (
-    "8ac87c378121dff387749a9cd840150fa4b4578be565bc41a2930673da18dc51"
+    "6cc2980e7eeeba5d33212f07ca8944cf20755c54b6345e6f1872e453695efbbc"
 )
 
 

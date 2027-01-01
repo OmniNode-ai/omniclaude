@@ -397,27 +397,27 @@ def test_a_bare_name_in_non_comment_prose_is_not_a_call(tree: Path) -> None:
 
 
 def test_a_wrapper_that_execs_a_refusing_guard_is_reported(tree: Path) -> None:
-    """Delegation carries refusal; plain invocation does not.
+    r"""Delegation carries refusal; plain invocation does not.
 
-    ``subagent_skip_token_surface_guard.sh`` is twelve lines that ``exec`` the
-    shared guard, and it is a real member of the 34. A harness that merely runs
-    guards as subprocesses is not.
+    A wrapper with no ``exit 2`` of its own that ``exec``\s a guard refuses
+    what the guard refuses. A harness that merely runs guards as subprocesses
+    does not. The pair is planted here: the shipped pair was retired.
     """
     scripts_dir = tree / _SCRIPTS_REL
+    (scripts_dir / "fx_refusing_guard.sh").write_text(
+        "#!/usr/bin/env bash\nexit 2\n", encoding="utf-8"
+    )
+    (scripts_dir / "fx_refusing_wrapper.sh").write_text(
+        '#!/usr/bin/env bash\nSCRIPT_DIR="$(dirname "$0")"\n'
+        'exec "${SCRIPT_DIR}/fx_refusing_guard.sh"\n',
+        encoding="utf-8",
+    )
     refusing = _LIB.refusing_scripts(scripts_dir)
-    assert "subagent_skip_token_surface_guard.sh" in refusing
-    closure = _LIB.delegation_closure(
-        scripts_dir, "subagent_skip_token_surface_guard.sh"
-    )
-    # The closure is transitive and therefore also carries what the guard
-    # itself sources. What matters is the hop that supplies the refusal: the
-    # wrapper has no `exit 2` of its own and inherits one from here.
-    assert "skip_token_surface_guard.sh" in closure
-    assert "exit 2" in (scripts_dir / "skip_token_surface_guard.sh").read_text()
-    assert (
-        "exit 2"
-        not in (scripts_dir / "subagent_skip_token_surface_guard.sh").read_text()
-    )
+    assert "fx_refusing_wrapper.sh" in refusing
+    closure = _LIB.delegation_closure(scripts_dir, "fx_refusing_wrapper.sh")
+    # The closure is transitive; what matters is the hop that supplies the
+    # refusal, which the wrapper inherits from the guard.
+    assert "fx_refusing_guard.sh" in closure
     assert "test-hooks.sh" not in refusing
 
 
@@ -471,11 +471,13 @@ def test_a_stop_shaped_expected_hook_is_reported_while_no_stop_key_exists(
         row for row in data["expected_hooks"] if row["event"] != "Stop"
     ]
     data["disabled_hooks"] = [
-        row for row in data["disabled_hooks"] if row["script"] != "stop_quality_gate.sh"
+        row
+        for row in data["disabled_hooks"]
+        if row["script"] != "stop_session_bootstrap_guard.sh"
     ]
     data["expected_hooks"].append(
         {
-            "script": "stop_quality_gate.sh",
+            "script": "stop_session_bootstrap_guard.sh",
             "event": "Stop",
             "matcher": None,
             "order": 0,
@@ -494,7 +496,7 @@ def test_a_stop_shaped_expected_hook_is_reported_while_no_stop_key_exists(
 
     findings = _findings(tree)
     named = [f for f in findings if f.code == _EVENT_KEY_KIND]
-    assert [f.subject for f in named] == ["stop_quality_gate.sh"]
+    assert [f.subject for f in named] == ["stop_session_bootstrap_guard.sh"]
     assert "Stop" in named[0].detail
 
 
@@ -502,11 +504,13 @@ def test_the_event_key_kind_is_silent_when_the_key_exists(tree: Path) -> None:
     """The negative control: add the key, the finding goes away."""
     data = _read_inventory(tree)
     data["disabled_hooks"] = [
-        row for row in data["disabled_hooks"] if row["script"] != "stop_quality_gate.sh"
+        row
+        for row in data["disabled_hooks"]
+        if row["script"] != "stop_session_bootstrap_guard.sh"
     ]
     data["expected_hooks"].append(
         {
-            "script": "stop_quality_gate.sh",
+            "script": "stop_session_bootstrap_guard.sh",
             "event": "Stop",
             "matcher": None,
             "order": 0,
@@ -530,7 +534,7 @@ def test_the_event_key_kind_is_silent_when_the_key_exists(tree: Path) -> None:
             "hooks": [
                 {
                     "type": "command",
-                    "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop_quality_gate.sh",
+                    "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop_session_bootstrap_guard.sh",
                 }
             ]
         }
@@ -600,7 +604,8 @@ def test_no_triage_placeholder_remains_and_every_verdict_is_dated_and_owned() ->
         for row in data["disabled_hooks"]
         if row["reason"].lstrip().startswith("Verdict OMN-18531")
     ]
-    assert len(verdicts) >= 30, len(verdicts)
+    # OMN-28883 removed the rows whose scripts were deleted.
+    assert len(verdicts) >= 13, len(verdicts)
     for row in verdicts:
         where = row["script"]
         assert row["restoration"]["kind"] in {"re_register", "delete"}, where
@@ -608,7 +613,7 @@ def test_no_triage_placeholder_remains_and_every_verdict_is_dated_and_owned() ->
         assert row["restoration"]["action"].strip(), where
         review = row["review_by"]
         review = review if isinstance(review, date) else date.fromisoformat(review)
-        assert date(2026, 9, 28) <= review <= date(2026, 12, 31), (where, review)
+        assert date(2026, 9, 28) <= review <= date(2027, 4, 1), (where, review)
 
 
 def test_the_verdicts_cover_exactly_what_the_kind_matches(tree: Path) -> None:

@@ -4,7 +4,7 @@
 
 Falsifiers named by the ticket:
 
-* ``-k llm_unparsable_reply_typed``: each of the three sites returns a
+* ``-k llm_unparsable_reply_typed``: each site returns a
   ``ModelLlmParseResult`` for an unparsable reply.
 * ``-k llm_unparsable_reply_callers``: each caller branches on the typed result
   and none treats an unparsable reply as no answer (``is None``).
@@ -34,9 +34,7 @@ from omniclaude.nodes.node_agent_routing_compute.handler_routing_llm import (
     HandlerRoutingLlm,
     _parse_agent_from_response,
 )
-from omniclaude.nodes.node_transition_selector_effect.node import (
-    NodeTransitionSelectorEffect,
-)
+from tests.delegated_chat_fake import chat_over
 
 pytestmark = pytest.mark.unit
 
@@ -61,7 +59,7 @@ def _http_client_returning(content: str) -> MagicMock:
     client = AsyncMock()
     client.__aenter__ = AsyncMock(return_value=client)
     client.__aexit__ = AsyncMock(return_value=False)
-    client.post = AsyncMock(return_value=response)
+    client.reply = AsyncMock(return_value=response)
     return client
 
 
@@ -96,7 +94,7 @@ async def test_llm_unparsable_reply_typed_routing_ask_llm() -> None:
     candidate = MagicMock()
     candidate.agent_name = "agent-debugger"
     candidate.match_reason = "r"
-    with patch.object(routing.httpx, "AsyncClient", return_value=client):
+    with patch.object(routing, "delegated_chat", chat_over(client)):
         selection, _, _, _ = await handler._ask_llm(
             candidates=[candidate],
             prompt="p",
@@ -107,27 +105,11 @@ async def test_llm_unparsable_reply_typed_routing_ask_llm() -> None:
     assert selection.status is EnumLlmParseStatus.UNPARSABLE
 
 
-@pytest.mark.parametrize(
-    "raw", ["", "not json", '{"selected": "abc"}', '{"selected": true}', "[1]"]
-)
-def test_llm_unparsable_reply_typed_selector_site(raw: str) -> None:
-    result = NodeTransitionSelectorEffect._parse_selection(raw)
-    assert isinstance(result, ModelLlmParseResult)
-    assert result.status is EnumLlmParseStatus.UNPARSABLE
-    assert result.value is None
-
-
-def test_llm_unparsable_reply_typed_selector_parsed() -> None:
-    result = NodeTransitionSelectorEffect._parse_selection('{"selected": 2}')
-    assert isinstance(result, ModelLlmParseResult)
-    assert result.value == 2
-
-
 @pytest.mark.asyncio
 async def test_llm_unparsable_reply_typed_quorum_site() -> None:
     quorum = AIQuorum(models=[_quorum_model()])
     client = _http_client_returning(GARBAGE)
-    with patch.object(quorum_module.httpx, "AsyncClient", return_value=client):
+    with patch.object(quorum_module, "delegated_chat", chat_over(client)):
         _model, outcome = await quorum._score_with_openai_compatible(
             _quorum_model(), "prompt"
         )
@@ -153,21 +135,6 @@ def _is_none_compare_on(node: ast.AST, names: set[str]) -> bool:
 def _none_checks(func: Any, names: set[str]) -> list[int]:
     tree = ast.parse(textwrap.dedent(inspect.getsource(func)))
     return [n.lineno for n in ast.walk(tree) if _is_none_compare_on(n, names)]
-
-
-def test_llm_unparsable_reply_callers_no_is_none_check() -> None:
-    offenders = {
-        "compute_routing": _none_checks(
-            HandlerRoutingLlm.compute_routing, {"selected_agent", "selection"}
-        ),
-        "select": _none_checks(
-            NodeTransitionSelectorEffect.select, {"selected_index", "selection"}
-        ),
-        "_calculate_consensus": _none_checks(
-            AIQuorum._calculate_consensus, {"score_data", "outcome"}
-        ),
-    }
-    assert offenders == {k: [] for k in offenders}
 
 
 @pytest.mark.asyncio

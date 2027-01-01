@@ -239,7 +239,6 @@ node_skill_wave_scheduler_orchestrator = "omniclaude.nodes.node_skill_wave_sched
 node_skill_worktree_orchestrator = "omniclaude.nodes.node_skill_worktree_orchestrator"
 node_skill_writing_skills_orchestrator = "omniclaude.nodes.node_skill_writing_skills_orchestrator"
 node_ticketing_effect = "omniclaude.nodes.node_ticketing_effect"
-node_transition_selector_effect = "omniclaude.nodes.node_transition_selector_effect"
 
 [project.urls]
 Homepage = "https://github.com/OmniNode-ai/omniclaude"
@@ -307,7 +306,7 @@ override-dependencies = [
 # nightly sibling-pin train moves it from here. The version range in [project]
 # stays for external installs. OMN-13873's PyPI rule still holds for every
 # other form: check_dep_provenance.py accepts only this tag-only dev-tag shape.
-omnibase-core = { git = "https://github.com/OmniNode-ai/omnibase_core.git", tag = "dev-20261210041739-9c142914ed5d" }
+omnibase-core = { git = "https://github.com/OmniNode-ai/omnibase_core.git", tag = "dev-20270101055520-887e04ec1696" }
 # OMN-20910: pin the Claude API voter merge; it retains the lab roster reader,
 # the larger retry budget and the torch-free default install.
 # OMN-21900: a first-party source names a dev-merge tag, never a sha (first_party_ref validator).
@@ -641,7 +640,6 @@ ignore = [
 "src/omniclaude/hooks/post_tool_use_*.py" = ["T201"]
 "src/omniclaude/hooks/handlers/audit_dispatch_validator.py" = ["T201"]
 "src/omniclaude/hooks/handlers/context_scope_auditor.py" = ["T201"]
-"src/omniclaude/hooks/lib/test_offloader.py" = ["T201"]
 # The hook-health probe's stdout JSON payload IS its interface: session-start
 # (common.sh :: run_hook_health_probe) parses it. Not diagnostic printing.
 "src/omniclaude/hooks/lib/hook_health_probe.py" = ["T201"]

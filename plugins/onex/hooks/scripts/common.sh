@@ -296,7 +296,7 @@ if [[ -z "${PYTHON_CMD}" ]]; then
         # stderr output") whenever no interpreter resolved.
         claude_hook_capture.sh|stop_content_capture.sh) _advisory_ok=true ;;
         post_tool_use_output_capture_metadata.sh|pre_tool_use_skill_started.sh) _advisory_ok=true ;;
-        post_tool_use_return_path_auditor.sh|pre_tool_use_context_scope_auditor.sh) _advisory_ok=true ;;
+        post_tool_use_return_path_auditor.sh) _advisory_ok=true ;;
     esac
 
     if [[ "${OMNICLAUDE_HOOK_CRITICALITY:-critical}" == "advisory" && "$_advisory_ok" == "true" ]]; then

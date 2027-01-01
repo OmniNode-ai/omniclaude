@@ -140,5 +140,4 @@ NON_CANONICAL: tuple[str, ...] = (
     "omniclaude.nodes.node_skill_worktree_orchestrator",
     "omniclaude.nodes.node_skill_writing_skills_orchestrator",
     "omniclaude.nodes.node_ticketing_effect",
-    "omniclaude.nodes.node_transition_selector_effect",
 )

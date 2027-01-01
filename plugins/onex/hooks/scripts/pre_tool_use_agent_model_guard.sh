@@ -42,8 +42,8 @@
 # are the disabled-by-default trio and 63 is bash's sign bit), so minting one
 # is a cross-repo release chain. That is the same constraint and the same
 # resolution pre_tool_use_pr_ownership_guard.sh recorded for BASH_GUARD, and
-# like that case the borrowed bit's own script (pre_tool_use_agent_dispatch_gate.sh)
-# is unregistered under the OMN-13244 baseline, so nothing else is gated by it.
+# like that case the script that first used the borrowed bit is gone, so nothing
+# else is gated by it.
 #   Disable with: onex hooks disable PRE_TOOL_AGENT_DISPATCH_GATE
 #
 # Registration follows the OMN-14330 worktree-guard carve-out precedent, and is

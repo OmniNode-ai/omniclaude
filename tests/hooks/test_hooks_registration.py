@@ -22,12 +22,10 @@ _CONTRACTS_DIR = (
 
 
 @pytest.mark.unit
-def test_all_four_contract_yaml_files_exist() -> None:
+def test_contract_yaml_files_exist() -> None:
     expected = [
         "hook_dispatch_claim_pretool.yaml",
         "hook_dispatch_claim_posttool.yaml",
-        "hook_idle_notification_ratelimit.yaml",
-        "hook_verifier_role_guard.yaml",
     ]
     missing = [f for f in expected if not (_CONTRACTS_DIR / f).exists()]
     assert not missing, f"Missing contract YAMLs: {missing}"

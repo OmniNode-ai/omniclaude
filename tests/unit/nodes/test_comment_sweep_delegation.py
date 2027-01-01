@@ -4,11 +4,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -32,6 +32,7 @@ from omniclaude.nodes.node_skill_comment_sweep_orchestrator.handler_comment_swee
 from omniclaude.runtime.wiring_dispatchers import SkillCommandDispatcher
 from omniclaude.shared.models import ModelSkillRequest, SkillResultStatus
 from omniclaude.shared.models.model_skill_node_contract import ModelSkillNodeContract
+from tests.delegated_chat_fake import replay_client
 
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[3]
@@ -64,17 +65,20 @@ class RecordedRenderer:
         task = prompt.split("\n\nInclude a RESULT:", 1)[0].splitlines()[-1]
         assert task == RENDER_TASK
         transport = RecordedReplayInferenceTransport([RECORDED])
-        with patch("httpx.Client", return_value=transport):
-            result = self.backend.chat_completion_sync(
-                messages=[{"role": "user", "content": task}],
-                endpoint_url=RECORDED.provenance.endpoint.removesuffix(
-                    "/v1/chat/completions"
-                ),
-                model=self.model,
-                max_tokens=512,
-                temperature=0.0,
-            )
-        assert result.error is None
+        self.backend._http_client = replay_client(transport)
+        # The sync path owns its event loop, so it runs off this one.
+        result = await asyncio.to_thread(
+            self.backend.chat_completion_sync,
+            messages=[{"role": "user", "content": task}],
+            endpoint_url=RECORDED.provenance.endpoint.removesuffix(
+                "/v1/chat/completions"
+            ),
+            model=self.model,
+            max_tokens=512,
+            temperature=0.0,
+        )
+        if result.error is not None:
+            raise RuntimeError(result.error)
         assert transport.calls
         return result.content + "\n\nRESULT:\nstatus: success\nerror:\n"
 
@@ -83,12 +87,10 @@ class RecordedRenderer:
 
 
 @pytest.fixture
-async def renderer():
-    adapter = RecordedRenderer()
-    try:
-        yield adapter
-    finally:
-        await adapter.backend._client.aclose()
+async def renderer(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LLM_ENDPOINT_CIDR_ALLOWLIST", "127.0.0.0/8")
+    monkeypatch.setenv("LOCAL_LLM_SHARED_SECRET", "test-only-value")
+    return RecordedRenderer()
 
 
 def request() -> ModelSkillRequest:

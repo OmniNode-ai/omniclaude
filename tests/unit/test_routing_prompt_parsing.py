@@ -30,6 +30,7 @@ from omniclaude.nodes.node_agent_routing_compute.models import (
     ModelConfidenceBreakdown,
     ModelRoutingCandidate,
 )
+from tests.delegated_chat_fake import chat_over
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -272,7 +273,7 @@ class TestMalformedApiResponseRecovery:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.post = AsyncMock(return_value=mock_response)
+        mock_client.reply = AsyncMock(return_value=mock_response)
         return mock_client
 
     @pytest.mark.unit
@@ -285,8 +286,8 @@ class TestMalformedApiResponseRecovery:
         agent_names = {"agent-debugger"}
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client({"model": "Qwen2.5-14B"}),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client({"model": "m"})),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,
@@ -307,8 +308,8 @@ class TestMalformedApiResponseRecovery:
         agent_names = {"agent-debugger"}
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client({"choices": []}),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client({"choices": []})),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,
@@ -329,10 +330,8 @@ class TestMalformedApiResponseRecovery:
         agent_names = {"agent-debugger"}
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client(
-                {"choices": [{"finish_reason": "stop"}]}
-            ),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client({"choices": [{"finish_reason": "stop"}]})),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,
@@ -355,8 +354,8 @@ class TestMalformedApiResponseRecovery:
         bad_response = {"choices": [{"message": {"role": "assistant"}}]}
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client(bad_response),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client(bad_response)),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,
@@ -377,8 +376,8 @@ class TestMalformedApiResponseRecovery:
         agent_names = {"agent-debugger"}
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client({"choices": None}),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client({"choices": None})),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,
@@ -399,8 +398,8 @@ class TestMalformedApiResponseRecovery:
         agent_names = {"agent-debugger"}
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client({}),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client({})),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,
@@ -423,8 +422,8 @@ class TestMalformedApiResponseRecovery:
         empty_content = {"choices": [{"message": {"role": "assistant", "content": ""}}]}
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client(empty_content),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client(empty_content)),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,
@@ -456,8 +455,8 @@ class TestMalformedApiResponseRecovery:
         }
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client(unrelated),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client(unrelated)),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,
@@ -489,8 +488,8 @@ class TestMalformedApiResponseRecovery:
         }
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=self._make_mock_client(verbose),
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(self._make_mock_client(verbose)),
         ):
             selected, _pt, _ct, _tt = await handler._ask_llm(
                 candidates=candidates,

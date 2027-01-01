@@ -84,8 +84,6 @@ suites:
     - tests.hooks.test_registry_consistency.TestRegistryConsistency::test_registry_consistency_capture_topics_duty_critical
     - tests.hooks.test_registry_consistency.TestRegistryConsistency::test_registry_consistency_event_topics_subset_of_daemon_topics
     - tests.hooks.test_registry_consistency.TestRegistryConsistency::test_registry_consistency_frozenset_subset_of_daemon_registry
-    - tests.hooks.test_skip_token_surface_guard::test_hooks_json_registers_guard_for_stop_and_subagent_stop
-    - tests.hooks.test_sweep_preflight.TestHooksJsonRegistration::test_sweep_preflight_registered
     - tests.hooks.test_team_observability.TestTeamObservabilityHooksJson::test_hooks_json_has_team_observability
     - tests.hooks.test_ticket_creation_guard::test_the_criterion_vocabulary_has_not_drifted_from_its_source
     - tests.hooks.test_ticket_creation_guard::test_the_pin_is_still_current_with_the_prd_on_origin_main
@@ -110,7 +108,7 @@ suites:
     repo: omniclaude
     job: Tests (Split n/m)
     mode: nodeids
-    max_skips: 52
+    max_skips: 50
     baseline_collected: 17496
     provenance:
       measured_at: '2026-09-18'
@@ -137,8 +135,6 @@ suites:
     - tests.hooks.test_registry_consistency.TestRegistryConsistency::test_registry_consistency_capture_topics_duty_critical
     - tests.hooks.test_registry_consistency.TestRegistryConsistency::test_registry_consistency_event_topics_subset_of_daemon_topics
     - tests.hooks.test_registry_consistency.TestRegistryConsistency::test_registry_consistency_frozenset_subset_of_daemon_registry
-    - tests.hooks.test_skip_token_surface_guard::test_hooks_json_registers_guard_for_stop_and_subagent_stop
-    - tests.hooks.test_sweep_preflight.TestHooksJsonRegistration::test_sweep_preflight_registered
     - tests.hooks.test_team_observability.TestTeamObservabilityHooksJson::test_hooks_json_has_team_observability
     - tests.hooks.test_ticket_creation_guard::test_the_criterion_vocabulary_has_not_drifted_from_its_source
     - tests.hooks.test_ticket_creation_guard::test_the_pin_is_still_current_with_the_prd_on_origin_main
