@@ -1407,6 +1407,12 @@ def test_a_random_value_with_a_sign_inside_is_not_left_whole(
         "private_key = Ed25519PrivateKey.from_private_bytes(d)",
         "private_key = ec.generate_private_key(ec.SECP256R1())",
         "credentials = base64.b64encode(",
+        "private_key = ed25519.Ed25519PrivateKey.generate()",
+        "private_key = x25519.X25519PrivateKey.from_private_bytes(raw)",
+        "api_key: **missing/expired**, see the log",
+        "Secrets: **none-detected**; done",
+        "pass: **NOT_APPLICABLE_HERE**, no finding",
+        "api_key: " + "X" * 24 + "_replace_me",
         "secret = os.environ[DB_SETTING_2]",
         "token: step2,step3,step4",
     ],
@@ -1418,4 +1424,12 @@ def test_a_call_named_with_words_stays_readable(line: str) -> None:
 @pytest.mark.parametrize("label", ["token: ", "secret=", "password=", "the token is "])
 def test_a_value_that_starts_like_a_word_is_not_taken_for_a_call(label: str) -> None:
     value = "look" + "(" + "m2Tz9" + "wRf4" + "Lp8" + "Hd"
+    assert value not in secret_redactor.redact_secrets(f"use {label}{value}\n")
+
+
+@pytest.mark.parametrize("label", ["token: ", "secret: ", "api_key: ", "password: "])
+@pytest.mark.parametrize(
+    "value", ["x9[K;m2(b)<w|f}4", "h{d],n7(e>R|s)k3", "p4V(b)[z;1,C}h|q"]
+)
+def test_a_value_full_of_signs_is_not_left_whole(label: str, value: str) -> None:
     assert value not in secret_redactor.redact_secrets(f"use {label}{value}\n")

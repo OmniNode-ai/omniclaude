@@ -284,35 +284,43 @@ _NOT_FACT = (
 # Where a plain word ends as a value: not before more words.
 _VALUE_END = r"(?=\\{0,8}['\"`,;}]|\\+n|[ \t]{0,8}(?:\r?\n|\Z))"
 # One step of a random mix: a digit beside a letter, a case change that starts no word,
-# or a special.
+# or a special. Two stars are the bold of Markdown.
 _STEP = (
     r"(?=(?-i:[0-9][A-Za-z]|[A-Za-z][0-9]|[a-z][A-Z](?![a-z]{2})|[A-Z][a-z](?![a-z])"
-    r"|[!@#$%^*+?~]))"
+    r"|[!@#$%^+?~]|(?<!\*)\*(?!\*)))"
 )
 _INNER_SIGN = r"[,;&<>|()\[\]{}]"
+_ANY_SIGN = r"(?=[,;&<>|()\[\]{}/:=\-!@#$%^+?~])"
 # One character of a value with such a sign inside, not before the next setting.
 _ANY_CHAR = (
     r"(?:(?!\\{1,16}['\"]|"
     + _INNER_SIGN
     + r" ?(?-i:[a-z_.\-]{2,32}|[A-Z_]{3,32})[=:])[^\s'\"`])"
 )
-# A call whose name is made of words: base64.b64decode(, Ed25519PrivateKey.generate(.
-# Every piece ends where the next begins, so a name is read in one way only.
+
+
+def _at_least(count: int, what: str, char: str, apart: int = 32) -> str:
+    """Count what matches, in a way that reads every text once."""
+    return rf"(?:(?:(?!{what}){char}){{0,{apart}}}{what}{char}){{{count}}}"
+
+
 _NOT_CALL = (
-    r"(?!(?=[\w.]{0,100}(?-i:[a-z]{4}))(?-i:(?:[_.]{1,2}(?![_.])"
-    r"|[a-z]\d{1,3}(?!\d)(?:[a-z](?![A-Za-z]))?|[A-Z][a-z]\d{3,5}(?!\d)"
-    r"|[A-Z]?[a-z]{2,}(?![a-z])\d{0,2}(?!\d)|[A-Z]{2,}(?![a-z])\d{0,5}(?!\d)){1,24})"
-    r"[(\[]"
-    # What stands in its brackets is short and closed, or no random mix.
-    r"(?!(?![^\s'\"`()]{0,10}\)+(?:[\s'\"`]|\Z))(?:(?:(?!"
-    + _STEP
-    + r")[^\s'\"`]){0,32}"
-    + _STEP
-    + r"[^\s'\"`]){4}))"
+    # A call has a name with a word in it and few steps: base64.b64decode(,
+    # Ed25519PrivateKey.generate(. What stands in its brackets is short and closed, or
+    # no random mix.
+    r"(?!(?=[\w.]{0,100}(?-i:[a-z]{4}))(?:(?=[A-Za-z0-9]{0,100}[_.])(?!"
+    + _at_least(5, _STEP, r"[\w.]", 100)
+    + r")|(?![A-Za-z0-9]{0,100}[_.])(?!"
+    + _at_least(3, _STEP, r"[\w.]", 100)
+    + r"))[\w.]{1,100}[(\[]"
+    r"(?!(?![^\s'\"`()]{0,10}\)+(?:[\s'\"`]|\Z))"
+    + _at_least(4, _STEP, r"[^\s'\"`]")
+    + r"))"
     # Nor a list of words with numbers: step2,step3.
     r"(?!(?-i:(?:[a-z]{3,}(?![a-z])\d{0,3}(?!\d)[,;&<>|()\[\]{}.:/_\-]{1,2}){1,40}"
     r"(?:[a-z]{3,}(?![a-z])\d{0,3}(?!\d))?)(?:[\s'\"`]|\Z))"
 )
+# Three steps, or two with four signs.
 _SIGNED_VALUE = (
     _NOT_CALL
     + _NOT_MASKED
@@ -321,14 +329,13 @@ _SIGNED_VALUE = (
     + _NOT_PATH
     + r"(?=[^\s'\"`]{0,64}"
     + _INNER_SIGN
-    + r")(?=(?:(?:(?!"
-    + _STEP
+    + r")(?="
+    + _at_least(3, _STEP, _ANY_CHAR)
+    + r"|(?="
+    + _at_least(2, _STEP, _ANY_CHAR)
     + r")"
-    + _ANY_CHAR
-    + r"){0,32}"
-    + _STEP
-    + _ANY_CHAR
-    + r"){3})"
+    + _at_least(4, _ANY_SIGN, _ANY_CHAR)
+    + r")"
     + _ANY_CHAR
     + r"{12,}"
 )

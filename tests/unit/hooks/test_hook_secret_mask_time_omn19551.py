@@ -117,3 +117,36 @@ def test_a_one_megabyte_tool_result_is_captured_inside_the_hook_budget(
     spent = time.monotonic() - start
     print(f"AC6g whole capture of 1 MB: {spent:.2f}s")
     assert spent < bounded.DEFAULT_BUDGET_S
+
+
+_SHORT_UNITS = [
+    "A",
+    "a",
+    "1",
+    "AB",
+    "Ab",
+    "aB",
+    "a1",
+    "A1",
+    "_",
+    "A_",
+    "a.",
+    "ab1",
+    "(",
+    "a,",
+]
+
+
+@pytest.mark.parametrize(
+    "label", ["token: ", "api_key: ", "password=", "the token is "]
+)
+@pytest.mark.parametrize("unit", _SHORT_UNITS)
+def test_a_short_row_of_one_piece_takes_no_time(unit: str, label: str) -> None:
+    """A way to read a name twice doubles the time with every piece: 40 are enough."""
+    text = "\n".join(
+        label + (unit * 38)[:38] + tail
+        for tail in ("abcd", "_replace_me", "!", "(", ",x")
+    )
+    start = time.process_time()
+    mask.secret_redactor.redact_secrets(text)
+    assert time.process_time() - start < 0.5
