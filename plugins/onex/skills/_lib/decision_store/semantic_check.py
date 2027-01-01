@@ -23,8 +23,6 @@ import json
 import logging
 from typing import TYPE_CHECKING
 
-import httpx
-
 if TYPE_CHECKING:
     from detect_conflicts import DecisionEntry
 
@@ -177,72 +175,43 @@ async def semantic_check_async(
         }
     endpoint_url, model_name = resolved
 
-    payload = {
-        "model": model_name,
-        "messages": [
-            {"role": "system", "content": _SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-        "temperature": 0.1,
-        "max_tokens": 256,
-    }
-
     try:
-        async with httpx.AsyncClient(timeout=SEMANTIC_CHECK_TIMEOUT_S) as client:
-            response = await client.post(
-                endpoint_url,
-                json=payload,
+        from omniclaude.handlers.delegated_model_call import delegated_chat
+
+        response = await delegated_chat(
+            endpoint_url=endpoint_url,
+            model=model_name,
+            prompt=user_prompt,
+            system_prompt=_SYSTEM_PROMPT,
+            temperature=0.1,
+            max_tokens=256,
+            timeout_seconds=SEMANTIC_CHECK_TIMEOUT_S,
+        )
+        content = (response.generated_text or "").strip()
+
+        # Strip markdown fences if present
+        if content.startswith("```"):
+            lines = content.splitlines()
+            content = "\n".join(
+                line for line in lines if not line.startswith("```")
+            ).strip()
+
+        result = json.loads(content)
+
+        # Enforce disjoint-service cap: structural_conf == 0.3 cannot escalate
+        if structural_conf == 0.3 and result.get("severity_shift", 0) > 0:
+            logger.warning(
+                "semantic_check: LLM returned severity_shift=+1 for disjoint-service "
+                "pair (structural_conf=0.3); capping to 0 per spec"
             )
-            response.raise_for_status()
-            data = response.json()
-            content = data["choices"][0]["message"]["content"].strip()
+            result["severity_shift"] = 0
 
-            # Strip markdown fences if present
-            if content.startswith("```"):
-                lines = content.splitlines()
-                content = "\n".join(
-                    line for line in lines if not line.startswith("```")
-                ).strip()
-
-            result = json.loads(content)
-
-            # Enforce disjoint-service cap: structural_conf == 0.3 cannot escalate
-            if structural_conf == 0.3 and result.get("severity_shift", 0) > 0:
-                logger.warning(
-                    "semantic_check: LLM returned severity_shift=+1 for disjoint-service "
-                    "pair (structural_conf=0.3); capping to 0 per spec"
-                )
-                result["severity_shift"] = 0
-
-            # Clamp to [-1, +1]
-            result["severity_shift"] = max(-1, min(1, result.get("severity_shift", 0)))
-            result.setdefault("conflicts", True)
-            result.setdefault("rationale", "")
-            result["error"] = None
-            return result
-
-    except httpx.TimeoutException:
-        logger.warning(
-            "semantic_check: timeout after %.1fs — returning no-shift",
-            SEMANTIC_CHECK_TIMEOUT_S,
-        )
-        return {
-            "conflicts": True,
-            "severity_shift": 0,
-            "rationale": "timeout",
-            "error": "timeout",
-        }
-
-    except httpx.HTTPStatusError as exc:
-        logger.warning(
-            "semantic_check: HTTP %s — returning no-shift", exc.response.status_code
-        )
-        return {
-            "conflicts": True,
-            "severity_shift": 0,
-            "rationale": "http_error",
-            "error": str(exc),
-        }
+        # Clamp to [-1, +1]
+        result["severity_shift"] = max(-1, min(1, result.get("severity_shift", 0)))
+        result.setdefault("conflicts", True)
+        result.setdefault("rationale", "")
+        result["error"] = None
+        return result
 
     except (json.JSONDecodeError, KeyError) as exc:
         logger.warning("semantic_check: parse error (%s) — returning no-shift", exc)
@@ -254,14 +223,19 @@ async def semantic_check_async(
         }
 
     except Exception as exc:  # noqa: BLE001
-        logger.warning(
-            "semantic_check: unexpected error (%s) — returning no-shift", exc
-        )
+        # The inference effect raises typed transport errors; their class names
+        # say which kind of failure this was.
+        kind = type(exc).__name__
+        if "Timeout" in kind:
+            rationale = error = "timeout"
+        else:
+            rationale, error = "unexpected_error", str(exc)
+        logger.warning("semantic_check: %s (%s) — returning no-shift", rationale, exc)
         return {
             "conflicts": True,
             "severity_shift": 0,
-            "rationale": "unexpected_error",
-            "error": str(exc),
+            "rationale": rationale,
+            "error": error,
         }
 
 

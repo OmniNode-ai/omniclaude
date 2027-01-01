@@ -81,49 +81,6 @@ class TestCiReminderScoping:
 
 
 @pytest.mark.unit
-class TestSweepPreflightScoping:
-    def test_no_block_in_external_repo(self):
-        tmp = _make_external_project()
-        try:
-            stdin = {
-                "tool_name": "Bash",
-                "tool_input": {"command": "gh pr list"},
-            }
-            hook = _HOOKS_DIR / "scripts" / "pre_tool_use_sweep_preflight.sh"
-            res = _run_hook(hook, stdin, tmp)
-            # The guard MUST short-circuit to exit 0 with no block decision.
-            assert res.returncode == 0, (
-                f"expected exit 0 in external repo, got {res.returncode}: "
-                f"stderr={res.stderr!r}"
-            )
-            assert '"decision":"block"' not in res.stderr
-            assert "gh CLI not found" not in res.stderr
-        finally:
-            import shutil
-
-            shutil.rmtree(tmp, ignore_errors=True)
-
-
-@pytest.mark.unit
-class TestPrepushValidatorScoping:
-    def test_noop_in_external_repo(self):
-        tmp = _make_external_project()
-        try:
-            stdin = {
-                "tool_name": "Bash",
-                "tool_input": {"command": "git push origin main"},
-            }
-            hook = _HOOKS_DIR / "scripts" / "pre_tool_use_prepush_validator.sh"
-            res = _run_hook(hook, stdin, tmp)
-            assert res.returncode == 0, res.stderr
-            assert '"decision":"block"' not in res.stderr
-        finally:
-            import shutil
-
-            shutil.rmtree(tmp, ignore_errors=True)
-
-
-@pytest.mark.unit
 class TestTestReminderScoping:
     def test_noop_in_external_repo(self):
         tmp = _make_external_project()

@@ -26,6 +26,7 @@ from omniclaude.nodes.node_agent_routing_compute.models import (
     ModelRoutingCandidate,
     ModelRoutingRequest,
 )
+from tests.delegated_chat_fake import chat_over
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -130,15 +131,15 @@ class TestHandlerRoutingLlmTokens:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=None)
-        mock_client.post = AsyncMock(return_value=mock_response)
+        mock_client.reply = AsyncMock(return_value=mock_response)
 
         handler = HandlerRoutingLlm(
             llm_url="http://fake-llm:8001", model_name="configured-router"
         )
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             (
                 selected,
@@ -181,15 +182,15 @@ class TestHandlerRoutingLlmTokens:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=None)
-        mock_client.post = AsyncMock(return_value=mock_response)
+        mock_client.reply = AsyncMock(return_value=mock_response)
 
         handler = HandlerRoutingLlm(
             llm_url="http://fake-llm:8001", model_name="configured-router"
         )
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             (
                 selected,

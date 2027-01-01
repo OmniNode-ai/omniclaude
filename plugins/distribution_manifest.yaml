@@ -1382,22 +1382,6 @@ components:
   path: plugins/onex/hooks/scripts/hook_dispatch_claim_pretool.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/hook_idle_notification_ratelimit.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/hook_idle_notification_ratelimit.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/hook_verifier_role_guard.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/hook_verifier_role_guard.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/onex-lane-reconcile.sh
   kind: hook
   exposure: hidden
@@ -1582,14 +1566,6 @@ components:
   path: plugins/onex/hooks/scripts/pre-tool-use-quality.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_agent_dispatch_gate.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_agent_dispatch_gate.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/pre_tool_use_agent_model_guard.sh
   kind: hook
   exposure: beta
@@ -1630,14 +1606,6 @@ components:
   path: plugins/onex/hooks/scripts/pre_tool_use_branch_protection_guard.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_context_scope_auditor.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_context_scope_auditor.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/pre_tool_use_delegation.sh
   kind: hook
   exposure: beta
@@ -1654,28 +1622,12 @@ components:
   path: plugins/onex/hooks/scripts/pre_tool_use_dispatch_guard.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_dispatch_guard_ticket_evidence.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_dispatch_guard_ticket_evidence.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/pre_tool_use_dispatch_mode_guardrail.sh
   kind: hook
   exposure: beta
   owning_package: onex-automation-beta
   surface_class: hook_script
   path: plugins/onex/hooks/scripts/pre_tool_use_dispatch_mode_guardrail.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_dod_completion_guard.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_dod_completion_guard.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/pre_tool_use_done_flip_guard.sh
@@ -1702,14 +1654,6 @@ components:
   path: plugins/onex/hooks/scripts/pre_tool_use_lane_liveness_guard.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_linear_done_verify.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_linear_done_verify.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/pre_tool_use_model_router.sh
   kind: hook
   exposure: beta
@@ -1734,38 +1678,6 @@ components:
   path: plugins/onex/hooks/scripts/pre_tool_use_pipeline_gate.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_plan_existence_gate.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_plan_existence_gate.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_poly_enforcer.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_poly_enforcer.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_prepush_validator.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_prepush_validator.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_scope_gate.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_scope_gate.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/pre_tool_use_skill_substitution_guard.sh
   kind: hook
   exposure: beta
@@ -1782,30 +1694,6 @@ components:
   path: plugins/onex/hooks/scripts/pre_tool_use_skill_started.sh
   backing_nodes: []
   rationale: lifecycle observer (OMN-16979) registered at PreToolUse Skill; emits the redacted skill-started record keyed by Claude tool_use_id.
-- id: hooks/scripts/pre_tool_use_sweep_preflight.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_sweep_preflight.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_task_boundary_tests.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_task_boundary_tests.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_tdd_dispatch_gate.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_tdd_dispatch_gate.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/pre_tool_use_bash_guards.sh
   kind: hook
   exposure: beta
@@ -1868,14 +1756,6 @@ components:
   owning_package: onex-automation-beta
   surface_class: hook_script
   path: plugins/onex/hooks/scripts/pre_tool_use_actor_line_guard.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/pre_tool_use_team_lead_guard.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/pre_tool_use_team_lead_guard.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/pre_tool_use_pr_ownership_guard.sh
@@ -2014,14 +1894,6 @@ components:
   path: plugins/onex/hooks/scripts/session_start_onex_cli_pin_check.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/skip_token_surface_guard.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/skip_token_surface_guard.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/statusline.sh
   kind: hook
   exposure: beta
@@ -2038,14 +1910,6 @@ components:
   path: plugins/onex/hooks/scripts/stop.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/stop_quality_gate.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/stop_quality_gate.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/stop_session_bootstrap_guard.sh
   kind: hook
   exposure: beta
@@ -2060,14 +1924,6 @@ components:
   owning_package: onex-automation-beta
   surface_class: hook_script
   path: plugins/onex/hooks/scripts/subagent-start.sh
-  backing_nodes: []
-  rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
-- id: hooks/scripts/subagent_skip_token_surface_guard.sh
-  kind: hook
-  exposure: beta
-  owning_package: onex-automation-beta
-  surface_class: hook_script
-  path: plugins/onex/hooks/scripts/subagent_skip_token_surface_guard.sh
   backing_nodes: []
   rationale: behavior-changing Claude event hook. Beta-CANDIDATE pending Phase 2 hook verification (automation opt-in only).
 - id: hooks/scripts/subagent_stop_lane_termination_guard.sh

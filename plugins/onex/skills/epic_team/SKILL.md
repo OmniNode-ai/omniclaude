@@ -22,9 +22,9 @@ boundary_exempt: true
 
 ## Backing Status (<TICKET>) — NON-RUNNABLE via canonical event-bus dispatch
 
-**This skill has no deterministic node backing and is de-listed from event-bus / node-routed dispatch — deliberately, by design.** Its omniclaude "node" (`node_skill_epic_team_orchestrator`) is a generated Polly-passthrough shell (`maturity: stub` in its contract.yaml). Its real execution mechanism, `plugins/onex/skills/epic_team/run.sh`, itself shells out to `claude -p` (headless Claude Code) — still an LLM session, not a canonical COMPUTE/EFFECT/ORCHESTRATOR/REDUCER node. Spawning live `Task()`/`TeamCreate()` subagents is inherently a Claude-session capability; there is no I/O boundary a backend node can call to create a new agent session.
+**This skill has no deterministic node backing and is de-listed from event-bus / node-routed dispatch — deliberately, by design.** Its omniclaude "node" (`node_skill_epic_team_orchestrator`) is a generated Polly-passthrough shell (`maturity: stub` in its contract.yaml). It runs as a Claude session that invokes this skill. Spawning live `Task()`/`TeamCreate()` subagents is a Claude-session capability; there is no I/O boundary a backend node can call to create a new agent session.
 
-This is intentional, not a gap to silently paper over: epic_team is, and should remain, session-native (Skill-tool / headless-launcher driven only). Future evaluation of a gated-EFFECT wrapper around the `run.sh` launch step is tracked in <TICKET>.
+This is intentional: epic_team is, and should remain, session-native (Skill-tool driven only).
 
 ## Tools Required
 
@@ -69,43 +69,9 @@ This skill is BUILD mode only. For close-out or reporting tasks:
 
 No tool calls, file reads, or bash commands may precede this output.
 
-## Headless Mode (Overnight Pipelines)
+## Unattended runs
 
-Use `plugins/onex/skills/epic_team/run.sh` for overnight/unattended runs:
-
-```bash
-# Full headless run
-plugins/onex/skills/epic_team/run.sh PROJ-1000 --mode build
-
-# Dry run (no spawning)
-plugins/onex/skills/epic_team/run.sh PROJ-1000 --mode build --dry-run
-
-# Resume after context limit or crash
-plugins/onex/skills/epic_team/run.sh PROJ-1000 --mode build --resume
-```
-
-**Minimum tool allowlist for headless epic-team:**
-```
-tracker.get_issue, tracker.list_issues,
-tracker.save_issue, tracker.save_comment,
-tracker.list_projects, tracker.get_project,
-tracker.list_teams, Bash, Read, Write, Edit, Glob, Grep,
-TeamCreate, TeamDelete, Agent, TaskCreate, TaskUpdate, TaskGet, TaskList, SendMessage
-```
-
-**Failure doctrine in headless mode:**
-- **Missing epic_id**: exit 1, structured JSON error — no partial run ever started
-- **Missing credentials** (`LINEAR_API_KEY`): exit 2 immediately, no retries
-- **Ambiguity** (cannot determine epic state, conflicting lock files): write
-  `$ONEX_STATE_DIR/epics/<id>/ambiguity_<ts>.json`, exit 3 — never guess
-- **Blocked tool** (not in allowlist): log denial, exit 4 — never silently substitute
-- **Context limit**: checkpoint to `$ONEX_STATE_DIR/epics/<id>/state.yaml` before stopping;
-  re-run with `--resume` to continue from last completed wave
-
-**Checkpointable state:**
-All in-progress state is written to `$ONEX_STATE_DIR/epics/<epic_id>/state.yaml` before
-each wave and updated after each ticket completion. A coordinator killed at any point can be
-resumed by re-running with `--resume` against the same `state.yaml`.
+This skill ships no headless launcher. Run unattended work as a remote lane through the remote lane launcher.
 
 ## Dispatch Surface: Agent Teams
 
@@ -869,6 +835,6 @@ When running without the full omniclaude plugin (e.g., container-based Claude Co
 - **Cross-skill dispatch** (`Skill(skill="onex:...")`) requires the plugin's skill registry.
   If skills are not registered, dispatch calls will fail. Verify: check if the skill
   appears in the system-reminder skills list.
-- **Hook enforcement** (poly_enforcer, authorization_shim, bash_guard) will not be active.
+- **Hook enforcement** (authorization_shim, bash_guard) will not be active.
 - **Linear MCP** may not be available. See `--local` mode (if applicable) for offline
   ticket management.

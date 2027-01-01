@@ -16,7 +16,6 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 TARGETS = [
     "plugins/onex/hooks/pre_tool_use_convention_injector.sh",
     "plugins/onex/hooks/scripts/pre_tool_use_pipeline_gate.sh",
-    "plugins/onex/hooks/scripts/pre_tool_use_dod_completion_guard.sh",
     "plugins/onex/hooks/scripts/post-tool-use-quality.sh",
     "plugins/onex/hooks/scripts/post_tool_use_team_observability.sh",
 ]

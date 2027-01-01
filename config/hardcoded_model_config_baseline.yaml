@@ -575,18 +575,6 @@ entries:
   - path: plugins/onex/hooks/lib/capability_probe.py
     family: O
     content_sha1: fe5d4dd90dd15d8d9bc0c56fcb4955fb3031906e
-  - path: plugins/onex/hooks/lib/code_graph_query.py
-    family: E
-    content_sha1: db19f422ef378b02cfe421c6b61bbde2e750dd16
-  - path: plugins/onex/hooks/lib/code_graph_query.py
-    family: O
-    content_sha1: 174b1b0e388647c93274837286ff8429ff3a4196
-  - path: plugins/onex/hooks/lib/code_graph_query.py
-    family: O
-    content_sha1: 6a985c147f60ea6af1fb373edf4cef07ad9c51c4
-  - path: plugins/onex/hooks/lib/code_graph_query.py
-    family: O
-    content_sha1: 6a985c147f60ea6af1fb373edf4cef07ad9c51c4
   - path: plugins/onex/hooks/lib/combined_injector.py
     family: F
     content_sha1: 62330e81a90bf8ec394ffd34d415788bef96cc0a
@@ -779,9 +767,6 @@ entries:
   - path: plugins/onex/hooks/lib/session_marker.py
     family: F
     content_sha1: 58b14293d09ffe93189c1d0a032592469ccaab41
-  - path: plugins/onex/hooks/lib/shadow_validation.py
-    family: O
-    content_sha1: 38aafcf6b1a4259d10c93e9828c4d3c4588e99f7
   - path: plugins/onex/hooks/lib/static_context_snapshot.py
     family: F
     content_sha1: 54f0408ecc5b34ff61af30e17d6666102f027d70
@@ -860,21 +845,6 @@ entries:
   - path: plugins/onex/hooks/scripts/statusline.sh
     family: O
     content_sha1: 8611f2a68c26db7df12f7c347babc7ba45c3b6ad
-  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
-    family: O
-    content_sha1: 0990765ab340b706dbfca7e0c377aa82f8767121
-  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
-    family: O
-    content_sha1: 1014a2f14bd0546f6c7fe3faa3382bc5d7d0c3f9
-  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
-    family: O
-    content_sha1: 604a9221b4ad2090502611611db16dac00af8c8b
-  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
-    family: O
-    content_sha1: 64b972bdd380bb901ea7a55fc80a21981bb4c2ce
-  - path: plugins/onex/hooks/scripts/stop_quality_gate.py
-    family: O
-    content_sha1: 764ddbeff055619553ec8aff3c7d67f57393bd06
   - path: plugins/onex/hooks/scripts/test-hooks.sh
     family: M
     content_sha1: 40996d07d356a43bb5edf52a131c2126af22be8d
@@ -1685,9 +1655,6 @@ entries:
   - path: src/omniclaude/hooks/handlers/handler_session_limit_transfer.py
     family: T
     content_sha1: a6e9f133282a16fac659a2bf9636460a10a0ff77
-  - path: src/omniclaude/hooks/lib/code_context_resolver.py
-    family: O
-    content_sha1: 98e251966a9af238e9ff58f3d12acb8787b578f6
   - path: src/omniclaude/hooks/lib/code_context_sync.py
     family: O
     content_sha1: 48df0bae5469783b0f708bcd7ae0f9a451609e65
@@ -2255,15 +2222,6 @@ entries:
   - path: tests/lib/config/test_intelligence_config.py
     family: E-LAN
     content_sha1: 6dc1d78eb176c6ba924e3a055fcd8af996e0643c
-  - path: tests/nodes/test_node_transition_selector_effect/test_node_logic.py
-    family: E-LAN
-    content_sha1: cfbdfc3387e1fca44277105175ec7aa15fd1d2b9
-  - path: tests/nodes/test_node_transition_selector_effect/test_node_logic.py
-    family: M
-    content_sha1: c09e7df2910182809e268f51ee622fcbd4d29d90
-  - path: tests/nodes/test_node_transition_selector_effect/test_unit.py
-    family: M
-    content_sha1: 98942dc3bbf79e2fbb0b14e7329c4ce56a99f84c
   - path: tests/routing/test_handler_routing_llm.py
     family: M
     content_sha1: a147f94937abe7c6b3fe5aa28ed20d74f62dbb32
@@ -2729,12 +2687,6 @@ entries:
   - path: tests/unit/hooks/lib/test_delegation_rule_loader.py
     family: M
     content_sha1: 8983b2c163a517dbb275f1d2b7496d8f642caa98
-  - path: tests/unit/hooks/lib/test_emitter_sentinel_validation.py
-    family: M
-    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
-  - path: tests/unit/hooks/lib/test_emitter_sentinel_validation.py
-    family: M
-    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
   - path: tests/unit/hooks/lib/test_enrichment_observability_emitter.py
     family: M
     content_sha1: 842165ce593825a7d80ddb61fbebd7b8daab8206
@@ -2768,66 +2720,6 @@ entries:
   - path: tests/unit/hooks/lib/test_llm_routing_observability.py
     family: M
     content_sha1: cd66760e0e426e4c164ac32df294ed30c7012b26
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 230b5f733de81cff754581cdc090dd3585f6282f
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 639d83537be5854010a0de7fbd1acaaf875d092f
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 65f234c9d330c8c6cba659e4b75aabbe65b2aa00
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 7548951eaaba9b1cc0aa842e6460c03a29f44200
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 8dc6b1c8d40d6a561f1f343ed452a553219bba2a
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: 931f7b77ebe362ca11dd8869b1db59782a953ef8
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: c6f9af2339c952a3c5291bc9c9b6d09d47ef51f1
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: d7385154ba465f7ac8bdc19f32378989263540ad
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
-  - path: tests/unit/hooks/lib/test_shadow_validation.py
-    family: M
-    content_sha1: dc323a35f941ec1afbd80fea750aaf0797f1af03
   - path: tests/unit/hooks/scripts/test_delegation_hook_answers_omn23413.py
     family: M
     content_sha1: 12b4ed44c50e6723cf3d82b7f0b15d746935a1b9
@@ -2927,9 +2819,6 @@ entries:
   - path: tests/unit/test_routing_prompt_parsing.py
     family: M
     content_sha1: 0ba55031107a18d407a5f358200091eb14214429
-  - path: tests/unit/test_routing_prompt_parsing.py
-    family: M
-    content_sha1: 3737f7c7b911814524ab62f7c9dfdd6935317849
   - path: tests/unit/trace/test_db_schema.py
     family: M
     content_sha1: bffb235d6599cf59030d4de407d60d7c68a82ab7

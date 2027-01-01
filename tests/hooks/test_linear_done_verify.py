@@ -518,94 +518,6 @@ def _run_hook(tool_input: dict[str, Any]) -> subprocess.CompletedProcess[str]:
     )
 
 
-class TestShellWrapper:
-    def test_allows_non_linear_tool(self) -> None:
-        result = _run_hook({"tool_name": "Bash", "tool_input": {"command": "ls"}})
-        assert result.returncode == 0
-
-    def test_allows_non_done_state(self) -> None:
-        result = _run_hook(
-            {
-                "tool_name": "mcp__linear-server__save_issue",
-                "tool_input": {"id": "OMN-1", "state": "In Progress"},
-            }
-        )
-        assert result.returncode == 0
-
-    def test_allows_done_with_no_pr_references(self) -> None:
-        result = _run_hook(
-            {
-                "tool_name": "mcp__linear-server__save_issue",
-                "tool_input": {
-                    "id": "OMN-1",
-                    "state": "Done",
-                    "description": "No PRs referenced here.",
-                },
-            }
-        )
-        assert result.returncode == 0
-
-    def test_shell_fails_open_on_python_crash(self, tmp_path: Path) -> None:
-        """A Python runtime error in the verifier must not block the tool —
-        only exit code 2 (a real blocking decision) propagates."""
-        broken_lib = tmp_path / "broken.py"
-        broken_lib.write_text('raise RuntimeError("intentional crash for test")\n')
-        wrapper = tmp_path / "wrapper.sh"
-        wrapper.write_text(
-            "#!/usr/bin/env bash\n"
-            "set +e\n"
-            f'{sys.executable} "{broken_lib}"\n'
-            "rc=$?\n"
-            "if [[ $rc -eq 2 ]]; then exit 2; fi\n"
-            "exit 0\n"
-        )
-        wrapper.chmod(0o755)
-        result = subprocess.run(
-            ["bash", str(wrapper)],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-        assert result.returncode == 0
-
-    def test_allows_done_with_exempt_label_and_no_pr(self) -> None:
-        """close-if-done exempts a decision-only ticket with NO cited PR."""
-        result = _run_hook(
-            {
-                "tool_name": "mcp__linear-server__save_issue",
-                "tool_input": {
-                    "id": "OMN-1",
-                    "state": "Done",
-                    "description": "Decision-only cleanup — no implementing PR.",
-                    "labels": ["close-if-done"],
-                },
-            }
-        )
-        assert result.returncode == 0
-
-    def test_close_if_done_does_not_bypass_open_cited_pr(self) -> None:
-        """OMN-14641: the label must NOT waive an unmerged cited PR. `PR #202`
-        has no resolvable repo (no ``LINEAR_DONE_VERIFY_DEFAULT_REPO``) →
-        treated as unverifiable → BLOCK (exit 2), even with the close-if-done
-        label. Hermetic: no gh/network call. Uses the phrase-anchored `PR #N`
-        form (OMN-15025) — a context-free bare `#202` is no longer parsed as a
-        PR reference at all, so it would (correctly) fall through to the
-        no-product-PR exemption path instead of this unresolvable-repo path."""
-        result = _run_hook(
-            {
-                "tool_name": "mcp__linear-server__save_issue",
-                "tool_input": {
-                    "id": "OMN-1",
-                    "state": "Done",
-                    "description": "Fixed in PR #202",
-                    "labels": ["close-if-done"],
-                },
-            }
-        )
-        assert result.returncode == 2
-
-
 class TestClassification:
     def test_open_pr_classified_blocking(self) -> None:
         status = PRStatus(
@@ -1036,42 +948,6 @@ class TestCancelBucketBypass:
         assert verify_calls == [("Done. Fixed in PR #202.", [], None)]
         assert "Cannot mark Done" in captured.err
         assert "#202: state=OPEN mergeState=BLOCKED" in captured.err
-
-
-class TestShellWrapperCancel:
-    """End-to-end shell wrapper coverage for OMN-10047."""
-
-    def test_shell_allows_cancel_with_pr_n_text(self) -> None:
-        result = _run_hook(
-            {
-                "tool_name": "mcp__linear-server__save_issue",
-                "tool_input": {
-                    "id": "OMN-9817",
-                    "state": "Cancelled",
-                    "description": (
-                        "Orphan ticket. Description mentions PR #8 in a "
-                        "code block but no real PR exists."
-                    ),
-                },
-            }
-        )
-        assert result.returncode == 0, (
-            f"Cancel transition unexpectedly blocked. "
-            f"stdout={result.stdout!r} stderr={result.stderr!r}"
-        )
-
-    def test_shell_allows_duplicate_state(self) -> None:
-        result = _run_hook(
-            {
-                "tool_name": "mcp__linear-server__save_issue",
-                "tool_input": {
-                    "id": "OMN-9821",
-                    "state": "Duplicate",
-                    "description": "Refers to #202 informally.",
-                },
-            }
-        )
-        assert result.returncode == 0
 
 
 # ---------------------------------------------------------------------------

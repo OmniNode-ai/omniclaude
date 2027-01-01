@@ -54,6 +54,4 @@ src/omniclaude/nodes/node_skill_overseer_verify_tick_orchestrator/handler_overse
 src/omniclaude/nodes/node_skill_plans_board_refresh_orchestrator/handler_plans_board_refresh_skill.py 2
 src/omniclaude/nodes/node_skill_weekly_review_orchestrator/handler_weekly_review_skill.py 2
 src/omniclaude/nodes/node_transcript_usage_read_effect/handlers/handler_transcript_usage_read.py 1
-src/omniclaude/nodes/node_transition_selector_effect/models/model_selector_policy.py 1
-src/omniclaude/nodes/node_transition_selector_effect/models/model_transition_selector_result.py 2
 src/omniclaude/nodes/node_validate_skills_compute/handlers/handler_skill_hygiene.py 1

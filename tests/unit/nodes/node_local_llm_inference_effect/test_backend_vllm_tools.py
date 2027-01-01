@@ -17,15 +17,14 @@ Coverage:
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
 from omnibase_core.runtime.golden_chain import (
-    EnumGoldenChainFailureClass,
-    GoldenChainReplayError,
     RecordedReplayInferenceTransport,
     load_fixture,
 )
@@ -35,9 +34,8 @@ from omniclaude.handlers.handler_contract_endpoint_resolver import (
 )
 from omniclaude.nodes.node_local_llm_inference_effect.backends.backend_vllm import (
     VllmInferenceBackend,
-    _parse_chat_completion_response,
-    _parse_tool_calls_from_message,
 )
+from tests.delegated_chat_fake import replay_client
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -71,8 +69,16 @@ _TEXT_FIXTURE = _FIXTURE_DIR / "vllm_chat_text.json"
 _TOOL_FIXTURE = _FIXTURE_DIR / "vllm_chat_tool_call.json"
 
 
+@pytest.fixture(autouse=True)
+def _endpoint_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_ENDPOINT_CIDR_ALLOWLIST", "127.0.0.0/8")
+    monkeypatch.setenv("LOCAL_LLM_SHARED_SECRET", "test-only-value")
+
+
 def _make_backend(
-    *, sync_transport: httpx.BaseTransport | None = None
+    *,
+    handler: Callable[[httpx.Request], httpx.Response] | None = None,
+    client: httpx.AsyncClient | None = None,
 ) -> VllmInferenceBackend:
     """Create a VllmInferenceBackend.
 
@@ -82,7 +88,9 @@ def _make_backend(
     method's boundary — it is not the inference egress under test.
     """
     resolver = MagicMock(spec=HandlerContractEndpointResolver)
-    return VllmInferenceBackend(endpoints=resolver, sync_transport=sync_transport)
+    if handler:
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return VllmInferenceBackend(endpoints=resolver, http_client=client)
 
 
 def _chat_response(
@@ -123,102 +131,6 @@ def _tool_call(
 
 
 # ---------------------------------------------------------------------------
-# Tests: _parse_tool_calls_from_message
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-class TestParseToolCalls:
-    def test_no_tool_calls_key(self) -> None:
-        assert _parse_tool_calls_from_message({"content": "hello"}) == []
-
-    def test_empty_tool_calls(self) -> None:
-        assert _parse_tool_calls_from_message({"tool_calls": []}) == []
-
-    def test_none_tool_calls(self) -> None:
-        assert _parse_tool_calls_from_message({"tool_calls": None}) == []
-
-    def test_well_formed_tool_call(self) -> None:
-        msg = {
-            "tool_calls": [
-                _tool_call("read_file", json.dumps({"path": "/tmp/a.py"}), "call_1")
-            ]
-        }
-        result = _parse_tool_calls_from_message(msg)
-        assert len(result) == 1
-        assert result[0]["function"]["name"] == "read_file"
-        assert result[0]["id"] == "call_1"
-        args = json.loads(result[0]["function"]["arguments"])
-        assert args["path"] == "/tmp/a.py"
-
-    def test_dict_arguments_normalized_to_string(self) -> None:
-        """Some backends return arguments as a dict instead of string."""
-        msg = {"tool_calls": [_tool_call("find_files", {"pattern": "*.py"})]}
-        result = _parse_tool_calls_from_message(msg)
-        assert len(result) == 1
-        # Arguments should be serialized to JSON string
-        args = json.loads(result[0]["function"]["arguments"])
-        assert args["pattern"] == "*.py"
-
-    def test_missing_function_name_skipped(self) -> None:
-        msg = {
-            "tool_calls": [
-                {"id": "call_0", "type": "function", "function": {"arguments": "{}"}},
-                _tool_call("valid_tool", "{}"),
-            ]
-        }
-        result = _parse_tool_calls_from_message(msg)
-        assert len(result) == 1
-        assert result[0]["function"]["name"] == "valid_tool"
-
-    def test_non_dict_entries_skipped(self) -> None:
-        msg = {"tool_calls": ["garbage", 42, _tool_call("real_tool", "{}")]}
-        result = _parse_tool_calls_from_message(msg)
-        assert len(result) == 1
-
-
-# ---------------------------------------------------------------------------
-# Tests: _parse_chat_completion_response
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-class TestParseChatCompletionResponse:
-    def test_text_only_response(self) -> None:
-        data = _chat_response(content="The answer is 42")
-        result = _parse_chat_completion_response(data)
-        assert result.content == "The answer is 42"
-        assert result.tool_calls == []
-        assert result.error is None
-
-    def test_tool_call_response(self) -> None:
-        data = _chat_response(
-            tool_calls=[_tool_call("search_content", json.dumps({"pattern": "error"}))]
-        )
-        result = _parse_chat_completion_response(data)
-        assert result.content is None
-        assert len(result.tool_calls) == 1
-        assert result.tool_calls[0]["function"]["name"] == "search_content"
-
-    def test_mixed_content_and_tools(self) -> None:
-        data = _chat_response(
-            content="Let me search for that.",
-            tool_calls=[_tool_call("find_files", json.dumps({"pattern": "*.py"}))],
-        )
-        result = _parse_chat_completion_response(data)
-        assert result.content == "Let me search for that."
-        assert len(result.tool_calls) == 1
-
-    def test_malformed_response_missing_choices(self) -> None:
-        result = _parse_chat_completion_response({"id": "abc"})
-        assert result.error == "MALFORMED_RESPONSE"
-
-    def test_empty_choices_array(self) -> None:
-        result = _parse_chat_completion_response({"choices": []})
-        assert result.error == "MALFORMED_RESPONSE"
-
-
-# ---------------------------------------------------------------------------
 # Tests: chat_completion_sync
 # ---------------------------------------------------------------------------
 
@@ -237,8 +149,8 @@ class TestChatCompletionSync:
       (a drifted request fails closed — proven in
       ``test_wrong_model_fails_replay``). No hand-written model output.
     * **Transport MECHANICS** (timeout / network / non-200 / request shaping) use
-      a REAL ``httpx.Client`` driven by an ``httpx.MockTransport`` injected via
-      the backend's ``sync_transport`` seam. Real request serialization runs; the
+      a REAL ``httpx.AsyncClient`` driven by an ``httpx.MockTransport`` injected via
+      the backend's ``http_client`` seam. Real request serialization runs; the
       transport programs the failure/status the mapping code must handle. These
       prove HTTP error handling, not inference content, so recorded replay (which
       can only return recorded 2xx bytes) does not fit them.
@@ -249,16 +161,15 @@ class TestChatCompletionSync:
     def test_text_response(self) -> None:
         fixture = load_fixture(_TEXT_FIXTURE)
         transport = RecordedReplayInferenceTransport([fixture])
-        backend = _make_backend()
+        backend = _make_backend(client=replay_client(transport))
 
-        with patch("httpx.Client", return_value=transport):
-            result = backend.chat_completion_sync(
-                messages=[{"role": "user", "content": _TEXT_PROMPT}],
-                endpoint_url=_ENDPOINT_URL,
-                model=_RECORDED_MODEL,
-                max_tokens=512,
-                temperature=0.0,
-            )
+        result = backend.chat_completion_sync(
+            messages=[{"role": "user", "content": _TEXT_PROMPT}],
+            endpoint_url=_ENDPOINT_URL,
+            model=_RECORDED_MODEL,
+            max_tokens=512,
+            temperature=0.0,
+        )
 
         assert result.error is None
         assert result.tool_calls == []
@@ -272,18 +183,17 @@ class TestChatCompletionSync:
     def test_tool_call_response(self) -> None:
         fixture = load_fixture(_TOOL_FIXTURE)
         transport = RecordedReplayInferenceTransport([fixture])
-        backend = _make_backend()
+        backend = _make_backend(client=replay_client(transport))
 
-        with patch("httpx.Client", return_value=transport):
-            result = backend.chat_completion_sync(
-                messages=[{"role": "user", "content": _TOOL_PROMPT}],
-                endpoint_url=_ENDPOINT_URL,
-                model=_RECORDED_MODEL,
-                tools=[_READ_FILE_TOOL],
-                tool_choice="auto",
-                max_tokens=512,
-                temperature=0.0,
-            )
+        result = backend.chat_completion_sync(
+            messages=[{"role": "user", "content": _TOOL_PROMPT}],
+            endpoint_url=_ENDPOINT_URL,
+            model=_RECORDED_MODEL,
+            tools=[_READ_FILE_TOOL],
+            tool_choice="auto",
+            max_tokens=512,
+            temperature=0.0,
+        )
 
         assert result.error is None
         assert result.tool_calls, "recorded response carried a real tool call"
@@ -295,32 +205,29 @@ class TestChatCompletionSync:
         )
         assert json.loads(first["function"]["arguments"])  # valid JSON object
 
-    def test_wrong_model_fails_replay(self) -> None:
+    def test_wrong_model_fails_replay(self, caplog: pytest.LogCaptureFixture) -> None:
         """Replay is EVIDENCE, not AUTHORITY: a drifted request fails closed.
 
         A boundary fake that hand-set canned bytes would return them regardless of
         the request. The canonical transport recomputes the request hash from the
         LIVE payload; a different model changes the hash and the replay raises
-        REQUEST_HASH_MISMATCH instead of "passing anyway".
+        REQUEST_HASH_MISMATCH, which the inference effect answers as an error.
         """
         fixture = load_fixture(_TEXT_FIXTURE)
         transport = RecordedReplayInferenceTransport([fixture])
-        backend = _make_backend()
+        backend = _make_backend(client=replay_client(transport))
 
-        with (
-            pytest.raises(GoldenChainReplayError) as exc,
-            patch("httpx.Client", return_value=transport),
-        ):
-            backend.chat_completion_sync(
-                messages=[{"role": "user", "content": _TEXT_PROMPT}],
-                endpoint_url=_ENDPOINT_URL,
-                model="some-other-model",
-                max_tokens=512,
-                temperature=0.0,
-            )
-        assert (
-            exc.value.failure_class is EnumGoldenChainFailureClass.REQUEST_HASH_MISMATCH
+        result = backend.chat_completion_sync(
+            messages=[{"role": "user", "content": _TEXT_PROMPT}],
+            endpoint_url=_ENDPOINT_URL,
+            model="some-other-model",
+            max_tokens=512,
+            temperature=0.0,
         )
+
+        assert result.content is None
+        assert result.error is not None
+        assert "REQUEST_HASH_MISMATCH" in caplog.text
 
     # --- Transport mechanics: real httpx.Client + MockTransport -------------
 
@@ -328,7 +235,7 @@ class TestChatCompletionSync:
         def _handler(request: httpx.Request) -> httpx.Response:
             raise httpx.ReadTimeout("timed out", request=request)
 
-        backend = _make_backend(sync_transport=httpx.MockTransport(_handler))
+        backend = _make_backend(handler=_handler)
         result = backend.chat_completion_sync(
             messages=[{"role": "user", "content": "hi"}],
             endpoint_url=_ENDPOINT_URL,
@@ -340,7 +247,7 @@ class TestChatCompletionSync:
         def _handler(request: httpx.Request) -> httpx.Response:
             raise httpx.ConnectError("refused", request=request)
 
-        backend = _make_backend(sync_transport=httpx.MockTransport(_handler))
+        backend = _make_backend(handler=_handler)
         result = backend.chat_completion_sync(
             messages=[{"role": "user", "content": "hi"}],
             endpoint_url=_ENDPOINT_URL,
@@ -352,14 +259,14 @@ class TestChatCompletionSync:
         def _handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(503, json={"error": "overloaded"})
 
-        backend = _make_backend(sync_transport=httpx.MockTransport(_handler))
+        backend = _make_backend(handler=_handler)
         result = backend.chat_completion_sync(
             messages=[{"role": "user", "content": "hi"}],
             endpoint_url=_ENDPOINT_URL,
         )
 
         assert result.error is not None
-        assert "503" in result.error
+        assert result.error == "BACKEND_UNAVAILABLE"
 
     def test_tools_and_tool_choice_passed_in_payload(self) -> None:
         captured: dict[str, Any] = {}
@@ -369,8 +276,8 @@ class TestChatCompletionSync:
             captured["url"] = str(request.url)
             return httpx.Response(200, json=_chat_response(content="done"))
 
-        backend = _make_backend(sync_transport=httpx.MockTransport(_handler))
-        tools = [{"type": "function", "function": {"name": "test_tool"}}]
+        backend = _make_backend(handler=_handler)
+        tools = [_READ_FILE_TOOL]
         backend.chat_completion_sync(
             messages=[{"role": "user", "content": "hi"}],
             endpoint_url=_ENDPOINT_URL,
@@ -396,7 +303,7 @@ class TestChatCompletionSync:
             captured["url"] = str(request.url)
             return httpx.Response(200, json=_chat_response(content="done"))
 
-        backend = _make_backend(sync_transport=httpx.MockTransport(_handler))
+        backend = _make_backend(handler=_handler)
         backend.chat_completion_sync(
             messages=[{"role": "user", "content": "hi"}],
             endpoint_url=_ENDPOINT_URL,

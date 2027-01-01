@@ -304,7 +304,6 @@ governed_topics:
 #   j  tool.executed                onex.evt.omniclaude.tool-executed.v1
 #   j  prompt.submitted             onex.evt.omniclaude.prompt-submitted.v1
 #                                 + onex.cmd.omniintelligence.claude-hook-event.v1
-#   j  dod.guard.fired              onex.evt.omniclaude.dod-guard-fired.v1
 #   j  skill.started                onex.evt.omniclaude.skill-started.v1
 #   j  response.stopped             onex.cmd.omniintelligence.claude-hook-event.v1
 #   j  skill.completed              onex.evt.omniclaude.skill-completed.v1
@@ -375,7 +374,6 @@ governed_event_classes:
   - "session.ended"
   - "tool.executed"
   - "prompt.submitted"
-  - "dod.guard.fired"
   - "skill.started"
   - "skill.completed"
   - "response.stopped"
@@ -388,7 +386,6 @@ governed_event_classes:
   - "artifact.captured"
   - "compliance.evaluate"
   - "correlation.trace.span"
-  - "delegation.shadow.comparison"
   - "friction.observed"
   - "hook.health.error"
   - "intent.commit.bound"

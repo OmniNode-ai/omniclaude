@@ -1311,7 +1311,7 @@ expected_hooks:
     order: 0
 
 disabled_hooks:
-  # Review date moved 2026-10-31 -> 2026-12-31 for the two dispatch-claim rows
+  # Review date moved 2026-10-31 -> 2027-01-15 for the two dispatch-claim rows
   # below. OMN-21845 first moved it to 2026-12-31 to clear the gate; OMN-21860
   # then did the review itself and re-read all four defects against origin/dev
   # on 2026-11-01 and set 2026-11-14. That date lapsed on the clock and turned
@@ -1322,6 +1322,9 @@ disabled_hooks:
   # date moved to 2026-12-15 and the first row records the re-read. OMN-20544
   # re-read them again on 2026-12-16, the day after that date lapsed: D1 to D4
   # still hold, so the date moved to 2026-12-31 and both rows record it.
+  # OMN-28883 moved it to 2027-01-15: both rows wait on a per-lane identity
+  # build (OMN-17005, criterion 3), so neither re-registration nor deletion is
+  # available yet.
   # OMN-17005 is still in Backlog with none of its ACs held, so
   # re-registration is not available, and it has not closed won't-fix, so
   # conversion to kind delete is not available either. The OMN-17005 decision
@@ -1353,7 +1356,8 @@ disabled_hooks:
       changed since 2026-10-11, so the review moves to 2026-12-31 with the other held entries.
       OMN-17005 verdicts, re-read against origin/dev on 2026-12-23 (OMN-21860):
       D1 held, D2 held, D3 held, D4 held.
-    review_by: "2026-12-31"
+      Review 2027-01-15: Waits on a per-lane identity build under OMN-17005 (criterion 3); delete if it is not built by this date.
+    review_by: "2027-01-15"
     restoration:
       kind: "re_register"
       reenable_ticket: "OMN-17005"
@@ -1378,7 +1382,8 @@ disabled_hooks:
       2026-12-16 (OMN-20544) with its acquire half: still held.
       OMN-17005 verdicts, re-read against origin/dev on 2026-12-23 (OMN-21860):
       D1 held, D2 held, D3 held, D4 held.
-    review_by: "2026-12-31"
+      Review 2027-01-15: Release half of the claim pair; decided with the acquire half.
+    review_by: "2027-01-15"
     restoration:
       kind: "re_register"
       reenable_ticket: "OMN-17005"
@@ -1396,10 +1401,11 @@ disabled_hooks:
       one control that had to come back (pre_tool_use_worktree_guard.sh) and
       left the rest under the OMN-13244 measurement baseline rather than
       re-enabling five behaviours in one config line.
-    review_by: "2026-12-31"
+      Review 2027-01-22: Waits on a per-behaviour comparison with the registered Bash guards entrypoint.
+    review_by: "2027-01-22"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register only after each bundled behaviour has its own carve-out
         record and its own canary in this file. Registering it whole would
@@ -1413,10 +1419,11 @@ disabled_hooks:
       so activating it is a one-line config add and an explicit operator
       decision, not a code restore. Its latency and usefulness were never
       measured, which is the measurement OMN-13244 exists to take.
-    review_by: "2026-12-31"
+      Review 2027-02-05: Waits on an operator decision to activate or delete.
+    review_by: "2027-02-05"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Register in hooks.json and add an entry to expected_hooks with a
         canary, once the OMN-13244 measurement produces a verdict on it.
@@ -1457,7 +1464,8 @@ disabled_hooks:
       Probed by absolute path: it exits 1 on a benign Read payload (it needs
       CLAUDE_PLUGIN_DATA), so it fails the non-violation control and has no
       violation control to run. Deleting it would break its three callers.
-    review_by: "2026-12-31"
+      Review 2027-03-31: Build script, not a hook; waits on reclassification out of disabled_hooks.
+    review_by: "2027-03-31"
     restoration:
       kind: "re_register"
       reenable_ticket: "OMN-10500"
@@ -1465,41 +1473,6 @@ disabled_hooks:
         Stays dark by design. No re-registration: it is a build script. The
         finding kind matched it on a refusal literal plus unreachability,
         which a usage error also satisfies.
-
-  - script: "hook_idle_notification_ratelimit.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Violation control (a second
-      idle_notification SendMessage from one agent within 60 s) emits the
-      permissionDenied text but exits 0, and the benign Read exits 0. Its
-      `exit 2` is rewritten to `exit 0` by the error-guard EXIT trap (bash -x
-      trace), so a refusal never reaches the harness. The deny output is
-      produced and the exit code is lost, so the violation control does not
-      pass.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register only after `trap - EXIT` precedes `exit 2` and a re-
-        probe shows rc=2 on the violation and rc=0 on the benign payload.
-
-  - script: "hook_verifier_role_guard.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Violation control exits 0 (Its `exit 2`
-      is rewritten to `exit 0` by the error-guard EXIT trap (bash -x trace),
-      so a refusal never reaches the harness.) and benign exits 0. It looks
-      the role up by CLAUDE_AGENT_ID in a YAML; harness agent ids look like
-      a<lane>-<16 hex>, and an unknown id fail-safe BLOCKs, so registering it
-      as written would refuse real dispatches.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register only after the lookup keys on the harness id shape,
-        `trap - EXIT` precedes `exit 2`, and both controls are re-recorded.
 
   - script: "post-tool-delegation-counter.sh"
     owner: "omniclaude hooks lane"
@@ -1509,10 +1482,11 @@ disabled_hooks:
       so a refusal never reaches the harness.). It recognises only `Task`,
       never `Agent`, so it never marks a session as delegated; and a
       PostToolUse block cannot undo a tool that already ran.
-    review_by: "2026-12-31"
+      Review 2027-01-11: Waits on a comparison with the registered foreground-block guard.
+    review_by: "2027-01-11"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register only after it handles `Agent`, uses a refusal form
         PostToolUse honours, and records rc=2 / rc=0 controls.
@@ -1526,10 +1500,11 @@ disabled_hooks:
       rewritten to `exit 0` by the error-guard EXIT trap (bash -x trace), so a
       refusal never reaches the harness.). Without pydantic the runner crashes
       and the wrapper silently passes.
-    review_by: "2026-12-31"
+      Review 2027-01-29: Waits on wiring to the claim resolver node.
+    review_by: "2027-01-29"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register only after the resolver import is proven from the hook
         interpreter and `trap - EXIT` precedes `exit 2`; re-record both
@@ -1544,10 +1519,11 @@ disabled_hooks:
       so it ignores the AISLOP_GATE mask bit (disabled by default) and has no
       is_omninode_repo guard; registering it as written would run in every
       repository.
-    review_by: "2026-12-31"
+      Review 2027-01-18: Waits on a node-shaped entrypoint with its gate and repository scope.
+    review_by: "2027-01-18"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register through a wrapper that carries the mask gate and the
         repo guard, then repeat the two controls on the wrapper. This is the
@@ -1561,32 +1537,16 @@ disabled_hooks:
       passes through; its violation control exits 0 only with a stub validator
       and then its `exit 2` is rewritten to `exit 0` by the error-guard EXIT
       trap (bash -x trace), so a refusal never reaches the harness.
-    review_by: "2026-12-31"
+      Review 2027-01-12: Waits on an owner choice: point at the packaged validator or delete.
+    review_by: "2027-01-12"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Delete if the owner confirms the validator was retired; re-register
         only with a real validator and a re-probe. Absence of the validator
         is a defect observation, not evidence the rule is unwanted, so it is
         not deleted here.
-
-  - script: "pre_tool_use_agent_dispatch_gate.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Violation control exits 0 (Its `exit 2`
-      is rewritten to `exit 0` by the error-guard EXIT trap (bash -x trace),
-      so a refusal never reaches the harness.). It blocks only when a skill-
-      context sentinel exists, and the script that writes the sentinel is
-      unregistered. It also shares the PRE_TOOL_AGENT_DISPATCH_GATE bit with
-      the registered model guard.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register only with a registered sentinel writer, a dedicated mask
-        bit and `trap - EXIT` before `exit 2`.
 
   - script: "pre_tool_use_agent_tool_gate.sh"
     owner: "omniclaude hooks lane"
@@ -1596,10 +1556,11 @@ disabled_hooks:
       `exit 2`. It is held back because nothing registered sets the active
       agent (`agent_name` in correlation state, or ONEX_ACTIVE_AGENT) that it
       reads, so it would never fire in a live session.
-    review_by: "2026-12-31"
+      Review 2027-02-12: Waits on reading the agent identity the harness provides.
+    review_by: "2027-02-12"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Register after an identity producer exists, with a live-session
         probe showing the gate sees a non-empty agent name.
@@ -1613,10 +1574,11 @@ disabled_hooks:
       /authorize writes $ONEX_STATE_DIR/session/authorization.json, so it can
       never find a grant; Its `exit 2` is rewritten to `exit 0` by the error-
       guard EXIT trap (bash -x trace), so a refusal never reaches the harness.
-    review_by: "2026-12-31"
+      Review 2027-01-25: Waits on a decision about the authorize flow as a whole.
+    review_by: "2027-01-25"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register only after an absolute import, a reader on the grant
         /authorize writes (load_grant_if_valid) and `trap - EXIT` before
@@ -1629,30 +1591,15 @@ disabled_hooks:
       stdout JSON with rc=0; the verifier exits 2 and the wrapper turns it
       into 0. No gate in this repository enforces the same rule, so it is not
       deleted.
-    review_by: "2026-12-31"
+      Review 2027-01-19: Waits on moving its check data to the local PR watcher read.
+    review_by: "2027-01-19"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register (or add to the bash guards aggregator) after `trap -
         EXIT` before `exit 2` and a decision on whether a network probe
         belongs on the Bash path.
-
-  - script: "pre_tool_use_context_scope_auditor.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Both controls pass in a hand-seeded
-      sandbox (violation rc=2 with OMNICLAUDE_AUDIT_ENFORCEMENT_MODE=STRICT
-      and a tool outside the scope, benign rc=0). The only code that creates
-      the task scope it audits runs from pre_tool_use_poly_enforcer.sh, which
-      is also unregistered, so registered alone it would be a permanent no-op.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Decide it together with pre_tool_use_poly_enforcer.sh; register
-        neither alone.
 
   - script: "pre_tool_use_delegation.sh"
     owner: "omniclaude hooks lane"
@@ -1663,10 +1610,11 @@ disabled_hooks:
       that decided had its `exit 2` rewritten to 0. hooks-delegation.v1.json
       (scripts/install-delegation.sh, OMN-10626) still names it for customer
       installs, so it is not deleted.
-    review_by: "2026-12-31"
+      Review 2027-04-01: Bound by the developer delegation install, outside hooks.json; review with that install.
+    review_by: "2027-04-01"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register only with a realistic timeout or a daemon-resident
         classifier, `trap - EXIT` before `exit 2`, and a decision on the
@@ -1680,73 +1628,15 @@ disabled_hooks:
       a `psql postgresql://...` command, a `grep "password = ..."` command and
       a docs example containing a Redis URL. A Python crash exits 1 and the
       wrapper allows.
-    review_by: "2026-12-31"
+      Review 2027-01-13: Waits on narrowing to file content.
+    review_by: "2027-01-13"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register after the pattern is narrowed to Write/Edit file content
         and the crash exit is no longer conflated with an allow; re-record
         both controls.
-
-  - script: "pre_tool_use_dispatch_guard_ticket_evidence.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Both controls pass (violation rc=2,
-      benign rc=0), but the rule requires an `.evidence/OMN-XXXX/` directory
-      per ticket and this repository has none, so registering it would refuse
-      every Agent/Task dispatch that lacks `# research-only`.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Restate the dispatch precondition (for example a ROUTE or brief
-        check in the registered agent model guard) before any re-
-        registration.
-
-  - script: "pre_tool_use_dod_completion_guard.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: delete, execution dated. Violation control rc=2 (no,
-      FAIL and stale receipts) and benign rc=0, but the live surface
-      pre_tool_use_done_flip_guard.sh (hooks.json:10, matcher ^mcp__linear-
-      server__(save_issue|update_issue)$) enforces a superset: it refuses the
-      same payloads in full and lite mode and also refuses a self-authored
-      PASS receipt that this script allows. This script adds a dod.guard.fired
-      emit to a socket nothing opens.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "delete"
-      reenable_ticket: "OMN-20368"
-      action: >
-        Delete the script together with
-        tests/hooks/test_dod_completion_guard.py and its references
-        (test_dod_round_trip.py,
-        tests/integration/test_dod_enforcement_chain.py,
-        test_hook_edge_lane.py, test_hook_error_event_schema.py,
-        test_shell_session_id_migration.py, distribution_manifest.yaml, the
-        shape baseline, omniclaude-hooks.md). Deferred from the OMN-18531
-        change because the test footprint is separate work.
-
-  - script: "pre_tool_use_linear_done_verify.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: delete (the shell wrapper only), execution dated.
-      Violation control rc=2 on an open-PR Done, benign rc=0; the live
-      pre_tool_use_done_flip_guard.sh (hooks.json:10) returns rc=2 on the same
-      payload and is a documented superset. lib/linear_done_verify.py stays.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "delete"
-      reenable_ticket: "OMN-13856"
-      action: >
-        Delete the wrapper with TestShellWrapper in
-        tests/hooks/test_linear_done_verify.py, its
-        distribution_manifest.yaml and shape baseline entries, and reword
-        the 'namesake is on disk' comments in
-        pre_tool_use_ticket_creation_gate.sh and
-        test_ticket_creation_guard.py. Deferred from the OMN-18531 change.
 
   - script: "pre_tool_use_model_router.sh"
     owner: "omniclaude hooks lane"
@@ -1758,7 +1648,8 @@ disabled_hooks:
       Read README.md exit 0 on the shipped config; Edit README.md exit 0 with
       an advisory warning on the shipped config; violation Edit README.md exit
       2 with mode: enforce set in a copy of the config.
-    review_by: "2026-12-31"
+      Review 2027-01-14: Waits on the advisory reaching the session.
+    review_by: "2027-01-14"
     restoration:
       kind: "re_register"
       reenable_ticket: "OMN-19052"
@@ -1775,144 +1666,15 @@ disabled_hooks:
       the plain path gave 2), and its whitelist is a substring match, so any
       path containing tmp or docs passes. Hard mode blocks every other
       Edit/Write.
-    review_by: "2026-12-31"
+      Review 2027-02-01: Waits on an operator choice of mode or deletion.
+    review_by: "2027-02-01"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register only after tool_input is passed by environment or JSON
         rather than source interpolation, with an operator decision on
         advisory or hard.
-
-  - script: "pre_tool_use_plan_existence_gate.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. The violation control passes (rc=2) but
-      this repository has no files under docs/plans, so registered it would
-      block every Edit/Write on a <user>/omn-NNNN-* branch, including the
-      write that creates the first plan. It is not safe to register as
-      written.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register after the plan location resolves to
-        $OMNI_HOME/docs/plans or a ticket-specific check, with a corrected
-        bypass message.
-
-  - script: "pre_tool_use_poly_enforcer.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Violation control passes (rc=2) but the
-      rule contradicts the live agent-type vocabulary: it blocks Explore, Plan
-      and fork and any call with no subagent_type. The contract-binding stage
-      (audit_dispatch_validator) did not run in the sandbox, so it is
-      unproven.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register after an allowlist taken from the harness's current
-        agent types and a venv run proving audit_dispatch_validator exits 0
-        and 2.
-
-  - script: "pre_tool_use_prepush_validator.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. It cannot refuse anything as written:
-      its `exit 2` is rewritten to 0 by the error-guard trap, and it does `cd
-      "$HOME"` before looking for the repository, so it validates $HOME rather
-      than the project. No working violation control exists. Pre-commit and
-      ci.yml already run ruff, format and lint.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        A rewrite may not be worth it given the covering pre-commit and CI
-        jobs; re-register only with both defects fixed and an rc=2 control.
-
-  - script: "pre_tool_use_scope_gate.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Violation rc=2 but an in-scope absolute
-      path also exits 2, so it fails the benign control. The /onex:scope_check
-      skill that should write scope-manifest.json does not exist, so the gate
-      has nothing to read. SCOPE_GATE is a mask bit shared with a live guard
-      and existing tests pin this script as unregistered.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register after a scope_check producer, path normalisation and a
-        dedicated mask bit.
-
-  - script: "pre_tool_use_sweep_preflight.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Both controls pass (violation rc=2,
-      benign rc=0) but it is not safe: its `gh ` pattern matches words such as
-      `high` (`echo high noon` was blocked) and it locks out on a low rate
-      limit. SWEEP_PREFLIGHT is a mask bit shared with a live guard and
-      existing tests pin the script as unregistered.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register after a word-boundary regex, an exemption for rate-limit
-        probes and a dedicated mask bit.
-
-  - script: "pre_tool_use_task_boundary_tests.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Violation control prints the block JSON
-      but exits 0 (Its `exit 2` is rewritten to `exit 0` by the error-guard
-      EXIT trap (bash -x trace), so a refusal never reaches the harness.), and
-      a missing pytest is reported as a false block. Pre-commit pytest and the
-      CI test jobs enforce the same rule.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register only with `trap - EXIT` before `exit 2` and a missing
-        pytest treated as fail-open; then re-probe.
-
-  - script: "pre_tool_use_tdd_dispatch_gate.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Fails the non-violation control: a
-      normal Agent dispatch with ONEX_DISPATCH_TYPE unset exits 2, so
-      registered it would refuse every dispatch, and the policy cannot vary
-      per dispatch through the environment. It also fails open when the
-      interpreter cannot import omniclaude.hooks.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register after the clause is read from the dispatch payload
-        rather than the environment, then re-probe both controls.
-
-  - script: "pre_tool_use_team_lead_guard.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. As invoked,
-      team_lead_foreground_guard.py cannot import `plugins.*` and exits 1,
-      which the wrapper turns into an allow (rc=0); the violation control
-      reaches rc=2 only with a hand-set PYTHONPATH. CLAUDE.md records that the
-      team surface it keys on is not available in this harness.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register after the import is fixed and the harness is shown to
-        expose the team configuration it reads.
 
   - script: "pre_tool_use_workflow_guard.sh"
     owner: "omniclaude hooks lane"
@@ -1923,62 +1685,15 @@ disabled_hooks:
       canonical-clone rule is also covered by scripts/user-hooks/canonical-
       clone-guard.py, which is installed outside hooks.json (its liveness was
       not verified).
-    review_by: "2026-12-31"
+      Review 2027-01-21: Waits on an interpreter proof and removal of the overlapping half.
+    review_by: "2027-01-21"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register after the production interpreter is shown to import the
         module and the overlap with canonical-clone-guard.py is decided. The
         ticket-first commit check has no overlapping surface found.
-
-  - script: "skip_token_surface_guard.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark. Both controls pass (violation rc=2,
-      benign rc=0), but it ignores stop_hook_active, so a stale token in the
-      evidence files blocks every Stop, and its message goes to stdout on exit
-      2, which the harness may not show the agent.
-      subagent_skip_token_surface_guard.sh is its SubagentStop wrapper: one
-      rule, one verdict.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register the pair after a stop_hook_active short-circuit and a
-        stderr reason, then re-probe both controls.
-
-  - script: "stop_quality_gate.py"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark, one verdict with stop_quality_gate.sh
-      (the wrapper that invokes it). Violation and benign controls pass only
-      with uv, ruff and mypy on PATH; without uv it crashes with rc=1 and
-      fails open. Pre-commit and the CI quality job enforce the same rule.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Re-register the pair together after the uv dependency and loop
-        defects are fixed and the controls are re-recorded.
-
-  - script: "stop_quality_gate.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark, one verdict with stop_quality_gate.py.
-      STOP_QUALITY_GATE is disabled by default in hook_bits.sh:8, so the
-      default-mask violation run is a logged skip; with the bit set and uv
-      present it exits 2. Pre-commit and the CI quality job duplicate the
-      rule.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Enable with `onex hooks enable STOP_QUALITY_GATE` and register the
-        pair together after the uv and loop defects are fixed.
 
   - script: "stop_session_bootstrap_guard.sh"
     owner: "omniclaude hooks lane"
@@ -1987,28 +1702,14 @@ disabled_hooks:
       it would fire on every real Stop: its flag writer,
       post_tool_use_cron_action_guard.sh, is unregistered, and its cron list
       and pointer to a CLAUDE.md section are stale.
-    review_by: "2026-12-31"
+      Review 2027-01-20: Waits on a decision on the session cron set and its flag writer.
+    review_by: "2027-01-20"
     restoration:
       kind: "re_register"
-      reenable_ticket: "OMN-13244"
+      reenable_ticket: "OMN-17005"
       action: >
         Re-register after the flag writer is registered and the cron list is
         refreshed; re-probe both controls.
-
-  - script: "subagent_skip_token_surface_guard.sh"
-    owner: "omniclaude hooks lane"
-    reason: >
-      Verdict OMN-18531: declare-dark, one verdict with
-      skip_token_surface_guard.sh. Its header says it is the SubagentStop
-      wrapper for the shared guard and it execs it; the wrapper adds no rule
-      of its own.
-    review_by: "2026-12-31"
-    restoration:
-      kind: "re_register"
-      reenable_ticket: "OMN-13244"
-      action: >
-        Decided with skip_token_surface_guard.sh; register or retire the two
-        together.
 
 # ---------------------------------------------------------------------------
 # unregistered_scripts — every script in scripts/ that hooks.json does not register,

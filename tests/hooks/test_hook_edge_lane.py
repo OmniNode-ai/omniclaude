@@ -240,11 +240,6 @@ def test_contract_declares_every_event_class_the_edge_emits() -> None:
         f"{sorted(twelve - declared)}"
     )
 
-    # dod.guard.fired is the thirteenth, found by the gate rather than by the
-    # ticket: it already appends to the journal
-    # (pre_tool_use_dod_completion_guard.sh) and was undeclared too.
-    assert "dod.guard.fired" in declared
-
 
 def test_shell_resolver_exists_and_exports_the_contract_broker() -> None:
     """The shell resolver exports the contract's broker into the hook env."""
@@ -789,7 +784,6 @@ def test_every_granted_class_has_a_journal_call_site() -> None:
         "session.ended",
         "tool.executed",
         "prompt.submitted",
-        "dod.guard.fired",
         "skill.started",
         "response.stopped",
         "skill.completed",

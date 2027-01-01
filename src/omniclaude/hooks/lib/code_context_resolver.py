@@ -26,7 +26,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
-import httpx
+from omniclaude.handlers.delegated_model_call import delegated_embedding
+from omniclaude.models.model_lib_timeouts import lib_timeouts
 
 logger = logging.getLogger(__name__)
 
@@ -249,15 +250,11 @@ class CodeContextResolver:
     async def _get_embedding(self, text: str) -> list[float] | None:
         """Get embedding vector from LLM endpoint."""
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                response = await client.post(
-                    f"{self._embedding_url}/v1/embeddings",
-                    json={"input": text, "model": "default"},
-                )
-                response.raise_for_status()
-                data: dict[str, object] = response.json()
-                embedding: list[float] = data["data"][0]["embedding"]  # type: ignore[index]  # Why: nested dict[str, object] indexing, shape guaranteed by API
-                return embedding
+            return await delegated_embedding(
+                base_url=self._embedding_url,
+                text=text,
+                timeout_seconds=lib_timeouts().embedding_seconds,
+            )
         except Exception:  # noqa: BLE001 — boundary: embedding request must degrade gracefully
             logger.warning("CodeContextResolver: embedding request failed")
             return None

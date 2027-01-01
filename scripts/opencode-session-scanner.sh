@@ -7,7 +7,7 @@ set -euo pipefail
 DB_PATH="${OPENCODE_DB_PATH:-${HOME}/.local/share/opencode/opencode.db}"
 
 if [[ ! -f "${DB_PATH}" ]]; then
-    printf '%s\n' "opencode session db not found at ${DB_PATH}; nothing to emit" >&2
+    printf '%s\n' "session database not found at ${DB_PATH}; nothing to emit" >&2
     exit 0
 fi
 

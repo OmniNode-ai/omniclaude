@@ -25,7 +25,6 @@ _LIB = _HOOKS / "lib"
 if str(_LIB) not in sys.path:
     sys.path.insert(0, str(_LIB))
 
-code_graph_query = importlib.import_module("code_graph_query")
 dispatch_claim_gate = importlib.import_module("dispatch_claim_gate")
 hook_edge_lane = importlib.import_module("hook_edge_lane")
 
@@ -208,44 +207,6 @@ def test_shell_resolver_finds_the_sibling_config_repository(tmp_path: Path) -> N
 # --- code graph query ----------------------------------------------------------------------
 
 
-def test_embedding_url_prefers_the_environment(
-    overlay_root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _overlay(
-        overlay_root,
-        code_graph_query.EMBEDDING_OVERLAY,
-        'embedding_url: "http://overlay.example.test:1"\n',
-    )
-    monkeypatch.setenv("LLM_EMBEDDING_URL", "http://env.example.test:2")
-    assert code_graph_query._embedding_url() == "http://env.example.test:2"
-
-
-def test_embedding_url_falls_back_to_the_overlay(overlay_root: Path) -> None:
-    _overlay(
-        overlay_root,
-        code_graph_query.EMBEDDING_OVERLAY,
-        'embedding_url: "http://overlay.example.test:1"\n',
-    )
-    assert code_graph_query._embedding_url() == "http://overlay.example.test:1"
-
-
-def test_embedding_url_without_either_refuses_naming_the_overlay(
-    no_overlay: None,
-) -> None:
-    with pytest.raises(RuntimeError) as caught:
-        code_graph_query._embedding_url()
-    assert "LLM_EMBEDDING_URL" in str(caught.value)
-    assert code_graph_query.EMBEDDING_OVERLAY in str(caught.value)
-
-
-def test_semantic_query_reports_the_unconfigured_embedding_service(
-    no_overlay: None,
-) -> None:
-    result = code_graph_query.query_semantic(query="add handler", limit=3)
-    assert result["status"] == "service_unavailable"
-    assert code_graph_query.EMBEDDING_OVERLAY in result["error"]
-
-
 # --- the shipped files carry no lab host ---------------------------------------------------
 
 _LAB_HOST = re.compile(r"\b192\.168\.\d{1,3}\.\d{1,3}\b|\.ts\.net\b")
@@ -254,7 +215,6 @@ _SHIPPED = (
     "plugins/onex/hooks/contracts/hook_edge_lane.yaml",
     "plugins/onex/skills/gap/legacy-denylist.yaml",
     ".pre-commit-hooks/reject-imperative-skill-patterns.sh",
-    "plugins/onex/hooks/lib/code_graph_query.py",
     "plugins/onex/hooks/lib/dispatch_claim_gate.py",
     "plugins/onex/hooks/lib/dispatch_claim_release.py",
     "plugins/onex/hooks/lib/hook_edge_lane.py",

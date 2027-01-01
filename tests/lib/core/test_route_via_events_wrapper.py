@@ -1012,6 +1012,10 @@ class TestContractEndpointHookPath:
         # request goes, not how fast it gets there.
         monkeypatch.setattr("route_via_events_wrapper._LLM_ROUTING_TIMEOUT_S", 5.0)
         monkeypatch.setattr("route_via_events_wrapper._LLM_HEALTH_CHECK_TIMEOUT_S", 4.0)
+        # The inference effect refuses an endpoint outside the allowlist and
+        # signs the request.
+        monkeypatch.setenv("LLM_ENDPOINT_CIDR_ALLOWLIST", "127.0.0.0/8")
+        monkeypatch.setenv("LOCAL_LLM_SHARED_SECRET", "test-only-value")
         with _FakeOpenAiServer() as server:
             monkeypatch.setenv(
                 "BIFROST_LOCAL_CODER_ENDPOINT_URL",

@@ -71,19 +71,12 @@ Run a complete post-deployment verification suite. Report PASS or FAIL for each 
 
 3. **In-session behavioral checks (Layer 2):**
 
-   a. **Poly enforcer — weak indirect signal**
-   The fact that this skill is running does not prove the enforcer is fully functional. It only proves the current invocation was not blocked. Report this as "enforcer did not block this session" rather than "enforcer is active."
-   ```bash
-   # Check the hook script exists and is executable
-   ls -la "$PLUGIN_ROOT/hooks/scripts/pre_tool_use_poly_enforcer.sh" 2>/dev/null || echo "NOT FOUND"
-   ```
-
-   b. **Session-start context injected:**
+   a. **Session-start context injected:**
    ```bash
    echo "CLAUDE_PLUGIN_ROOT=${CLAUDE_PLUGIN_ROOT:-(NOT SET)}"
    ```
 
-   c. **Resolve the interpreter the hooks actually run on** — do this before the two
+   b. **Resolve the interpreter the hooks actually run on** — do this before the two
    probes below. The plugin's own `lib/.venv` is NOT it: that venv left `find_python()`'s
    resolution chain in April 2026 and was removed as an orphan. Probing it verified an
    interpreter no hook uses. Resolve the chain instead, in `common.sh` `find_python()`'s
@@ -105,7 +98,7 @@ Run a complete post-deployment verification suite. Report PASS or FAIL for each 
    Report which entry answered. "None resolved" is a finding, not a skip — the hooks have
    no interpreter on this host.
 
-   d. **Hook runtime daemon — probe via the resolved interpreter (portable, not nc -U):**
+   c. **Hook runtime daemon — probe via the resolved interpreter (portable, not nc -U):**
    ```bash
    SOCKET="$PLUGIN_ROOT/hooks/hook-runtime.sock"
    export PLUGIN_SOCK="$SOCKET"
@@ -127,7 +120,7 @@ Run a complete post-deployment verification suite. Report PASS or FAIL for each 
    PYEOF
    ```
 
-   e. **Python venv accessible from hook context** — same resolved interpreter:
+   d. **Python venv accessible from hook context** — same resolved interpreter:
    ```bash
    "$PYTHON" -c \
      "import omniclaude; print(f'omniclaude version: {omniclaude.__version__}')"

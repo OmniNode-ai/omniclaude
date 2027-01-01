@@ -289,13 +289,15 @@ repos:
       # nothing, while the merge-base makes "the baseline only shrinks" cover
       # everything the push adds. Without an `origin/dev` to branch from (CI's
       # shallow checkout) it falls back to HEAD, as the commit-stage hook did.
+      # OMN-28883: the gate and its policy.yaml come from the locked omnibase-core
+      # (pyproject.toml is the one home of that tag), not from this block's rev.
       - id: check-direct-model-call
         require_serial: true
         stages: [pre-push]
         entry: |-
           bash -c '
           base="$(git merge-base origin/dev HEAD 2>/dev/null || echo HEAD)";
-          exec python -m omnibase_core.nodes.node_direct_model_call_check_effect.runtime_direct_model_call "$@" --base "$base"
+          exec bash scripts/uv-run-worktree-safe.sh python -m omnibase_core.nodes.node_direct_model_call_check_effect.runtime_direct_model_call "$@" --base "$base"
           ' check-direct-model-call
         args: [--repo, omniclaude, --baseline, .onex_ratchets/direct_model_call_baseline.yaml]
       - id: no-noncanonical-lifecycle-classes
