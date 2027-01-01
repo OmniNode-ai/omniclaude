@@ -238,6 +238,25 @@ LABELLED |= {
     )
 }
 
+#: Forms the fourth review found: a value with a sign inside that ends other values,
+#: late (the rest stayed) and early (the whole value stayed).
+_LATE = "Kd8aPz2qWx"
+_EARLY = "Kd8a"
+_REST = "Vn6Bd3Lw8p"
+LABELLED |= {
+    f"sentence_{label.replace(' ', '_')}_{name}_{where}": (
+        f"the {label} is {start}{sign}{_REST} ok",
+        _REST,
+    )
+    for label in ("secret", "token", "api key")
+    for name, sign in (("and", "&"), ("bracket", ")"), ("semicolon", ";"))
+    for where, start in (("late", _LATE), ("early", _EARLY))
+}
+LABELLED |= {
+    f"equals_{label}_and": (f"{label}={_LATE}&{_REST} ok", _REST)
+    for label in ("secret", "api_key", "client_secret")
+}
+
 
 def _pem_body(lines: int = 24) -> list[str]:
     raw = "".join(
@@ -534,6 +553,40 @@ def test_a_sentence_goes_on_after_a_masked_password() -> None:
 def test_a_connection_string_keeps_its_next_setting(value: str, after: str) -> None:
     masked = secret_redactor.redact_secrets(f"Server=h;Password={value}{after}")
     assert masked == f"Server=h;Password={MARK}{after}"
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        ";User Id=sa",
+        ";Initial Catalog=x",
+        ";Command Timeout=30",
+        ";Application Name=x",
+        ";Connection Timeout=30",
+        ";Persist Security Info=true",
+        ";Trust Server Certificate=true",
+        ";Database=x",
+        "&user=x",
+    ],
+)
+@pytest.mark.parametrize("value", ["lamp", "violet", "lantern"])
+def test_a_short_word_before_the_next_setting_is_masked(value: str, after: str) -> None:
+    """Too short to count alone, but the next setting shows that it is a value."""
+    masked = secret_redactor.redact_secrets("Server=h;Password=" + value + after)
+    assert masked == "Server=h;Password=" + MARK + after
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("x?secret={}&page=2", _LATE),
+        ("x?api_key={}&user=sa&b=1", _LATE),
+        ("(the secret is {}).", _LATE),
+        ("the token is {}; then go on", _LATE),
+    ],
+)
+def test_what_follows_a_masked_value_stays(text: str, value: str) -> None:
+    assert secret_redactor.redact_secrets(text.format(value)) == text.format(MARK)
 
 
 @pytest.mark.parametrize("label", ["password=", "**Password:** ", "`token`: `"])

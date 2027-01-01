@@ -199,6 +199,17 @@ _NEXT_ITEM = _QUOTE + r"[ \t]{0,8},\s{0,16}(?=" + _QUOTE + r")"
 _SENTENCE_CHAR = (
     r"(?:[A-Za-z0-9!@#$%^&*()_+\-.]|;(?=[^\s'\"`])|\\{1,8}(?![nrtu\\'\"`\s]))"
 )
+# The rest of a value behind a sign that ends a key elsewhere: "&" before anything but
+# the next setting of a query, and in a sentence also ")" and ";" inside the value.
+_KEY_REST = r"(?:&(?![\w.\-]{1,32}=)(?:(?!\\{1,16}['\"])[^" + _END + r"])*)*"
+_SENTENCE_REST = r"(?:" + _SENTENCE_CHAR + r"*[A-Za-z0-9][!@#$%^&*+]*)?"
+_SENTENCE_VALUE = (
+    r"(?:"
+    + _KEY_VALUE
+    + _SENTENCE_REST
+    + r"|(?![A-Za-z_][\w.]{0,100}[(\[])(?=[^\s'\"`]{0,64}[0-9])(?=[^\s'\"`]{0,64}[A-Za-z])"
+    r"(?=[^\s'\"`]{0,64}[A-Za-z0-9][&);][A-Za-z0-9])" + _SENTENCE_CHAR + r"{10,})"
+)
 # What else follows "the password is": a ticket, a version, an encoding, a length.
 _NOT_FACT = (
     r"(?![A-Z]{2,}-\d+(?![\w\-]))(?!v?\d+(?:\.\d+)+(?!\w))(?!\d+-[a-z])"
@@ -409,6 +420,7 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             + r")"
             + _CHAR
             + r"{8,}"
+            r"|(?<==)" + _CHAR + r"{4,7}(?=[&;] ?[\w \-]{1,40}=)"
             r"|" + _SHAPED + _CHAR + r"{4,})",
             re.IGNORECASE,
         ),
@@ -430,7 +442,8 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             + _SCHEME
             + r"?)"
             + _NOT_CODE
-            + _KEY_VALUE,
+            + _KEY_VALUE
+            + _KEY_REST,
             re.IGNORECASE,
         ),
         r"\1***REDACTED***",
@@ -589,8 +602,8 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             r"((?i:\b(?:secret|credential|api[_ ]?key|token)\b"
             r"(?:\s+[^\s=]+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
             + _NOT_CODE
-            + r"(?=[A-Za-z0-9!@#$%^&*()_+\-.]{10})"
-            + _KEY_VALUE
+            + r"(?=[A-Za-z0-9!@#$%^&*();_+\-.]{10})"
+            + _SENTENCE_VALUE
         ),
         r"\1***REDACTED***",
     ),
