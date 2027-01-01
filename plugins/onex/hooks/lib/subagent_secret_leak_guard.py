@@ -147,6 +147,7 @@ def scan_stop_event(stop_event: dict[str, Any]) -> ModelSecretGuardResult:
             "setenv-call",
             "plain-secret",
             "env-entry",
+            "prose-mix",
             "prose-password",
             "prose-credential",
             "password-sentence",

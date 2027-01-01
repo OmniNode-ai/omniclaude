@@ -257,6 +257,26 @@ LABELLED |= {
     for label in ("secret", "api_key", "client_secret")
 }
 
+#: A random mix of letters is a key without a digit too, with a sign near its start,
+#: or with a "/" inside (base64) in a sentence.
+_MIX = {
+    "letters": "KmTbxQ" + "ZaPwLqRtYv",
+    "sign_first": "!" + "Kd^aP" + "zW%qWxLm",
+    "sign_early": "Kd@&" + "zTqW" + "xLmRb^a",
+    "base64": "9AKm9" + "/A99Tb+x/" + "ZaPwLqRt9Yv",
+}
+LABELLED |= {
+    f"mix_{name}_{where}": (form.format(value), value[6:])
+    for name, value in _MIX.items()
+    for where, form in (
+        ("token_sentence", "the token is {} ok"),
+        ("api_key_sentence", "the api key was `{}`"),
+        ("password_sentence", "the password for x is {} ok"),
+        ("token_colon", "token: {} ok"),
+        ("client_secret_json", '{{"client_secret": "{}"}}'),
+    )
+}
+
 
 def _pem_body(lines: int = 24) -> list[str]:
     raw = "".join(
@@ -577,6 +597,43 @@ def test_a_short_word_before_the_next_setting_is_masked(value: str, after: str) 
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        "the secret is {};token is {} ok",
+        "the secret is {};secret is {} ok",
+        "the token is {};api key for bob is {} ok",
+        "the secret is {})(token is {} ok",
+        "the secret is {}&token is {} ok",
+        "x?api_key={}&data[token]={}",
+        "x?api_key={}&user[api_key]={}&b=1",
+        "api_key={}&&token: {} ok",
+        "x?api_key={}&headers[Authorization]=Bearer {}",
+    ],
+)
+@pytest.mark.parametrize(
+    "first", ["Kd8aPz2qWx", "Kd8a&" + "Vn6Bd3Lw8p", "KmTbxQ" + "ZaPwLqRtYv"]
+)
+def test_a_second_secret_right_behind_the_first_is_masked(
+    text: str, first: str
+) -> None:
+    second = "Hs5Jf9Rm" + "3Xc7Tq"
+    masked = secret_redactor.redact_secrets(text.format(first, second))
+    assert second[5:] not in masked
+    assert first[5:] not in masked
+
+
+def test_a_short_password_with_a_sign_inside_is_masked_whole() -> None:
+    masked = secret_redactor.redact_secrets("password=" + "lamp&Zq user=sa")
+    assert masked == f"password={MARK} user=sa"
+
+
+@pytest.mark.parametrize("label", ["secret", "api_key", "client_token"])
+def test_a_short_secret_before_the_next_setting_is_masked(label: str) -> None:
+    masked = secret_redactor.redact_secrets(f"Server=h;{label}=" + "violet;User Id=sa")
+    assert masked == f"Server=h;{label}={MARK};User Id=sa"
+
+
+@pytest.mark.parametrize(
     ("text", "value"),
     [
         ("x?secret={}&page=2", _LATE),
@@ -641,7 +698,7 @@ def test_the_leak_guard_names_the_rule_that_matched() -> None:
     }
     assert found == {
         "password": ("pattern=password-sentence line=1",),
-        "credential": ("pattern=prose-credential line=1",),
+        "credential": ("pattern=prose-mix line=1", "pattern=prose-credential line=1"),
     }
 
 
@@ -946,6 +1003,19 @@ _ORDINARY |= {
     "url_list": '["http://localhost:3000","a@b.c","http://h:80\',\'x@y"]',
     "dashes": "- a\n- b\n# c\nfile:12: d\n--password-stdin and --token-file /a/b1",
 }
+
+#: Signs between ordinary words behind a label.
+_ORDINARY["signs"] = (
+    "the token is OMN-19551;OMN-28236 and the api key is v1.2;v1.3\n"
+    "the token is step2;step3, the token is lookup(a1;b2c3d4)\n"
+    "password=test and password=form\n"
+)
+
+#: Names in code and paths hold capitals too, but no random mix.
+_ORDINARY["camel_names"] = (
+    "the token is OmniNodeTokenRotationModel, the api key is ApiKeyCredentialProvider\n"
+    "the token is AwsKeyStore; auth = ***REDACTED*** token: /Users/Ab/Cd/README\n"
+)
 
 #: Beside the forms of the second review: the same shapes with no key in them.
 _ORDINARY |= {
