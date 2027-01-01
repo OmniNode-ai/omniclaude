@@ -622,6 +622,24 @@ def test_a_second_secret_right_behind_the_first_is_masked(
     assert first[5:] not in masked
 
 
+@pytest.mark.parametrize("name", ["pass", "pwd"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the token is {}\\n{}={} ok",
+        "token: {}&{}: {} ok",
+        "token={}&&{}: {} ok",
+    ],
+)
+def test_a_short_password_label_right_behind_a_secret_stays_a_label(
+    text: str, name: str
+) -> None:
+    first, second = "Kd8aPz2q" + "WxVn6Bd3", "Hs5Jf9Rm" + "3Xc7Tq"
+    masked = secret_redactor.redact_secrets(text.format(first, name, second))
+    assert second[5:] not in masked
+    assert first[5:] not in masked
+
+
 def test_a_short_password_with_a_sign_inside_is_masked_whole() -> None:
     masked = secret_redactor.redact_secrets("password=" + "lamp&Zq user=sa")
     assert masked == f"password={MARK} user=sa"

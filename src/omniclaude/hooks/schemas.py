@@ -288,7 +288,7 @@ _OTHER_ROOT = (
     r"|" + _KEY_ROOT + r")"
     r"[A-Za-z0-9_]{0,32}(?<!tokens)(?<!file)(?<!path)(?<!name)(?<!type)(?<!_id)"
     r"(?<!url)(?<!uri)(?<!hash)(?<!count)(?<!_at)"
-    r"|(?<![A-Za-z0-9])(?:auth|authorization|pass|pwd))"
+    r"|(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:auth|authorization|pass|pwd))"
 )
 _SCHEME = r"(?:(?:basic|bearer|token|digest|apikey)[ \t]{1,8})"
 # The shape of a key: 8 characters or more with a digit and a letter, or letters
@@ -320,7 +320,7 @@ _SENTENCE_CHAR = (
 # A sign that leads to another label ends every value: "...;token is ...".
 _NEXT_LABEL = (
     r"(?![&;)(]{1,4}[\w.\-\[\]%]{0,64}(?i:secret|credential|api[_ ]?key|_key|token"
-    r"|auth|passw|passphrase|pwd))"
+    r"|auth|pass|pwd))"
 )
 _SENTENCE_SIGN = r"(?:" + _NEXT_LABEL + _SENTENCE_CHAR + r")"
 # The rest of a value behind a sign that ends a key elsewhere: "&" before anything but
