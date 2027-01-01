@@ -672,6 +672,151 @@ def test_a_masked_value_is_not_masked_again(label: str) -> None:
     assert secret_redactor.redact_secrets(once) == once
 
 
+_MIXED_16 = "KmTbxQz" + "ZaPwLqRtYv"[:9]
+
+
+@pytest.mark.parametrize("field", ["client_secret", "api_key", "token"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        *_MIX.values(),
+        *(
+            _MIXED_16[:at] + sign + _MIXED_16[at + 1 :]
+            for sign in ",;|<)&>}`"
+            for at in range(3, 8)
+        ),
+        "Kd8,a" + "Pz2qW",
+        "Kd8a(" + "Pz2qW",
+        # The second half alone is masked in any text.
+        "Kd8aPz2q&" + "token=" + "Vn6Bd3Lw8pHs5J",
+        "KmTbxQZaPwLqRtYv" + "\n",
+    ],
+)
+def test_a_random_value_in_a_secret_field_is_masked_whole(
+    field: str, value: str
+) -> None:
+    """The field is the label, and the value ends where the string ends."""
+    assert secret_redactor.mask_secret_values({field: value}) == {field: MARK}
+    text = json.dumps({"tool": {field: value}})
+    masked = json.loads(secret_redactor.mask_secret_values(text))
+    assert masked == {"tool": {field: MARK}}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "ApiKeyProvider",
+        "RegCreateKeyEx",
+        "getHTTPToken",
+        "Optional[SecretStr]",
+        "step2,step3;step4",
+        "KAFKA_SASL_USER2",
+        "config/Auth/TokenStore.tsx",
+        "settings.get(name2)",
+        "<token-from-step2>",
+        "$GH_TOKEN2",
+        "2026-12-31T18:07Z",
+        '{"count":12,"ok":true}',
+        "user2@example.com",
+        "1234" + "5678",
+    ],
+)
+@pytest.mark.parametrize("field", ["auth", "token", "client_secret"])
+def test_a_name_in_a_secret_field_stays(field: str, value: str) -> None:
+    assert secret_redactor.mask_secret_values({field: value}) == {field: value}
+
+
+def test_a_random_looking_value_in_any_other_field_stays() -> None:
+    ordinary = {
+        "max_tokens": "Kd8aPz2qWx",
+        "token_count": 12345678,
+        "secret_file": "/srv/Kd8a/Pz2q",
+        "api_key_id": "Kd8aPz2qWx",
+        "token": True,
+        "commit": "2127ff44627053d14b9266680a33c244fa62ad0e",
+        "path": "src/3f9ab2c17d/Kd8aPz2q.py",
+        "branch": _MIX["letters"],
+    }
+    assert secret_redactor.mask_secret_values(ordinary) == ordinary
+
+
+@pytest.mark.parametrize("tail", ["pass", "pwd", "auth", "token"])
+@pytest.mark.parametrize(
+    "form",
+    [
+        "the password is {} ok",
+        "the secret is {} ok",
+        "the api key is {} ok",
+        "the token is {} ok, the rest is here",
+        "token={} ok",
+        "token: {} ok",
+        "client_secret: {} ok",
+        "secret={} ok",
+    ],
+)
+@pytest.mark.parametrize("first", ["Kd8aPz2q" + "WxVn", "KmTb7Q" + "ZaPwLq"])
+def test_a_secret_that_holds_a_label_word_is_masked_whole(
+    first: str, form: str, tail: str
+) -> None:
+    """Only a separator or "is" behind the word makes it the next label."""
+    signs = "&;" if " is " in form else "&"
+    for sign in signs:
+        masked = secret_redactor.redact_secrets(
+            form.format(first + sign + tail + "Hs5Jf9")
+        )
+        assert masked == form.format(MARK), sign
+
+
+@pytest.mark.parametrize("label", ["secret=", "token=", "api_key=", "token: "])
+@pytest.mark.parametrize("sign", ",;|<>)}]")
+def test_a_sign_inside_a_random_mix_behind_a_label_does_not_end_it(
+    label: str, sign: str
+) -> None:
+    value = "KmTTbQ" + "QZaPPw" + sign + "RtYvHs5Jf9"
+    assert secret_redactor.redact_secrets(f"{label}{value} ok") == f"{label}{MARK} ok"
+
+
+@pytest.mark.parametrize("after", [",name=x", ";User Id=sa", "|host:x", ") ok", "; ok"])
+def test_what_follows_a_random_mix_stays(after: str) -> None:
+    masked = secret_redactor.redact_secrets("token=" + _MIX["letters"] + after)
+    assert masked == f"token={MARK}{after}"
+
+
+@pytest.mark.parametrize("label", ["api key", "token", "credential"])
+@pytest.mark.parametrize("sign", "&;)")
+@pytest.mark.parametrize("value", ["kQRtv9{}token" + "AB9", "QKtRWs{}pass" + "wK9"])
+def test_a_sign_between_two_random_parts_does_not_end_the_value(
+    label: str, sign: str, value: str
+) -> None:
+    masked = secret_redactor.redact_secrets(f"the {label} is {value.format(sign)} ok")
+    assert masked == f"the {label} is {MARK} ok"
+
+
+@pytest.mark.parametrize("label", ["credential", "secret", "token", "password"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/3f9ab2c17d4e/Kd8a/b.py",
+        "/srv/work2/3f9ab2c17d4e/state",
+        "./3f9ab2c17d4e/Kd8a/x1",
+        "~/3f9ab2c17d4e/Kd8a/x1",
+        "/Users/x/3f9ab2c17d4e/a1b2",
+        "a1/3f9ab2c17d4e/Kd8a.yaml",
+    ],
+)
+def test_a_path_in_a_sentence_stays(label: str, path: str) -> None:
+    text = f"the {label} path is {path} and it stays"
+    assert secret_redactor.redact_secrets(text) == text
+
+
+@pytest.mark.parametrize("sign", "?~:{|,<")
+@pytest.mark.parametrize("label", ["secret", "token", "password", "api key"])
+def test_a_sign_inside_a_random_mix_does_not_end_it(label: str, sign: str) -> None:
+    value = "KmTb7Q" + "ZaPwLq" + sign + "RtYvHs5Jf9"
+    masked = secret_redactor.redact_secrets(f"the {label} is {value} ok")
+    assert masked == f"the {label} is {MARK} ok"
+
+
 def test_two_names_that_are_equal_after_masking_keep_both_values() -> None:
     names = [KEYS["linear"], KEYS["linear"][:-1] + "z"]
     masked = secret_redactor.mask_secret_values({names[0]: 1, names[1]: 2})
@@ -1198,3 +1343,31 @@ def test_a_fault_in_the_mask_queues_nothing_and_names_no_value(
     assert done.stderr.count("NOT journalled") <= 1
     assert value not in said
     assert "use lin" not in said
+
+
+@pytest.mark.parametrize("field", ["client_secret", "api_key", "token"])
+@pytest.mark.parametrize("name", ["value", "data", "raw", "current"])
+def test_a_key_under_a_plain_name_in_a_secret_field_is_masked(
+    field: str, name: str
+) -> None:
+    key = "q7" + "Xk2m" + "P9vL" + "t4Rz"
+    held = {field: {name: key, "deeper": {name: [key]}}}
+    for given in (held, {"text": json.dumps(held)}):
+        assert key not in json.dumps(secret_redactor.mask_secret_values(given))
+
+
+def test_what_describes_a_secret_field_stays_readable() -> None:
+    held = {
+        "token": {
+            "id": "7f3a91c2-5b6e-4d1f-9a07-2c8e4b6d1f30",
+            "name": "deploy-bot-2",
+            "fullname": "google.auth.jwt.PyJWKClient2",
+            "path": "/srv/keys/9a06e4fec9d07cf3/token.txt",
+            "sha256": "9a06e4fec9d07cf334c306f79bb25084",
+            "expires_at": "2027-01-01T10:00:00Z",
+            "count": 12,
+            "type": "bearer",
+        },
+        "secret": {"name": "db-login", "key": "db-url", "optional": False},
+    }
+    assert secret_redactor.mask_secret_values(held) == held

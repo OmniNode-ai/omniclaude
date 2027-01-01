@@ -295,8 +295,19 @@ _SCHEME = r"(?:(?:basic|bearer|token|digest|apikey)[ \t]{1,8})"
 # whose case goes up and down. Not a date, an indexed name, or words with short
 # numbers (OMN-19551, omninode-dev-2, src/a1/b.py).
 _END = r"\s'\"`,;&<>|)}\]"
-_WORD = r"(?:[A-Za-z]{3,}\d{0,5}|[A-Za-z]{0,2}\d?|\d{1,5})"
+# The parts of a word never match the same text: two ways to read one piece double the
+# time with every further piece.
+_WORD = r"(?:[A-Za-z]{3,}\d{0,5}|[A-Za-z]{0,2}\d?|\d{2,5})"
+# The same with names made of whole words only, not any row of letters.
+_PLAIN_WORD = (
+    r"(?:(?-i:[a-z]*(?:[A-Z][a-z]{2,}){1,5}|[a-z]{3,}|[A-Z]{3,})\d{0,5}"
+    r"|[A-Za-z]{0,2}\d?|\d{2,5})"
+)
+# The shape is asked for first: it costs less than the walk over the words.
 _KEY_VALUE = (
+    r"(?:(?=[^" + _END + r"]{0,64}[0-9])(?=[^" + _END + r"]{0,64}[A-Za-z])"
+    r"|(?=[^" + _END + r"]{0,64}(?-i:[a-z][A-Z][a-z][A-Z]))"
+    r"|(?!\{)(?=[^" + _END + r"]{0,64}[A-Za-z0-9]![A-Za-z0-9]))"
     r"(?!\d{4}-\d\d-\d\d)(?![A-Za-z_][\w.]{0,100}[(\[])"
     r"(?![~.]{0,2}/?(?:"
     + _WORD
@@ -305,9 +316,6 @@ _KEY_VALUE = (
     + r"(?:["
     + _END
     + r"]|\Z))"
-    r"(?:(?=[^" + _END + r"]{0,64}[0-9])(?=[^" + _END + r"]{0,64}[A-Za-z])"
-    r"|(?=[^" + _END + r"]{0,64}(?-i:[a-z][A-Z][a-z][A-Z]))"
-    r"|(?!\{)(?=[^" + _END + r"]{0,64}[A-Za-z0-9]![A-Za-z0-9]))"
     r"(?:(?<=['\"])(?:(?!\\{1,16}['\"])[^\s'\"]){8,}"
     r"|(?:(?!\\{1,16}['\"])[^" + _END + r"]){8,})"
 )
@@ -317,10 +325,15 @@ _NEXT_ITEM = _QUOTE + r"[ \t]{0,8},\s{0,16}(?=" + _QUOTE + r")"
 _SENTENCE_CHAR = (
     r"(?:[A-Za-z0-9!@#$%^&*()_+\-.]|;(?=[^\s'\"`])|\\{1,8}(?![nrtu\\'\"`\s]))"
 )
-# A sign that leads to another label ends every value: "...;token is ...".
+# A sign that leads to another label ends every value: "...;token is ...". A label has
+# a separator or "is" behind it: a secret may hold such a word too.
 _NEXT_LABEL = (
-    r"(?![&;)(]{1,4}[\w.\-\[\]%]{0,64}(?i:secret|credential|api[_ ]?key|_key|token"
-    r"|auth|pass|pwd))"
+    r"(?![&;)(?~:{|,<]{1,4}[\w.\-\[\]%]{0,64}(?i:secret|credential|api[_ ]?key|_key"
+    r"|token|auth|pass|pwd)(?:[\w.\-\[\]%]{0,32}=(?=[^\s'\"`])"
+    r"|(?-i:[a-z_]{0,16}|[A-Z_]{0,16})\d{0,2}"
+    + _LABEL_END
+    + r"\]?\*{0,2}[ \t]{0,8}[:=]"
+    r"|(?i:s|word|wd|phrase)?(?:\s{1,8}[^\s=]{1,32}){0,4}?\s{1,8}(?:is|was|[:=])\s))"
 )
 _SENTENCE_SIGN = r"(?:" + _NEXT_LABEL + _SENTENCE_CHAR + r")"
 # The rest of a value behind a sign that ends a key elsewhere: "&" before anything but
@@ -338,9 +351,9 @@ _SENTENCE_VALUE = (
     + _KEY_VALUE
     + _SENTENCE_REST
     + r"|(?![A-Za-z_][\w.]{0,100}[(\[])(?![~.]{0,2}/?(?:"
-    + _WORD
+    + _PLAIN_WORD
     + r"[\-_./:@\\&);=]){1,40}"
-    + _WORD
+    + _PLAIN_WORD
     + r"(?:[\s'\"`,<>|}\]]|\Z))"
     r"(?=[^\s'\"`]{0,64}[0-9])(?=[^\s'\"`]{0,64}[A-Za-z])"
     r"(?=[^\s'\"`]{0,64}[A-Za-z0-9][&);][A-Za-z0-9])" + _SENTENCE_SIGN + r"{10,})"
@@ -361,7 +374,25 @@ _MIXED_VALUE = (
     + _END
     + r"]|"
     + _NEXT_LABEL
-    + r"&(?![\w.\-\[\]%]{1,64}=)){12,}"
+    + r"(?:&(?![\w.\-\[\]%]{1,64}=)"
+    # Another sign only inside the value, and not before the next setting.
+    r"|(?=[,;<>|)}\]][A-Za-z0-9!@#$%^*+])(?![,;<>|)}\]][\w.\-\[\]%]{1,64}[=:])"
+    + _CHAR
+    + r")){12,}"
+)
+# One more character of a random mix in a sentence: any, when the value goes on behind it.
+_MIXED_SIGN = (
+    r"(?:"
+    + _SENTENCE_SIGN
+    + r"|[/=]|"
+    + _NEXT_LABEL
+    + r"[?~:{}\[\]|,<>](?=[^\s'\"`\\]))"
+)
+# A path, known by a folder that is a plain word, or by the ending of its file. A "+" is
+# a sign of base64.
+_NOT_FILE = (
+    r"(?!(?![\w.\-@/~]{0,128}\+)\.{0,2}~?/?(?:[\w.\-@]{0,64}/){0,12}(?:(?:[a-z]{3}|[A-Z][a-z]{4})[a-z._\-]{0,64}\d{0,3}/"
+    r"|(?<=/)[\w\-]{1,64}\.[a-z]{1,5}(?![\w!@#$%^&*+/=\-]))|[~.]{1,2}/)"
 )
 # What else follows "the password is": a ticket, a version, an encoding, a length.
 _NOT_FACT = (
@@ -739,10 +770,10 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             r"(?:\s+[^\s=]+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
             + _NOT_CODE
             + r"(?![A-Za-z_][\w.]{0,100}[(\[])"
+            + _NOT_FILE
             + _MIXED
-            + r"(?:"
-            + _SENTENCE_SIGN
-            + r"|[/=]){12,}"
+            + _MIXED_SIGN
+            + r"{12,}"
         ),
         r"\1***REDACTED***",
     ),

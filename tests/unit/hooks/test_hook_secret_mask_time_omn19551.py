@@ -60,6 +60,11 @@ def _long_texts() -> dict[str, str]:
         "curl": fill("curl "),
         "quoted_labels": fill("password='x "),
         "key_starts_mixed": fill("eyJ-AQ.gsk_-SG."),
+        # Each written newline starts a label whose value is the next such label.
+        "labels_after_written_newlines": fill("\\nauth:"),
+        "sentence_of_next_labels": "the secret is KmTb7QZaPwLq" + fill("&token Kd8a;"),
+        "sentence_of_brackets": "the token is KmTb7QZaPwLq?" + "[" * _MB,
+        "sentence_of_folders": fill("the secret is /Kd8/aPz/KmTb7QZaPwLq/a "),
     }
 
 
@@ -83,6 +88,22 @@ def test_a_long_tool_output_is_masked_while_the_user_waits(name: str) -> None:
     spent = time.process_time() - start
     print(f"100 KB {name}: {spent:.3f}s")
     assert spent < 0.5
+
+
+@pytest.mark.parametrize("text", ["token: {}", "the token is {}"])
+@pytest.mark.parametrize("piece", ["1-", "a-", "ab1.", "abc2;", "1;", "Abc&"])
+def test_a_short_text_never_takes_long(text: str, piece: str) -> None:
+    """Two ways to read one piece double the time with every further piece."""
+    hostile = text.format(piece * 20 + "a1b2c3d4e5")
+    start = time.process_time()
+    mask.secret_redactor.redact_secrets(hostile)
+    assert time.process_time() - start < 0.1
+
+
+def test_a_long_value_in_a_secret_field_never_takes_long() -> None:
+    start = time.process_time()
+    mask.secret_redactor.mask_secret_values({"token": "Abc" * 30_000 + "!"})
+    assert time.process_time() - start < 0.5
 
 
 def test_a_one_megabyte_tool_result_is_captured_inside_the_hook_budget(
