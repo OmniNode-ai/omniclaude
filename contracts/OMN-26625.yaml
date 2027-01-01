@@ -9,6 +9,14 @@ interface_change: false
 interfaces_touched: []
 delivers:
   - AC5
+context:
+  ac_binding_provenance:
+    dod-omn26625-omniclaude-census-lower-split:
+      - label: AC5
+        criterion_hash: "sha256:185f8c483a86e76512306a4f4e955870e247ec51028dc6e95ba60a88f7430af6"
+        proposed_by: "lane=q-closer-0039"
+        accepted_by: "lane=q-rd3500-0812"
+        accepted_at: "2026-12-29T14:33:00Z"
 requirements:
   - id: req-omn26625-omniclaude-tests-off-the-file-ledger
     statement: A test whose ledger file only feeds a store stand-in no longer names the file ledger, and the census counts
@@ -25,7 +33,7 @@ emergency_bypass:
   justification: ''
   follow_up_ticket_id: ''
 dod_evidence:
-  - id: dod-omn26625-omniclaude-census-lower
+  - id: dod-omn26625-omniclaude-census-lower-split
     description: Against the ratchet at the merge base, the omniclaude row is lower and no per-file row is raised or added;
       the census hook passes on this tree; the pull request changes at most 25 files; the ten changed test files pass.
     source: manual
@@ -43,5 +51,16 @@ dod_evidence:
           && uv run pre-commit run ledger-file-census-ratchet --all-files
           && changed="$(git diff --name-only origin/dev...HEAD)"
           && test "$(printf '%s\n' "$changed" | grep -c .)" -le 25
-          && uv run pytest plugins/onex/hooks/tests/test_ticket_route_gate.py tests/hooks/test_refusal_recorder_delivery_omn20883.py tests/hooks/test_refusal_row_lane_github_read_omn21020.py tests/hooks/test_refusal_row_lane_omn19381.py tests/hooks/test_refusal_surface_omn18983.py tests/hooks/test_ticket_creation_guard_lane_intake.py tests/scripts/test_canonical_clone_guard.py tests/scripts/test_gh_shim_refusal_row_omn21020.py tests/scripts/test_install_canonical_clone_guard.py tests/scripts/test_private_repo_runner_placement_local_sources_omn20074.py -q --no-cov
+        cwd: .
+      # The merged fix these checks bind is ab41de28 (#3496); the control reverts its ratchet change.
+      # The verifier bounds each command on its own (120 s), so the ten test files run as three
+      # commands; all of them must pass, as when they ran as one.
+      - check_type: command
+        check_value: uv run pytest plugins/onex/hooks/tests/test_ticket_route_gate.py tests/hooks/test_refusal_recorder_delivery_omn20883.py tests/hooks/test_refusal_row_lane_github_read_omn21020.py tests/hooks/test_refusal_row_lane_omn19381.py tests/hooks/test_refusal_surface_omn18983.py -q --no-cov
+        cwd: .
+      - check_type: command
+        check_value: uv run pytest tests/hooks/test_ticket_creation_guard_lane_intake.py tests/scripts/test_canonical_clone_guard.py tests/scripts/test_gh_shim_refusal_row_omn21020.py -q --no-cov
+        cwd: .
+      - check_type: command
+        check_value: uv run pytest tests/scripts/test_install_canonical_clone_guard.py tests/scripts/test_private_repo_runner_placement_local_sources_omn20074.py -q --no-cov
         cwd: .
