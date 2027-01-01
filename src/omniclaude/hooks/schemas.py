@@ -401,6 +401,55 @@ _NOT_FACT = (
 )
 # Where a plain word ends as a value: not before more words.
 _VALUE_END = r"(?=\\{0,8}['\"`,;}]|\\+n|[ \t]{0,8}(?:\r?\n|\Z))"
+# One step of a random mix: a digit beside a letter, a case change that starts no word,
+# or a special.
+_STEP = (
+    r"(?=(?-i:[0-9][A-Za-z]|[A-Za-z][0-9]|[a-z][A-Z](?![a-z]{2})|[A-Z][a-z](?![a-z])"
+    r"|[!@#$%^*+?~]))"
+)
+_INNER_SIGN = r"[,;&<>|()\[\]{}]"
+# One character of a value with such a sign inside, not before the next setting.
+_ANY_CHAR = (
+    r"(?:(?!\\{1,16}['\"]|"
+    + _INNER_SIGN
+    + r" ?(?-i:[a-z_.\-]{2,32}|[A-Z_]{3,32})[=:])[^\s'\"`])"
+)
+# A call whose name is made of words: base64.b64decode(, Ed25519PrivateKey.generate(.
+# Every piece ends where the next begins, so a name is read in one way only.
+_NOT_CALL = (
+    r"(?!(?=[\w.]{0,100}(?-i:[a-z]{4}))(?-i:(?:[_.]{1,2}(?![_.])"
+    r"|[a-z]\d{1,3}(?!\d)(?:[a-z](?![A-Za-z]))?|[A-Z][a-z]\d{3,5}(?!\d)"
+    r"|[A-Z]?[a-z]{2,}(?![a-z])\d{0,2}(?!\d)|[A-Z]{2,}(?![a-z])\d{0,5}(?!\d)){1,24})"
+    r"[(\[]"
+    # What stands in its brackets is short and closed, or no random mix.
+    r"(?!(?![^\s'\"`()]{0,10}\)+(?:[\s'\"`]|\Z))(?:(?:(?!"
+    + _STEP
+    + r")[^\s'\"`]){0,32}"
+    + _STEP
+    + r"[^\s'\"`]){4}))"
+    # Nor a list of words with numbers: step2,step3.
+    r"(?!(?-i:(?:[a-z]{3,}(?![a-z])\d{0,3}(?!\d)[,;&<>|()\[\]{}.:/_\-]{1,2}){1,40}"
+    r"(?:[a-z]{3,}(?![a-z])\d{0,3}(?!\d))?)(?:[\s'\"`]|\Z))"
+)
+_SIGNED_VALUE = (
+    _NOT_CALL
+    + _NOT_MASKED
+    + _NOT_SHELL
+    + _NOT_WORD
+    + _NOT_PATH
+    + r"(?=[^\s'\"`]{0,64}"
+    + _INNER_SIGN
+    + r")(?=(?:(?:(?!"
+    + _STEP
+    + r")"
+    + _ANY_CHAR
+    + r"){0,32}"
+    + _STEP
+    + _ANY_CHAR
+    + r"){3})"
+    + _ANY_CHAR
+    + r"{12,}"
+)
 # Between the lines of a private key: blanks, written newlines, and what a diff,
 # a comment, a quoted string list, a YAML block, a numbered listing or a search
 # (file:12:) puts there.
@@ -824,6 +873,36 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             r"|(?=[^\s'\"`]{0,64}(?:[!@#$%^&*+;\\][A-Za-z0-9]|[a-z][A-Z])))"
             + _SENTENCE_CHAR
             + r"{6,}"
+        ),
+        r"\1***REDACTED***",
+    ),
+    # A random value with a bracket, a comma or the like inside, which a rule above took
+    # for a call or the end of a value. It stands last: it only sees what they left.
+    (
+        re.compile(
+            r"("
+            + _NAME
+            + r"(?:"
+            + _PHRASE_ROOT
+            + r"|"
+            + _OTHER_ROOT
+            + r")"
+            + _LABEL_END
+            + _SEP
+            + r"(?:"
+            + _QUOTE
+            + r")?"
+            + _SCHEME
+            + r"?)"
+            + _SIGNED_VALUE,
+            re.IGNORECASE,
+        ),
+        r"\1***REDACTED***",
+    ),
+    (
+        re.compile(
+            r"((?i:\b(?:password|passwd|passphrase|secret|credential|api[_ ]?key|token)\b"
+            r"(?:\s+[^\s=]+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)" + _SIGNED_VALUE
         ),
         r"\1***REDACTED***",
     ),

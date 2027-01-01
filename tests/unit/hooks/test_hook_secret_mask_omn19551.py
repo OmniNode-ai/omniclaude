@@ -852,7 +852,8 @@ def test_the_leak_guard_still_blocks_what_it_blocked(name: str) -> None:
 
 def test_the_leak_guard_names_the_rule_that_matched() -> None:
     """The names stand in the order of the patterns."""
-    said = {"password": _P2[:3] + "9xQ", "credential": _P2}
+    signed = "xQ7bK(m2Tz9wRf4Lp8Hd"
+    said = {"password": _P2[:3] + "9xQ", "credential": _P2, "token": signed}
     found = {
         label: subagent_secret_leak_guard.scan_stop_event(
             {"last_assistant_message": f"the {label} is {value}"}
@@ -862,6 +863,7 @@ def test_the_leak_guard_names_the_rule_that_matched() -> None:
     assert found == {
         "password": ("pattern=password-sentence line=1",),
         "credential": ("pattern=prose-mix line=1", "pattern=prose-credential line=1"),
+        "token": ("pattern=signed-sentence line=1",),
     }
 
 
@@ -1371,3 +1373,49 @@ def test_what_describes_a_secret_field_stays_readable() -> None:
         "secret": {"name": "db-login", "key": "db-url", "optional": False},
     }
     assert secret_redactor.mask_secret_values(held) == held
+
+
+@pytest.mark.parametrize(
+    "sign", [",", ";", "<", ">", "|", "(", ")", "[", "]", "{", "}"]
+)
+@pytest.mark.parametrize(
+    "label",
+    [
+        "token: ",
+        "secret=",
+        'api_key = "',
+        "password=",
+        "password: ",
+        "the password is ",
+        "the token is ",
+    ],
+)
+@pytest.mark.parametrize("at", [2, 5, 11])
+def test_a_random_value_with_a_sign_inside_is_not_left_whole(
+    label: str, sign: str, at: int
+) -> None:
+    value = "xQ7" + "bKm2" + "Tz9" + "wRf4" + "Lp8" + "Hd"
+    value = value[:at] + sign + value[at:]
+    for mask in (secret_redactor.redact_secrets, schemas.sanitize_text):
+        assert value not in mask(f"use {label}{value}\n")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "token = base64.urlsafe_b64decode(token.issuer_public_key)",
+        "private_key = Ed25519PrivateKey.from_private_bytes(d)",
+        "private_key = ec.generate_private_key(ec.SECP256R1())",
+        "credentials = base64.b64encode(",
+        "secret = os.environ[DB_SETTING_2]",
+        "token: step2,step3,step4",
+    ],
+)
+def test_a_call_named_with_words_stays_readable(line: str) -> None:
+    assert secret_redactor.redact_secrets(line) == line
+
+
+@pytest.mark.parametrize("label", ["token: ", "secret=", "password=", "the token is "])
+def test_a_value_that_starts_like_a_word_is_not_taken_for_a_call(label: str) -> None:
+    value = "look" + "(" + "m2Tz9" + "wRf4" + "Lp8" + "Hd"
+    assert value not in secret_redactor.redact_secrets(f"use {label}{value}\n")
