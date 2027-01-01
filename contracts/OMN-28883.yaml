@@ -60,3 +60,14 @@ dod_evidence:
       - check_type: command
         check_value: "uv run pytest tests/ci/test_direct_model_call_gate_omn28883.py -q --no-cov -k locked_core"
         cwd: "."
+  - id: dod-omn28883-integration-proof
+    description: "Runs the gate test file on a lab host at the pushed revision. Hosted CI cannot reach the lab runner, so only the local Done gate runs this item; it binds no criterion."
+    source: manual
+    execution_scope: local_done_gate
+    checks:
+      - check_type: command
+        check_value: >-
+          env PYTHONDONTWRITEBYTECODE=1 onex lab-work run --repo OmniNode-ai/omniclaude --sha "$(git rev-parse HEAD)"
+          --lane dod-integration-proof-28883 --kind test -- env PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest
+          tests/ci/test_direct_model_call_gate_omn28883.py -q --no-cov
+        cwd: "."
