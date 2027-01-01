@@ -14,14 +14,18 @@ The failures these tests catch, each seen on the code before the change:
 3. a private key loses only its header line and its body is queued (AC6c);
 4. the mask rewrites text that holds no key (AC6d);
 5. a fault in the mask lets the event through, or prints the value (AC6e);
-6. a long text makes the mask run past the hook's time budget (AC6g);
+6. a long text makes the mask run past the hook's time budget (AC6g): these tests are in
+   test_hook_secret_mask_time_omn19551.py;
 7. a private key passes because each of its lines is a string of its own, as in the
    ``structuredPatch`` of an Edit or a Write result;
 8. a name, a type, a path or a word in ordinary code is masked because it stands
    behind a label such as ``token`` or ``authorization``.
 9. a label as people write it in chat, in markdown or in code is not seen as one: two
    words, bold, backticks, a sentence, a name in square brackets, a setenv call;
-10. a guard that blocked a labelled secret before the change now lets it pass.
+10. a guard that blocked a labelled secret before the change now lets it pass;
+11. a value is masked only in part, or the text behind it goes with it: the tail of a
+   base64 value in a sentence, a plain word in backticks, the next setting of a
+   connection string.
 
 Every planted value is made up and put together from parts, so no key-shaped literal
 sits in this file.
@@ -50,7 +54,6 @@ if str(_LIB) not in sys.path:
 import hook_claude_capture as claude_mod  # noqa: E402
 import hook_content_capture as content_mod  # noqa: E402
 import hook_emit_append as appender  # noqa: E402
-import hook_emit_bounded as bounded  # noqa: E402
 import hook_emit_health as health  # noqa: E402
 import hook_emit_journal as journal  # noqa: E402
 import hook_lane_attribution  # noqa: E402
@@ -208,6 +211,31 @@ LABELLED |= {
         "https://discord.com/api/webhooks/123456789012345678/" + _AN[:68],
         _AN[:68],
     ),
+}
+
+#: Forms the third review found.
+_B64 = "Zr7kTq29mB4x" + "/" + "Lw8pXc4Vn6Bd3" + "+" + "Hs5Jf"
+LABELLED |= {
+    "sentence_base64": (f"the secret is {_B64} ok", _B64[14:]),
+    "sentence_base64_backticks": (f"webhook secret was `{_B64}` ok", _B64[14:]),
+    "sentence_base64_quotes": (f"my secret is '{_B64}' ok", _B64[14:]),
+    "backticks_word": (f"DB_PASSWORD=`{_PLAIN_PW}`", _PLAIN_PW),
+    "backticks_word_colon": (f"DB_PASSWORD:`{_PLAIN_PW}`", _PLAIN_PW),
+    "backticks_word_blanks": (f"- DB_PASSWORD = `{_PLAIN_PW}`", _PLAIN_PW),
+    "backticks_word_yaml": (f"db_password: `{_PLAIN_PW}`", _PLAIN_PW),
+    "backticks_word_passwd": (f"db_passwd: `{_PLAIN_PW}`", _PLAIN_PW),
+    "backticks_word_passphrase": (f"key_passphrase: `{_PLAIN_PW}`", _PLAIN_PW),
+}
+LABELLED |= {
+    f"setenv_{name.lower()}": (f'monkeypatch.setenv("{name}", "{_K}")', _K)
+    for name in (
+        "AWS_SECRET_ACCESS_KEY",
+        "PRIVATE_KEY",
+        "ENCRYPTION_KEY",
+        "SIGNING_KEY",
+        "CREDENTIALS",
+        "OPENAI_KEY",
+    )
 }
 
 
@@ -492,6 +520,22 @@ def test_a_sentence_goes_on_after_a_masked_password() -> None:
     assert masked == f"the password is {MARK}\\nnext line; the end"
 
 
+@pytest.mark.parametrize(
+    "after",
+    [
+        ";User Id=sa;Database=x",
+        "; User ID=sa",
+        ";Initial Catalog=x",
+        ";Trust Server Certificate=true;Encrypt=yes",
+        ";Integrated Security=false",
+    ],
+)
+@pytest.mark.parametrize("value", ["Pa5w" + "oRd9x", "Pa5;" + "woRd9x"])
+def test_a_connection_string_keeps_its_next_setting(value: str, after: str) -> None:
+    masked = secret_redactor.redact_secrets(f"Server=h;Password={value}{after}")
+    assert masked == f"Server=h;Password={MARK}{after}"
+
+
 @pytest.mark.parametrize("label", ["password=", "**Password:** ", "`token`: `"])
 def test_a_masked_value_is_not_masked_again(label: str) -> None:
     """The stars of the mark are not the stars of a bold label."""
@@ -531,6 +575,21 @@ def test_the_leak_guard_still_blocks_what_it_blocked(name: str) -> None:
     event["last_assistant_message"] = "Report. " + _BLOCKED[name]
     result = subagent_secret_leak_guard.scan_stop_event(event)
     assert result.verdict == "block"
+
+
+def test_the_leak_guard_names_the_rule_that_matched() -> None:
+    """The names stand in the order of the patterns."""
+    said = {"password": _P2[:3] + "9xQ", "credential": _P2}
+    found = {
+        label: subagent_secret_leak_guard.scan_stop_event(
+            {"last_assistant_message": f"the {label} is {value}"}
+        ).locations
+        for label, value in said.items()
+    }
+    assert found == {
+        "password": ("pattern=password-sentence line=1",),
+        "credential": ("pattern=prose-credential line=1",),
+    }
 
 
 def test_the_two_pattern_lists_are_equal() -> None:
@@ -998,79 +1057,3 @@ def test_a_fault_in_the_mask_queues_nothing_and_names_no_value(
     assert done.stderr.count("NOT journalled") <= 1
     assert value not in said
     assert "use lin" not in said
-
-
-# ---------------------------------------------------------------------------
-# AC6g -- 1 MB inside the hook's time
-# ---------------------------------------------------------------------------
-
-_MB = 1_000_000
-
-
-def _long_texts() -> dict[str, str]:
-    def fill(piece: str) -> str:
-        return (piece * (_MB // len(piece) + 1))[:_MB]
-
-    header = "-----BEGIN PRIVATE" + " KEY-----"
-    return {
-        "ordinary": fill("The quick brown fox reads src/a/b.py and token counts. "),
-        "code": fill("def f(token: str) -> str:\n    return self.config.token\n"),
-        "one_word": "a" * _MB,
-        "hex": fill("0123456789abcdef"),
-        "labels_in_one_word": fill("token"),
-        "labels": fill("token password secret "),
-        "label_then_blanks": "password" + " " * _MB,
-        "jwt_starts": fill("eyJ-"),
-        "url_starts": fill("://a:b"),
-        "key_starts": fill("sk-or-"),
-        "keys": fill(KEYS["anthropic"] + " "),
-        "header_then_prose": header + fill("\nplain words follow here"),
-        "header_then_base64": header + fill("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo"),
-        "headers": fill(header + " "),
-        "brackets": "[" * _MB,
-        # Each cost the square of its length in the first version.
-        "backslashes_after_a_label": "password=" + "\\" * _MB,
-        "backslashes": "\\" * _MB,
-        "labels_with_equals": fill("passphrase="),
-        "labels_with_colon": fill("passphrase:"),
-        "labels_after_a_slash": fill("a/passphrase="),
-        "name_of_labels": fill("a_token_secret_password_"),
-        "curl": fill("curl "),
-        "quoted_labels": fill("password='x "),
-        "key_starts_mixed": fill("eyJ-AQ.gsk_-SG."),
-    }
-
-
-@pytest.mark.parametrize("name", sorted(_long_texts()))
-def test_one_megabyte_is_masked_well_inside_the_hook_budget(name: str) -> None:
-    text = _long_texts()[name]
-    start = time.process_time()
-    secret_redactor.mask_secret_values({"tool_response": {"stdout": text}})
-    spent = time.process_time() - start
-    print(f"AC6g {name}: {spent:.2f}s")
-    # One capture masks a text at most a few times.
-    assert spent < 5
-
-
-@pytest.mark.parametrize("name", sorted(_long_texts()))
-def test_a_long_tool_output_is_masked_while_the_user_waits(name: str) -> None:
-    """The guard on tool output runs the same patterns before the user sees the output."""
-    text = _long_texts()[name][:100_000]
-    start = time.process_time()
-    secret_redactor.redact_secrets_with_count(text)
-    spent = time.process_time() - start
-    print(f"100 KB {name}: {spent:.3f}s")
-    assert spent < 0.5
-
-
-def test_a_one_megabyte_tool_result_is_captured_inside_the_hook_budget(
-    jdir: Path,
-) -> None:
-    stdin = _stdin("tool_result", CONTROL + _long_texts()["ordinary"], {})
-    start = time.monotonic()
-    for script in _SURFACES["tool_result"][0]:
-        _run_script(script, stdin, jdir)
-    _wait_for(jdir, 1, 3)
-    spent = time.monotonic() - start
-    print(f"AC6g whole capture of 1 MB: {spent:.2f}s")
-    assert spent < bounded.DEFAULT_BUDGET_S

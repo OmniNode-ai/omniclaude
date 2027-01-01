@@ -234,7 +234,15 @@ _NOT_PATH = r"(?![~.]{0,2}/[\w.\-]{1,64}/)"
 _SHAPED = r"(?=[^\s'\"]{0,64}(?:[0-9!@#$%^&+]|(?-i:[a-z][A-Z])))"
 # One character of a value: up to a blank, a quote (also a written \"), or the
 # next setting of a query or a connection string.
-_CHAR = r"(?:(?!\\{1,16}['\"]|[&;] ?[\w.\-]{1,32}=)[^\s'\"])"
+# Names of settings with a blank inside (User Id, Initial Catalog) are known by their
+# first word, so that the whole setting stays.
+_CHAR = (
+    r"(?:(?!\\{1,16}['\"]|[&;] ?(?:"
+    r"(?:user|initial|integrated|persist|trust|multiple|application|data|connect"
+    r"|connection|failover|min|max|packet|network|column|tcp|ssl|host|workstation"
+    r"|command|attach|current)[\w \-]{1,40}"
+    r"|[\w.\-]{1,32})=)[^\s'\"])"
+)
 # Between a label and its value; "::", "==" and "=>" are none.
 # Bold stars may stand on either side of it, a "]" (os.environ["X"] =) before it, and
 # a type inside it (key: str = "x"). "***" is the mark of a masked value.
@@ -258,7 +266,8 @@ _PHRASE_ROOT = (
 )
 # "db_password: " says more than "password: ", which also starts a sentence.
 _LONGER = (
-    r"(?:(?<=[\w\-]password:[ \t])|(?<=[\w\-]passwd:[ \t])|(?<=[\w\-]passphrase:[ \t]))"
+    r"(?:(?<=[\w\-]password:[ \t])|(?<=[\w\-]passwd:[ \t])|(?<=[\w\-]passphrase:[ \t])"
+    r"|(?<=[\w\-]password:[ \t]`)|(?<=[\w\-]passwd:[ \t]`)|(?<=[\w\-]passphrase:[ \t]`))"
 )
 # The other secrets. A name that says count, file, id or the like holds none, and
 # a page or cancellation token is a position, not a key.
@@ -513,7 +522,7 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             + _NOT_WORD
             + _NOT_NAME
             + _NOT_PATH
-            + r"(?:(?:(?<=[:=])|(?<==[ \t])|"
+            + r"(?:(?:(?<=[:=])|(?<=[:=]`)|(?<==[ \t])|(?<==[ \t]`)|"
             + _LONGER
             + r")"
             + _CHAR
@@ -602,7 +611,10 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             r"(setenv[ \t]{0,4}\(\s{0,16}"
             + _QUOTE
             + r"[A-Za-z0-9_]{0,64}(?:password|passwd|passphrase|secret|token|api_?key"
-            r"|secret_key|_pass|_pwd)"
+            r"|secret_key|access_key|private_key|encryption_key|signing_key|credentials?"
+            r"|_pass|_pwd|"
+            + _PROVIDER
+            + r"_key)"
             + _NEXT_ITEM
             + _QUOTE
             + r")"
@@ -688,8 +700,20 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         ),
         r"\1***REDACTED***",
     ),
-    # The same with nothing between: "the password is X". 6 characters are enough,
-    # with a digit and a letter, a special inside, or a case step.
+    # The same behind secret, credential, api key and token. It stands before the next
+    # rule, which would stop at a "/" inside a base64 value and leave the rest of it.
+    (
+        re.compile(
+            r"((?i:\b(?:secret|credential|api[_ ]?key|token)\b"
+            r"(?:\s+[^\s=]+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
+            + _NOT_CODE
+            + r"(?=[A-Za-z0-9!@#$%^&*()_+\-.]{10})"
+            + _KEY_VALUE
+        ),
+        r"\1***REDACTED***",
+    ),
+    # A password or a secret with nothing between: "the password is X". 6 characters
+    # are enough, with a digit and a letter, a special inside, or a case step.
     (
         re.compile(
             r"((?i:\b(?:password|passwd|passphrase|secret)\s{1,8}(?:is|was):?\s{1,8})"
@@ -701,16 +725,6 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             r"|(?=[^\s'\"`]{0,64}(?:[!@#$%^&*+;\\][A-Za-z0-9]|[a-z][A-Z])))"
             + _SENTENCE_CHAR
             + r"{6,}"
-        ),
-        r"\1***REDACTED***",
-    ),
-    (
-        re.compile(
-            r"((?i:\b(?:secret|credential|api[_ ]?key|token)\b"
-            r"(?:\s+[^\s=]+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
-            + _NOT_CODE
-            + r"(?=[A-Za-z0-9!@#$%^&*()_+\-.]{10})"
-            + _KEY_VALUE
         ),
         r"\1***REDACTED***",
     ),

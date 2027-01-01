@@ -28,7 +28,7 @@ emergency_bypass:
   follow_up_ticket_id: ""
 dod_evidence:
   - id: dod-omn19551-mask-before-queue
-    description: "No planted key or password reaches a queue file, text without one is unchanged, a fault in the mask queues nothing, and 1 MB is masked inside the hook budget."
+    description: "No planted key or password reaches a queue file, text without one is unchanged, and a fault in the mask queues nothing."
     source: manual
     binds_ac:
       - AC6

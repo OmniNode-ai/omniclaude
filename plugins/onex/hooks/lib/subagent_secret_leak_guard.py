@@ -148,8 +148,8 @@ def scan_stop_event(stop_event: dict[str, Any]) -> ModelSecretGuardResult:
             "plain-secret",
             "env-entry",
             "prose-password",
-            "password-sentence",
             "prose-credential",
+            "password-sentence",
         )
         locations = tuple(
             dict.fromkeys(
