@@ -777,10 +777,13 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             + _PHRASE_ROOT
             + r"|"
             + _OTHER_ROOT
-            + r")"
+            + r"))"
             + _LABEL_END
             + _SEP
-            + r"))(?P=name)(?:"
+            + r")(?P=name)"
+            + _LABEL_END
+            + _SEP
+            + r"(?:"
             + _QUOTE
             + r")?"
             + _SCHEME

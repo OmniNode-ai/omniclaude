@@ -1472,3 +1472,19 @@ def test_few_random_parsed_values_stay_whole() -> None:
 )
 def test_a_parsed_call_type_or_list_stays_readable(value: str) -> None:
     assert secret_redactor.mask_secret_values({"token": value}) == {"token": value}
+
+
+@pytest.mark.parametrize(
+    ("separator", "value"),
+    [
+        (":=", ";NSZqy:rPHGLG0]y"),
+        (":=", "$(&>cl@EIKo@-NP("),
+        (":=", "*BQ_s>Hx#OIfsdpn"),
+        (":*", ")nejyRvpl-?z)8;["),
+        (":*", "=mNN]Iaqn>:.DGA/"),
+        (":*", "OHsrk[<$-b/wuikw"),
+    ],
+)
+def test_a_sign_of_a_tight_separator_still_counts(separator: str, value: str) -> None:
+    for mask in (secret_redactor.redact_secrets, schemas.sanitize_text):
+        assert value not in mask(f"token{separator}{value}\n")
