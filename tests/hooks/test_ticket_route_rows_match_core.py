@@ -19,6 +19,9 @@ from typing import Any
 
 import pytest
 import yaml
+from omnibase_core.models.ticket.model_ticket_contract import (
+    STANDARD_FORM_SCHEMA_VERSION,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -77,3 +80,10 @@ def test_hook_route_rows_match_core_fails_when_one_row_changes_on_one_side(
     key = next(k for k in hook[row] if k in {"fix", "message"})
     hook[row][key] += " (edited)"
     assert _differences(hook, _core_rows()) == [row]
+
+
+def test_stored_block_standard_line_is_the_core_standard_form() -> None:
+    """The hook's stored-fence row names the schema version the installed core writes."""
+    assert _hook_rows()["stored_block"]["standard_line"] == (
+        f"schema_version: {STANDARD_FORM_SCHEMA_VERSION}"
+    )

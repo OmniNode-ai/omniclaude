@@ -9,6 +9,9 @@ summary: The Mac's ticket-creation hook carries the core create_route and contra
   the node passes --node and is admitted. An update that changes a standard ticket's contract block or
   title is refused naming onex ticket sync, whatever the switch. The unset switch is allow, so agents can
   always create until it is flipped.
+delivers:
+  - AC1
+  - AC3
 is_seam_ticket: false
 interface_change: false
 interfaces_touched: []
@@ -92,11 +95,11 @@ dod_evidence:
       - check_type: command
         check_value: env PYTHONDONTWRITEBYTECODE=1 onex lab-work run --repo OmniNode-ai/omniclaude --sha "$(git rev-parse HEAD)" --lane dod-integration-proof-23769 --kind test -- env PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest plugins/onex/hooks/tests/test_ticket_route_gate.py -q --no-cov -k session_the_hook_script
   - id: dod-omn23769-deploy
-    description: The route gate handler on the PR branch on GitHub carries edit_findings, read with gh api
+    description: The route gate handler on the PR branch on GitHub matches the stored contract fence (stored_pattern), read with gh api
       at the branch ref; it fails if the handler or the symbol is absent.
     source: manual
     binds_ac:
       - AC1
     checks:
       - check_type: command
-        check_value: grep 'def edit_findings' src/omniclaude/nodes/node_linear_effect/handlers/handler_ticket_route_gate.py > /dev/null && gh api "repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_linear_effect/handlers/handler_ticket_route_gate.py?ref=omn-23769-ticket-gate-route-rows" --jq .content | base64 -d | grep 'def edit_findings' > /dev/null
+        check_value: grep 'stored_pattern' src/omniclaude/nodes/node_linear_effect/handlers/handler_ticket_route_gate.py > /dev/null && gh api "repos/OmniNode-ai/omniclaude/contents/src/omniclaude/nodes/node_linear_effect/handlers/handler_ticket_route_gate.py?ref=omn-23769-stored-contract-fence" --jq .content | base64 -d | grep 'stored_pattern' > /dev/null

@@ -514,6 +514,11 @@
     "title_edit": {
       "message": "this update changes the title of a standard ticket (one whose description carries a contract block) by hand",
       "fix": "change the contract file and run {command}, which writes the ticket and the file together"
+    },
+    "stored_block": {
+      "heading": "## Contract",
+      "info": "yaml",
+      "standard_line": "schema_version: 1.1.0"
     }
   }
 }
