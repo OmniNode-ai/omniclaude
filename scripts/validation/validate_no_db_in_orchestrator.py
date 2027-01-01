@@ -55,6 +55,12 @@ FORBIDDEN_ATTR_ACCESS: list[str] = [
     "UPSERT",
 ]
 
+# A second SQL-structural keyword makes a SELECT/INSERT/... string a multi-word statement.
+SQL_STRUCTURAL = ("FROM ", "INTO ", "SET ", "WHERE ", "TABLE ", "JOIN ")
+
+# Scopes whose first string statement is a docstring.
+_DOC_SCOPES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
 # DB-specific call names: only flag these when called on a known DB-like receiver.
 # Avoid broad names like "execute" or "commit" that appear in non-DB contexts
 # (e.g., HTTP clients, async executors, transaction managers).
@@ -122,20 +128,10 @@ class ForbiddenUsageVisitor(ast.NodeVisitor):
         if isinstance(node.value, str):
             value_upper = node.value.upper().strip()
             for keyword in FORBIDDEN_ATTR_ACCESS:
-                if value_upper.startswith(keyword + " ") or value_upper.startswith(
-                    keyword + "\n"
-                ):
+                if value_upper.startswith((keyword + " ", keyword + "\n")):
                     # Only flag if it looks like a multi-word SQL statement
                     # (must have a second SQL-structural keyword: FROM, INTO, SET, WHERE, TABLE)
-                    sql_structural = (
-                        "FROM ",
-                        "INTO ",
-                        "SET ",
-                        "WHERE ",
-                        "TABLE ",
-                        "JOIN ",
-                    )
-                    if any(kw in value_upper for kw in sql_structural):
+                    if any(kw in value_upper for kw in SQL_STRUCTURAL):
                         self.violations.append(
                             f"{self.filepath}:{node.lineno}: SQL string literal "
                             f"(starts with '{keyword}', contains SQL keywords) "
@@ -154,6 +150,12 @@ class ForbiddenUsageVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
+def drop_docstrings(tree: ast.Module) -> None:
+    for scope in ast.walk(tree):
+        if isinstance(scope, _DOC_SCOPES) and ast.get_docstring(scope, clean=False):
+            scope.body = scope.body[1:]
+
+
 def check_file(filepath: Path) -> list[str]:
     """Parse a Python file and return any violations."""
     try:
@@ -162,6 +164,7 @@ def check_file(filepath: Path) -> list[str]:
     except SyntaxError as exc:
         return [f"{filepath}: SyntaxError while parsing: {exc}"]
 
+    drop_docstrings(tree)
     visitor = ForbiddenUsageVisitor(filepath)
     visitor.visit(tree)
     return visitor.violations

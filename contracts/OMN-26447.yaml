@@ -1,0 +1,37 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-26447
+title: "The arch-no-db-in-orchestrator hook skips docstrings"
+summary: >
+  The local arch-no-db-in-orchestrator hook refused a prose docstring that started with
+  Delete and contained FROM and WHERE as a SQL literal. The hook now collects the
+  docstring constants (the first string statement of a module, class, function or async
+  function) and skips exactly those; every other string is judged as before.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn26447-docstring-skip
+    statement: The no-db-in-orchestrator hook skips docstrings and keeps flagging every other string.
+    acceptance:
+      - id: AC1
+        statement: "AC1: A docstring starting with Delete and containing FROM and WHERE passes. Falsifier: the same file fails today."
+      - id: AC2
+        statement: "AC2: A SQL string assigned to a variable or passed to execute still fails. Falsifier: the check would stop catching real SQL if docstring skipping were too broad."
+evidence_requirements:
+  - kind: tests
+    description: "No-db-in-orchestrator hook tests pass"
+    command: "uv run pytest tests/validation/test_validate_no_db_in_orchestrator.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn26447-ac1-ac2-docstring-skip
+    description: "The test validates that docstrings for module, class, function, async function and nested function starting with Delete and containing FROM and WHERE pass the no-db-in-orchestrator hook (AC1) while SQL strings assigned to a variable, passed to cursor.execute, or placed as a second string statement are refused (AC2); the docstring cases fail on the script at the merge base."
+    source: manual
+    binds_ac: [AC1, AC2]
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/validation/test_validate_no_db_in_orchestrator.py -q --no-cov"
+        cwd: "${OMNI_HOME}/omniclaude"
