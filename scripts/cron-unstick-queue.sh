@@ -26,7 +26,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ONEX_REGISTRY_ROOT="${ONEX_REGISTRY_ROOT:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
-PHASE_TIMEOUT=300
+read -r PHASE_TIMEOUT LOCK_TIMEOUT < <(awk '$1 ~ /^unstick_(tick|lock_stale)_seconds:$/ { printf "%s ", $2 }' "${SCRIPT_DIR}/../src/omniclaude/contracts/contract_omniclaude_lib_timeouts.yaml") || true
+: "${PHASE_TIMEOUT:?unstick_tick_seconds missing}" "${LOCK_TIMEOUT:?unstick_lock_stale_seconds missing}"
 RUN_ID="unstick-queue-$(date -u +"%Y-%m-%dT%H-%M-%SZ")"
 
 DRY_RUN=false
@@ -72,7 +73,6 @@ preflight
 mkdir -p "${STATE_DIR}" "${LOG_DIR}"
 
 LOCK_DIR="${STATE_DIR}/cron-unstick-queue.lock.d"
-LOCK_TIMEOUT=600
 
 if ! mkdir "${LOCK_DIR}" 2>/dev/null; then
   lock_time=$(stat -f %m "${LOCK_DIR}" 2>/dev/null || stat -c %Y "${LOCK_DIR}" 2>/dev/null || echo 0)

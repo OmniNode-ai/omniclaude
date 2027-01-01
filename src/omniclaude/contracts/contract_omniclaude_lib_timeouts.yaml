@@ -51,3 +51,8 @@ lib:
   embedding_seconds: 30.0
   # vLLM inference backend: one chat completion.
   vllm_chat_seconds: 120.0
+
+  # Queue unstick tick (scripts/cron-unstick-queue.sh): runner bound and the
+  # age at which a lock left by an earlier tick is stale.
+  unstick_tick_seconds: 300
+  unstick_lock_stale_seconds: 600

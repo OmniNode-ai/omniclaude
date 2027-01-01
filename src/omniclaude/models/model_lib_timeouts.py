@@ -47,6 +47,8 @@ class ModelLibTimeouts(BaseModel):
     standalone_inbox_ttl_seconds: int = Field(gt=0, strict=True)
     lane_evidence_scm_seconds: float = Field(gt=0)
     lane_evidence_git_seconds: float = Field(gt=0)
+    unstick_tick_seconds: int = Field(gt=0, strict=True)
+    unstick_lock_stale_seconds: int = Field(gt=0, strict=True)
 
     @classmethod
     def from_contract(cls, path: Path | None = None) -> ModelLibTimeouts:

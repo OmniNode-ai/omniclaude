@@ -108,7 +108,7 @@ suites:
     repo: omniclaude
     job: Tests (Split n/m)
     mode: nodeids
-    max_skips: 52
+    max_skips: 50
     baseline_collected: 17496
     provenance:
       measured_at: '2026-09-18'
