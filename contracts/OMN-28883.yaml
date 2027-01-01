@@ -50,7 +50,7 @@ dod_evidence:
       - AC2
     checks:
       - check_type: test_passes
-        check_value: "uv run pytest tests/ci/test_direct_model_call_gate_omn28883.py tests/unit/test_delegated_model_call_omn28883.py tests/hooks/test_hook_inventory.py -q --no-cov"
+        check_value: "uv run pytest tests/ci/test_direct_model_call_gate_omn28883.py tests/unit/test_delegated_model_call_omn28883.py tests/unit/test_unstick_and_post_merge_no_model_omn28915.py tests/hooks/test_hook_inventory.py -q --no-cov"
         cwd: "."
   - id: dod-omn28883-deploy-probe
     description: "The gate hook judges with the locked omnibase-core, which is the installed surface the change moves."

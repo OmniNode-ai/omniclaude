@@ -499,7 +499,6 @@ scripts/extract_skill_claims.py
 scripts/generate_claude_hook_capture_fixtures.py
 scripts/generate_formatted_manifest.py
 scripts/generate_skill_node.py
-scripts/git-hooks/post-merge
 scripts/git-hooks/pre-push
 scripts/git_source_pins.py
 scripts/headless-emit-wrapper.sh

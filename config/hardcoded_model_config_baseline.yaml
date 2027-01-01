@@ -1238,12 +1238,6 @@ entries:
   - path: scripts/cron-quick-merge.sh
     family: O
     content_sha1: bb741533f74b285108d2eaa44e686c4761c2d541
-  - path: scripts/cron-unstick-queue.sh
-    family: O
-    content_sha1: 16b4fbaae8da75a6a977416a89619e8cf280f097
-  - path: scripts/cron-unstick-queue.sh
-    family: O
-    content_sha1: 805eb79eec55212527a4829577a98ab04db06740
   - path: scripts/demo_runner.py
     family: F
     content_sha1: 1bcbf8f31ad41bbe4d12267a2f0f93abee04d347

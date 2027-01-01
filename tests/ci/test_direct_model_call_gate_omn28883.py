@@ -70,6 +70,13 @@ def test_no_baseline_entry_is_expired() -> None:
     ] == []
 
 
+def test_the_gate_passes_on_this_tree() -> None:
+    # A removed script or module, or a moved call, that is put back as a direct
+    # call is a finding in the real tree, so this test fails.
+    result = _gate(REPO, BASELINE)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.mark.parametrize("planted", [True, False])
 def test_the_gate_refuses_a_planted_direct_call(tmp_path: Path, planted: bool) -> None:
     tree = _tree(tmp_path)
