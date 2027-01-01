@@ -802,7 +802,7 @@ def test_a_sign_between_two_random_parts_does_not_end_the_value(
         "/srv/work2/3f9ab2c17d4e/state",
         "./3f9ab2c17d4e/Kd8a/x1",
         "~/3f9ab2c17d4e/Kd8a/x1",
-        "/Users/x/3f9ab2c17d4e/a1b2",
+        "/opt/x/3f9ab2c17d4e/a1b2",
         "a1/3f9ab2c17d4e/Kd8a.yaml",
     ],
 )

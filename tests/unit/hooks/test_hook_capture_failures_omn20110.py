@@ -98,6 +98,10 @@ def test_append_journals_before_any_bus_emit(
     def network_forbidden(*args: object, **kwargs: object) -> bool:
         pytest.fail("the foreground hook attempted a bus emit")
 
+    # A computer registered to a collaborator drops the event before the journal
+    # (OMN-17427). This test is about the journal, so it brings its own setup.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("ONEX_WORKSPACE_CONFIG_ROOT", str(tmp_path / "config"))
     monkeypatch.setattr(
         appender, "_landed_on_local_bus", network_forbidden, raising=False
     )
