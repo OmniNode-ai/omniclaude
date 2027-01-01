@@ -160,6 +160,10 @@ from typing import Final
 from omniclaude.handlers import ruling_reread_rows as _rr
 from omniclaude.nodes.node_git_effect.container import container_git_admission
 from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
+    _SHELL_PROGRAMS,
+    with_wrapped_segments,
+)
+from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
     ASSIGNMENT as _ASSIGNMENT,
 )
 from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
@@ -174,13 +178,13 @@ from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import 
 from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
     strip_wrappers as _strip_wrappers,
 )
-from omniclaude.nodes.node_git_effect.container.wrapped_command_segments import (
-    with_wrapped_segments,
-)
 from omniclaude.nodes.node_git_effect.enums.enum_quote_kind import EnumQuoteKind
 from omniclaude.nodes.node_git_effect.models.model_git_admission import (
     ModelGitAdmissionRequest,
     ModelGitAdmissionResult,
+)
+from omniclaude.nodes.node_git_effect.models.model_git_history_cut_request import (
+    ModelGitHistoryCutRequest,
 )
 from omniclaude.nodes.node_git_effect.models.model_git_refusal_advice_request import (
     ModelGitRefusalAdviceRequest,
@@ -471,6 +475,31 @@ class _GitInvocation:
     #: separated two-token forms are folded in as `<flag>=<value>`.
     global_flags: tuple[str, ...] = ()
     directories: tuple[Word, ...] = ()
+
+
+def _parse_git_script(tokens: list[str]) -> _GitInvocation | None:
+    """Read a shell's git script operand, keeping Git's arguments and quoting."""
+    words = _strip_wrappers(tokens)
+    if not words or os.path.basename(words[0]) not in _SHELL_PROGRAMS:
+        return None
+    index = 1
+    while index < len(words) and words[index].startswith(("-", "+")):
+        option = words[index]
+        index += 1
+        if option in ("-", "--"):
+            break
+        if option.startswith("--"):
+            if option in ("--init-file", "--rcfile"):
+                index += 1
+            continue
+        # -c has its own segments, -s reads stdin and -n only checks syntax.
+        if option.startswith("-") and any(flag in option for flag in "csn"):
+            return None
+        if option.endswith(("o", "O")):
+            index += 1
+    if index >= len(words) or os.path.basename(words[index]) != "git":
+        return None
+    return _parse_git(words[index:])
 
 
 def _parse_git(tokens: list[str]) -> _GitInvocation | None:
@@ -1915,226 +1944,8 @@ def _track_assignments(segment: list[str], scope: Scope) -> None:
 #: The default refresh engine a refusal points at.
 CLONE_SYNC_ENGINE: Final[Path] = Path("canonical_clone_sync.py")
 
-_FETCH_VALUE_FLAGS: Final[dict[str, frozenset[str]]] = {
-    "fetch": frozenset(
-        {
-            "--depth",
-            "--deepen",
-            "--shallow-since",
-            "--shallow-exclude",
-            "--refmap",
-            "-o",
-            "--server-option",
-            "--upload-pack",
-            "--negotiation-tip",
-            "-j",
-            "--jobs",
-            "--recurse-submodules-default",
-            "--filter",
-            "--submodule-prefix",
-        }
-    ),
-    "pull": frozenset(
-        {
-            "--depth",
-            "--deepen",
-            "--shallow-since",
-            "--shallow-exclude",
-            "-o",
-            "--server-option",
-            "--upload-pack",
-            "--negotiation-tip",
-            "-j",
-            "--jobs",
-            "-s",
-            "--strategy",
-            "-X",
-            "--strategy-option",
-            "--cleanup",
-        }
-    ),
-    "ls-remote": frozenset({"--upload-pack", "-o", "--server-option", "--sort"}),
-    "remote": frozenset(),
-}
-_SCP_LIKE: Final[re.Pattern[str]] = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!//)")
-_URL_HOST: Final[re.Pattern[str]] = re.compile(
-    r"^[a-z][a-z0-9+.-]*://(?:[^@/\s]+@)?([^:/\s]+)", re.I
-)
-_CONFIG_SECTION: Final[re.Pattern[str]] = re.compile(
-    r'^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]\s*$'
-)
-_GITHUB_SLUG: Final[re.Pattern[str]] = re.compile(
-    r"github\.com[:/]+([^/\s:]+)/([^/\s]+?)(?:\.git)?/*$", re.I
-)
 
-
-def _git_common_dir(start: Path) -> tuple[Path, Path | None] | None:
-    """(common dir, this worktree's own git dir) of the repo holding ``start``."""
-    current = start
-    for _ in range(64):
-        marker = current / ".git"
-        if marker.is_dir():
-            return marker, marker
-        if marker.is_file():
-            text = marker.read_text(encoding="utf-8", errors="replace").strip()
-            if not text.startswith("gitdir:"):
-                return None
-            gitdir = Path(text[len("gitdir:") :].strip())
-            if not gitdir.is_absolute():
-                gitdir = (current / gitdir).resolve()
-            commondir = gitdir / "commondir"
-            if commondir.is_file():
-                rel = Path(commondir.read_text(encoding="utf-8").strip())
-                return (rel if rel.is_absolute() else (gitdir / rel).resolve()), gitdir
-            return gitdir, gitdir
-        if (current / "HEAD").is_file() and (current / "objects").is_dir():
-            return current, None  # a bare repository
-        if current.parent == current:
-            return None
-        current = current.parent
-    return None
-
-
-@dataclass
-class _RemoteConfig:
-    sections: dict[tuple[str, str], dict[str, list[str]]]
-    head_branch: str | None
-    where: Path
-
-    def remotes(self) -> list[str]:
-        return [sub for (sec, sub) in self.sections if sec == "remote" and sub]
-
-    def url(self, name: str) -> str | None:
-        values = self.sections.get(("remote", name), {}).get("url")
-        return values[-1] if values else None
-
-    def group(self, name: str) -> list[str] | None:
-        values = self.sections.get(("remotes", ""), {}).get(name.lower())
-        return [n for v in values for n in v.split()] if values else None
-
-    def default_remote(self) -> str:
-        if self.head_branch:
-            values = self.sections.get(("branch", self.head_branch), {}).get("remote")
-            if values and values[-1] and values[-1] != ".":
-                return values[-1]
-        return "origin"
-
-
-def _read_remote_config(directory: Path) -> _RemoteConfig | None:
-    """The remotes of the repository holding ``directory``, read from disk."""
-    found = _git_common_dir(directory)
-    if found is None:
-        return None
-    common, own = found
-    sections: dict[tuple[str, str], dict[str, list[str]]] = {}
-    current: dict[str, list[str]] | None = None
-    text = (common / "config").read_text(encoding="utf-8", errors="replace")
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line[0] in "#;":
-            continue
-        match = _CONFIG_SECTION.match(line)
-        if match:
-            current = sections.setdefault(
-                (match.group(1).lower(), match.group(2) or ""), {}
-            )
-            continue
-        if current is None or "=" not in line:
-            continue
-        name, _, value = line.partition("=")
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] == '"':
-            value = value[1:-1]
-        current.setdefault(name.strip().lower(), []).append(value)
-    head_branch = None
-    try:
-        head = ((own or common) / "HEAD").read_text(encoding="utf-8").strip()
-    except OSError:
-        head = ""
-    if head.startswith("ref: refs/heads/"):
-        head_branch = head[len("ref: refs/heads/") :]
-    return _RemoteConfig(sections=sections, head_branch=head_branch, where=common)
-
-
-def _remote_host(url: str) -> str | None:
-    match = _URL_HOST.match(url)
-    if match:
-        return match.group(1).lower()
-    if "://" in url or url.startswith(("/", ".", "~")):
-        return None
-    match = _SCP_LIKE.match(url)
-    return match.group(1).lower() if match else None
-
-
-def _names_a_location(word: str) -> bool:
-    return (
-        "://" in word
-        or word.startswith(("/", ".", "~"))
-        or _SCP_LIKE.match(word) is not None
-    )
-
-
-def _fetch_operands(subcommand: str, args: list[str]) -> tuple[list[str], bool]:
-    """(remote words named, reads every remote) for one fetch-family call."""
-    value_flags = _FETCH_VALUE_FLAGS.get(subcommand.split(maxsplit=1)[0], frozenset())
-    positionals: list[str] = []
-    every = multiple = skip = after_dashdash = False
-    for arg in args:
-        if skip:
-            skip = False
-            continue
-        if not after_dashdash and arg == "--":
-            after_dashdash = True
-            continue
-        if not after_dashdash and arg.startswith("-") and arg != "-":
-            name = arg.split("=", 1)[0]
-            if name == "--all":
-                every = True
-            elif name == "--multiple":
-                multiple = True
-            elif name in value_flags and "=" not in arg:
-                skip = True
-            continue
-        positionals.append(arg)
-    if subcommand == "remote update":
-        return positionals, not positionals
-    if every:
-        return [], True
-    if multiple:
-        return positionals, False
-    return positionals[:1], False
-
-
-def _fetch_refusal_text(
-    policy: Policy, verb: str, repo: str, detail: str, branch: str | None
-) -> str:
-    refresh = (
-        f"python3 {policy.clone_sync_engine} refresh {repo or '<owner>/<repo>'} --wait"
-    )
-    if branch:
-        refresh += f" --branch {branch}"
-    return (
-        f"BLOCKED ({policy.fetch_ticket}): `git {verb}` against GitHub from a lane. "
-        f"{detail}origin refs here are shared with the canonical clone and kept "
-        "current by canonical-clone-sync (merge-triggered + 3-min); use "
-        f"origin/<branch> as is, or run `{refresh}`. git push and non-GitHub "
-        f"remotes are not gated. To disable this guard: onex hooks disable "
-        f"{GATE_BIT_NAME}"
-    )
-
-
-def _branch_hint(subcommand: str, args: list[str], named: int) -> str | None:
-    if subcommand not in ("fetch", "pull") or not named:
-        return None
-    positionals = [a for a in args if not a.startswith("-")]
-    for spec in positionals[named:]:
-        src = spec.lstrip("+").split(":", 1)[0].removeprefix("refs/heads/")
-        if src and not src.startswith("refs/"):
-            return src
-    return None
-
-
-def _lane_fetch_refusal(
+def _lane_call_target(
     invocation: _GitInvocation,
     policy: Policy,
     payload_cwd: Path,
@@ -2143,23 +1954,9 @@ def _lane_fetch_refusal(
     scope: Scope,
     worktree_roots: tuple[Path, ...],
     environ: Mapping[str, str],
-    subagent: bool = False,
-) -> Decision | None:
-    """The OMN-20495 refusal for one fetch-family call, or None to let it run.
-
-    ``subagent`` is a non-empty ``agent_id`` in the payload: a workflow
-    subagent carries neither the lane env nor, outside a worktree, a lane path.
-    """
-    subcommand = invocation.subcommand
-    args = list(invocation.args)
-    if subcommand == "remote":
-        named = [a for a in args if not a.startswith("-")]
-        if not named or named[0] != "update":
-            return None
-        subcommand = "remote update"
-        args = args[args.index("update") + 1 :]
-    if any(environ.get(k) == v for k, v in policy.fetch_allow_env):
-        return None
+    subagent: bool,
+) -> tuple[bool, Path | None]:
+    """(is the caller a lane, the directory git runs in or None when unknown)."""
     target: Path | None = effective_cwd if cwd_known else None
     if invocation.directories:
         try:
@@ -2183,13 +1980,71 @@ def _lane_fetch_refusal(
         or (cwd_known and advice.is_lane_path(effective_cwd, policy, worktree_roots))
         or (target is not None and advice.is_lane_path(target, policy, worktree_roots))
     )
-    if not lane:
+    return lane, target
+
+
+def _history_cut_refusal(
+    invocation: _GitInvocation,
+    scope: Scope,
+    lane: bool,
+    target: Path | None,
+    effective_cwd: Path,
+    registry_root: Path | None,
+    relocated: bool,
+) -> str:
+    """Ask the fetch-family handler about one call (OMN-18984)."""
+    return container_git_admission.build_git_fetch_family().handle(
+        ModelGitHistoryCutRequest(
+            subcommand=invocation.subcommand,
+            args=tuple(invocation.args),
+            expanded_args=tuple(_expand_path(a, scope) for a in invocation.args),
+            git_dirs=tuple(
+                _expand_path(f.removeprefix("--git-dir="), scope)
+                for f in invocation.global_flags
+                if f.startswith("--git-dir=")
+            ),
+            lane=lane,
+            target=target,
+            effective_cwd=effective_cwd,
+            registry_root=registry_root,
+            relocated=relocated,
+            gate_bit_name=GATE_BIT_NAME,
+        )
+    )
+
+
+def _lane_fetch_refusal(
+    invocation: _GitInvocation,
+    policy: Policy,
+    scope: Scope,
+    target: Path | None,
+    environ: Mapping[str, str],
+) -> Decision | None:
+    """Check the remote of a lane call at its resolved Git directory."""
+    subcommand = invocation.subcommand
+    args = list(invocation.args)
+    if subcommand == "remote":
+        named = [a for a in args if not a.startswith("-")]
+        if not named or named[0] != "update":
+            return None
+        subcommand = "remote update"
+        args = args[args.index("update") + 1 :]
+    if any(environ.get(k) == v for k, v in policy.fetch_allow_env):
         return None
+    family = container_git_admission.build_git_fetch_family()
 
     def refuse(detail: str, repo: str = "", branch: str | None = None) -> Decision:
         return Decision(
             blocked=True,
-            reason=_fetch_refusal_text(policy, subcommand, repo, detail, branch),
+            reason=family.refusal_text(
+                policy.fetch_ticket,
+                policy.clone_sync_engine,
+                GATE_BIT_NAME,
+                subcommand,
+                repo,
+                detail,
+                branch,
+            ),
             fetch_verb=subcommand,
             fetch_repo=repo,
         )
@@ -2208,9 +2063,11 @@ def _lane_fetch_refusal(
                 "GitHub is unknown. "
             )
         words.append(expanded)
-    names, every = _fetch_operands(subcommand, words)
-    needs_config = every or not names or not all(_names_a_location(n) for n in names)
-    config = _read_remote_config(target) if needs_config else None
+    names, every = family.fetch_operands(subcommand, words)
+    needs_config = (
+        every or not names or not all(family.names_a_location(n) for n in names)
+    )
+    config = family.read_remote_config(target) if needs_config else None
     if needs_config and config is None:
         return None  # not a repository: git fails a remote name here itself
     urls: list[tuple[str, str]] = []
@@ -2219,7 +2076,7 @@ def _lane_fetch_refusal(
     else:
         wanted = names or ([config.default_remote()] if config is not None else [])
         for name in wanted:
-            if _names_a_location(name):
+            if family.names_a_location(name):
                 urls.append((name, name))
                 continue
             assert config is not None
@@ -2236,14 +2093,13 @@ def _lane_fetch_refusal(
                 "it is GitHub is unknown. "
             )
     for name, url in urls:
-        host = _remote_host(url)
+        host = family.remote_host(url)
         if host is not None and host in policy.fetch_github_hosts:
-            match = _GITHUB_SLUG.search(url.strip())
-            repo = f"{match.group(1)}/{match.group(2)}" if match else ""
+            repo = family.github_slug(url)
             return refuse(
                 f"Remote `{name}` is {repo or url}. ",
                 repo,
-                _branch_hint(subcommand, words, len(names)),
+                family.branch_hint(subcommand, words, len(names)),
             )
     return None
 
@@ -2383,9 +2239,10 @@ def evaluate_bash_command(
                 made = _created_worktree(invocation, base, scope)
                 created.extend([made] if made else [])
         fetch_call = invocation or _parse_git(_drop_timeout(segment))
-        if fetch_call is not None and fetch_call.subcommand in policy.fetch_subcommands:
-            fetched = _lane_fetch_refusal(
-                fetch_call,
+        history_call = fetch_call or _parse_git_script(segment)
+        if history_call is not None:
+            lane, target = _lane_call_target(
+                history_call,
                 policy,
                 cwd,
                 effective_cwd,
@@ -2395,8 +2252,27 @@ def evaluate_bash_command(
                 os.environ,
                 subagent,
             )
-            if fetched is not None:
-                return fetched
+            cut_reason = _history_cut_refusal(
+                history_call,
+                scope,
+                lane,
+                target,
+                effective_cwd,
+                registry_root,
+                exported_relocation or _assigns_git_location(segment),
+            )
+            if cut_reason:
+                return Decision(blocked=True, reason=cut_reason)
+            if (
+                lane
+                and fetch_call is not None
+                and fetch_call.subcommand in policy.fetch_subcommands
+            ):
+                fetched = _lane_fetch_refusal(
+                    fetch_call, policy, scope, target, os.environ
+                )
+                if fetched is not None:
+                    return fetched
         if invocation is None:
             continue
         if invocation.subcommand not in policy.refused_subcommands:

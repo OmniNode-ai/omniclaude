@@ -1,0 +1,48 @@
+---
+schema_version: "1.0.0"
+ticket_id: OMN-18984
+title: A lane's history-cutting fetch, pull or clone in a shared clone is refused by name
+summary: >-
+  The lane command check refuses git fetch, pull and clone with --depth, --deepen or a --shallow option inside a
+  registry clone, its worktrees or a bare clone under lab-run/repos, and allows the same command elsewhere.
+delivers:
+  - AC14
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+context:
+  ac_binding_provenance:
+    dod-omn18984-ac14-depth-refusal:
+      - label: AC14
+        criterion_hash: "sha256:94c285271f9fe7f936581ddd3099870f14360242ca08bf7e2d905edcc24b7f8a"
+        proposed_by: lane=q-depthfetch18984-0310
+        accepted_by: lane=q-rd3501-2355
+        accepted_at: "2026-12-29T14:01:11Z"
+requirements:
+  - id: req-omn18984-depth-refusal
+    statement: A lane's history-cutting git command in a shared clone is refused.
+    acceptance:
+      - id: AC14
+        statement: >-
+          AC14: isolated: the existing command check of a lane on a lab host refuses by name a git fetch, pull or clone that cuts history (--depth or --shallow) inside a registry clone or its worktrees, and allows the same command elsewhere -- falsifier: `uv run pytest tests/unit/test_lane_git_depth_refusal_omn18984.py` fails at the merge base and passes on the change
+evidence_requirements:
+  - kind: tests
+    description: The depth refusal tests pass.
+    command: uv run pytest tests/unit/test_lane_git_depth_refusal_omn18984.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn18984-ac14-depth-refusal
+    description: >-
+      The command check refuses a history cut in a shared clone and its worktrees and allows it elsewhere. Fails at
+      the merge base, where the commands are admitted.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC14
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/unit/test_lane_git_depth_refusal_omn18984.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude

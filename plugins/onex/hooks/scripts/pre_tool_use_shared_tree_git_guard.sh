@@ -86,17 +86,17 @@ _OMNICLAUDE_HOOK_PAYLOAD="$TOOL_INFO"
 # through is decided by the Git effect node admission handler, which tokenises the
 # command. A payload naming neither `git` nor any refused verb cannot be a
 # refused shape, so it never pays for an interpreter start.
-if ! printf '%s' "$TOOL_INFO" | grep -Eqi 'git|gh'; then
+if ! grep -Eqi 'git|gh' <<<"$TOOL_INFO"; then
     _hook_status "PASS" "no git vocabulary" "0" 2>/dev/null || true
     exit 0
 fi
 # OMN-20495: the lane git-fetch arm. Fetch vocabulary reaches the core only with a lane
 # marker (environment, cwd, or the non-empty agent_id a subagent call carries); bash regex only.
-_stg_fetch_vocab='fetch|pull|ls-remote|remote'
+_stg_fetch_vocab='fetch|pull|ls-remote|remote|--(de|sha)'
 _stg_lane_marker='omni_worktrees|lab-run|ONEX_WORKTREES_ROOT|"agent_id"[[:space:]]*:[[:space:]]*"[^"]'
-if ! printf '%s' "$TOOL_INFO" | grep -Eqi 'reset|checkout|switch|clean|rebase|branch|merge|push|restore'; then
-    if ! [[ "$TOOL_INFO" =~ $_stg_fetch_vocab ]] \
-        || { [[ -z "${ONEX_LANE:-}${ONEX_LANE_ID:-}" ]] && ! [[ "$TOOL_INFO" =~ $_stg_lane_marker ]]; }; then
+if ! grep -Eqi 'reset|checkout|switch|clean|rebase|branch|merge|push|restore' <<<"$TOOL_INFO"; then
+    if [[ ! "$TOOL_INFO" =~ $_stg_fetch_vocab ||
+          ( -z "${ONEX_LANE:-}${ONEX_LANE_ID:-}" && ! "$TOOL_INFO" =~ $_stg_lane_marker ) ]]; then
         _hook_status "PASS" "no refused git verb" "0" 2>/dev/null || true
         exit 0
     fi

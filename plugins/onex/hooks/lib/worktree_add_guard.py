@@ -141,32 +141,14 @@ _STRAY_ROOT_TEXT = re.compile(re.escape(_WORKTREES_DIRNAME) + r"(?![A-Za-z0-9_])
 # `mkdir` options that take a separate value.
 _MKDIR_VALUED = frozenset({"-m", "--mode", "--context"})
 # `git clone` options that take a separate value (git-clone(1), git 2.50).
-_CLONE_VALUED = frozenset(
-    {
-        "-o",
-        "--origin",
-        "-b",
-        "--branch",
-        "-u",
-        "--upload-pack",
-        "--reference",
-        "--reference-if-able",
-        "--separate-git-dir",
-        "--depth",
-        "--shallow-since",
-        "--shallow-exclude",
-        "-c",
-        "--config",
-        "--template",
-        "-j",
-        "--jobs",
-        "--filter",
-        "--server-option",
-        "--bundle-uri",
-        "--ref-format",
-        "--revision",
-    }
-)
+# fmt: off
+_CLONE_VALUED = frozenset({
+    "-o", "--origin", "-b", "--branch", "-u", "--upload-pack", "--reference", "--reference-if-able",
+    "--separate-git-dir", "--depth", "--shallow-since", "--shallow-exclude", "-c", "--config",
+    "--template", "-j", "--jobs", "--filter", "--server-option", "--bundle-uri", "--ref-format",
+    "--revision",
+})
+# fmt: on
 
 
 class Refusal(Exception):
@@ -603,9 +585,7 @@ def _judge_mkdir(
 def _clone_default_name(url: str) -> str | None:
     """The directory name ``git clone <url>`` creates when given none."""
     name = url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
-    if name.endswith(".git"):
-        name = name[: -len(".git")]
-    return name or None
+    return name.removesuffix(".git") or None
 
 
 def _judge_clone(
