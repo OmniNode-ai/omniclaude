@@ -769,7 +769,9 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # for a call or the end of a value. It stands last: it only sees what they left.
     (
         re.compile(
-            r"("
+            # The name is kept once found: several label words in one name must not read
+            # the value again for each of them.
+            r"((?=(?P<name>"
             + _NAME
             + r"(?:"
             + _PHRASE_ROOT
@@ -778,7 +780,7 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             + r")"
             + _LABEL_END
             + _SEP
-            + r"(?:"
+            + r"))(?P=name)(?:"
             + _QUOTE
             + r")?"
             + _SCHEME
@@ -918,11 +920,23 @@ _FLAG = re.compile(
 _PRIVATE_KEY = next(p for p, r in SECRET_PATTERNS if r.endswith("PRIVATE KEY-----"))
 
 
+#: A pair of brackets is one kind of sign.
+_OPENING = str.maketrans(")]}>", "([{<")
+
+
 def _is_random(text: str) -> bool:
     """Whether ``text``, the whole value of a secret field, is more than names."""
     if not _FIELD_VALUE.fullmatch(text) or not re.search("[A-Za-z]", text):
         return False
     call = _FIELD_CALL.match(text)
+    # A call's name has a word in it; a random x7[... only looks like one.
+    if call and len(text) >= 12 and not re.search("[a-z]{3}", call[1]):
+        call = None
+    # Signs of three kinds or more between pieces of about three characters are no names.
+    signs = re.findall(r"[^\w.\-/:\s]", text.translate(_OPENING))
+    pieces = [part for part in re.split(r"[^A-Za-z0-9]+", text) if part]
+    if not call and len(set(signs)) >= 3 and len("".join(pieces)) <= 3.5 * len(pieces):
+        return True
     parts = re.split(r"[^A-Za-z0-9]+", call[1] if call else text)
     if all(len(part) <= 128 and _FIELD_NAME.fullmatch(part) for part in parts):
         return False

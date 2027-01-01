@@ -36,7 +36,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import shutil
+import string
 import subprocess
 import sys
 import time
@@ -1433,3 +1435,40 @@ def test_a_value_that_starts_like_a_word_is_not_taken_for_a_call(label: str) -> 
 )
 def test_a_value_full_of_signs_is_not_left_whole(label: str, value: str) -> None:
     assert value not in secret_redactor.redact_secrets(f"use {label}{value}\n")
+
+
+@pytest.mark.parametrize("field", ["token", "api_key", "client_secret"])
+@pytest.mark.parametrize(
+    "value", ["x9[K;m2(b)<w|f}4", "h{d],n7(e>R|s)k3", "k7[a;B2,c|d<E5]"]
+)
+def test_a_parsed_value_full_of_signs_is_masked(field: str, value: str) -> None:
+    masked = secret_redactor.mask_secret_values({field: value})
+    assert masked == {field: "***REDACTED***"}
+
+
+def test_few_random_parsed_values_stay_whole() -> None:
+    signs = "".join(c for c in string.punctuation if c not in "'\"`\\")
+    chars = string.ascii_letters + string.digits + signs
+    pick = random.Random(7)
+    values = ["".join(pick.choices(chars, k=16)) for _ in range(1000)]
+    whole = [
+        v
+        for v in values
+        if secret_redactor.mask_secret_values({"api_key": v}) == {"api_key": v}
+    ]
+    assert len(whole) <= 40
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "get_token(a,b=1)[0]",
+        "dict[str,list[int]]",
+        "Callable[[str,int],bool]",
+        "os.environ[DB_KEY]",
+        "a=1&b=2&c=3",
+        "step2,step3,step4",
+    ],
+)
+def test_a_parsed_call_type_or_list_stays_readable(value: str) -> None:
+    assert secret_redactor.mask_secret_values({"token": value}) == {"token": value}

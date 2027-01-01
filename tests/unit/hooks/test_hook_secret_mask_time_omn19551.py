@@ -150,3 +150,19 @@ def test_a_short_row_of_one_piece_takes_no_time(unit: str, label: str) -> None:
     start = time.process_time()
     mask.secret_redactor.redact_secrets(text)
     assert time.process_time() - start < 0.5
+
+
+def test_a_name_with_many_label_words_costs_no_more_than_one() -> None:
+    """Each label word of one name must not read the value again."""
+
+    def cost(words: int) -> float:
+        block = "token" * words + ":aab"
+        text = (block * (100_000 // len(block) + 1))[:100_000]
+        spent = []
+        for _ in range(3):
+            start = time.process_time()
+            mask.secret_redactor.redact_secrets(text)
+            spent.append(time.process_time() - start)
+        return min(spent)
+
+    assert cost(11) < 2 * cost(1)

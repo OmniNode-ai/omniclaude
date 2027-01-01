@@ -887,7 +887,9 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # for a call or the end of a value. It stands last: it only sees what they left.
     (
         re.compile(
-            r"("
+            # The name is kept once found: several label words in one name must not read
+            # the value again for each of them.
+            r"((?=(?P<name>"
             + _NAME
             + r"(?:"
             + _PHRASE_ROOT
@@ -896,7 +898,7 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             + r")"
             + _LABEL_END
             + _SEP
-            + r"(?:"
+            + r"))(?P=name)(?:"
             + _QUOTE
             + r")?"
             + _SCHEME
