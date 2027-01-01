@@ -30,7 +30,3 @@
 - `pre_tool_use_authorization_shim.sh` — Edit/Write authorization
 - `pre_tool_use_pipeline_gate.sh` — Pipeline gate for Edit/Write/Bash
 - `pre_tool_use_bash_guard.sh` — Bash command safety
-- `pre_tool_use_prepush_validator.sh` — Pre-push validation
-- `pre_tool_use_poly_enforcer.sh` — Task/Agent polymorphic enforcement
-- `pre_tool_use_context_scope_auditor.sh` — Context budget auditing
-- `pre_tool_use_dod_completion_guard.sh` — Linear DoD guard

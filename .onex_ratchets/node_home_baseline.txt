@@ -148,5 +148,4 @@ src/omniclaude/nodes/node_skill_writing_skills_orchestrator
 src/omniclaude/nodes/node_ticket_compiler
 src/omniclaude/nodes/node_ticketing_effect
 src/omniclaude/nodes/node_transcript_usage_read_effect
-src/omniclaude/nodes/node_transition_selector_effect
 src/omniclaude/nodes/node_validate_skills_compute

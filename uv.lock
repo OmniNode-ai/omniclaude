@@ -10,7 +10,7 @@ resolution-markers = [
 
 [manifest]
 overrides = [
-    { name = "omnibase-core", git = "https://github.com/OmniNode-ai/omnibase_core.git?tag=dev-20261210041739-9c142914ed5d" },
+    { name = "omnibase-core", git = "https://github.com/OmniNode-ai/omnibase_core.git?tag=dev-20270101055520-887e04ec1696" },
     { name = "omnibase-infra", specifier = ">=0.38.105,<0.39.0" },
     { name = "omnibase-spi", specifier = ">=0.23.1,<0.24.0" },
     { name = "omnimarket", git = "https://github.com/OmniNode-ai/omnimarket.git?tag=dev-20261224184312-76b6c2102b95" },
@@ -1735,8 +1735,8 @@ wheels = [
 
 [[package]]
 name = "omnibase-core"
-version = "0.47.92.dev1+g9c142914"
-source = { git = "https://github.com/OmniNode-ai/omnibase_core.git?tag=dev-20261210041739-9c142914ed5d#9c142914ed5d490e8b7b8f92a1221ab4128278a3" }
+version = "0.47.104.dev2+g887e04ec"
+source = { git = "https://github.com/OmniNode-ai/omnibase_core.git?tag=dev-20270101055520-887e04ec1696#887e04ec1696928d76876607b0a87ae51033a92a" }
 dependencies = [
     { name = "blake3" },
     { name = "click" },
@@ -1965,7 +1965,7 @@ requires-dist = [
     { name = "discord-py", marker = "extra == 'discord'", specifier = ">=2.3.0,<3.0.0" },
     { name = "discord-py", marker = "extra == 'full'", specifier = ">=2.3.0,<3.0.0" },
     { name = "httpx", specifier = ">=0.27.0" },
-    { name = "omnibase-core", git = "https://github.com/OmniNode-ai/omnibase_core.git?tag=dev-20261210041739-9c142914ed5d" },
+    { name = "omnibase-core", git = "https://github.com/OmniNode-ai/omnibase_core.git?tag=dev-20270101055520-887e04ec1696" },
     { name = "omnibase-infra", specifier = ">=0.38.29,<0.39.0" },
     { name = "omnibase-spi", specifier = ">=0.23.1,<0.24.0" },
     { name = "omnimarket", git = "https://github.com/OmniNode-ai/omnimarket.git?tag=dev-20261224184312-76b6c2102b95" },

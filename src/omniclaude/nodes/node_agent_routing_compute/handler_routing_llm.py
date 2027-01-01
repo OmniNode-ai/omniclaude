@@ -27,9 +27,10 @@ import logging
 import re
 from uuid import UUID
 
-import httpx
+from omnibase_infra.errors import RuntimeHostError
 
 from omniclaude.enums.enum_llm_parse_status import EnumLlmParseStatus
+from omniclaude.handlers.delegated_model_call import delegated_chat
 from omniclaude.models.model_llm_parse_result import ModelLlmParseResult
 from omniclaude.nodes.node_agent_routing_compute._internal import (
     ConfidenceScorer,
@@ -424,27 +425,20 @@ class HandlerRoutingLlm:
         """
         routing_prompt = _build_routing_prompt(candidates, prompt)
 
-        payload = {
-            "model": self._model_name,
-            "messages": [{"role": "user", "content": routing_prompt}],
-            "temperature": _LLM_TEMPERATURE,
-            "max_tokens": _LLM_MAX_TOKENS,
-            "chat_template_kwargs": {
-                "enable_thinking": False
-            },  # Qwen3: suppress <think> blocks
-        }
-
         try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
-                response = await client.post(
-                    f"{self._llm_url}/v1/chat/completions",
-                    json=payload,
-                )
-                response.raise_for_status()
-                data = response.json()
-            raw_text: str = data["choices"][0]["message"]["content"]
-        except httpx.HTTPError as exc:
-            # Timeout, connection and HTTP-status failures: no reply was read.
+            response = await delegated_chat(
+                endpoint_url=f"{self._llm_url}/v1/chat/completions",
+                model=self._model_name,
+                prompt=routing_prompt,
+                temperature=_LLM_TEMPERATURE,
+                max_tokens=_LLM_MAX_TOKENS,
+                # Qwen3: suppress <think> blocks
+                extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+                timeout_seconds=self._timeout,
+            )
+        # Boundary: the effect's typed errors, its configuration refusals and the
+        # budget running out all mean no reply was read.
+        except (RuntimeHostError, RuntimeError, ValueError, OSError) as exc:
             logger.warning(
                 "LLM routing call failed: %s %s (correlation_id=%s)",
                 type(exc).__name__,
@@ -452,18 +446,16 @@ class HandlerRoutingLlm:
                 correlation_id,
             )
             return _Selection.unavailable(f"{type(exc).__name__}: {exc}"), 0, 0, 0
-        except (ValueError, LookupError, TypeError) as exc:
-            logger.warning(
-                "LLM routing response parse error: %r (correlation_id=%s)",
-                exc,
-                correlation_id,
-            )
-            return _Selection.unparsable("", f"unusable body: {exc!r}"), 0, 0, 0
 
-        # Extract token usage from the vLLM response; default to 0 when absent.
-        _usage = data.get("usage", {})
-        prompt_tokens: int = int(_usage.get("prompt_tokens", 0))
-        completion_tokens: int = int(_usage.get("completion_tokens", 0))
+        raw_text = response.generated_text
+        if raw_text is None:
+            logger.warning(
+                "LLM routing response had no text (correlation_id=%s)", correlation_id
+            )
+            return _Selection.unparsable("", "unusable body: no text"), 0, 0, 0
+
+        prompt_tokens: int = response.usage.tokens_input
+        completion_tokens: int = response.usage.tokens_output
         total_tokens: int = prompt_tokens + completion_tokens
 
         selected = _parse_agent_from_response(raw_text, agent_names)

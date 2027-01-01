@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+schema_version: "1.0.0"
+ticket_id: OMN-28915
+title: "The queue unstick tick and the post-merge hook run no model command"
+summary: >
+  The queue unstick tick drops its model command and records the escalation with the shared friction
+  recorder. The post-merge hook script, which the repository installs nowhere, is removed.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+  - AC1
+  - AC2
+requirements:
+  - id: "req-omn28915-no-model-command"
+    statement: "Neither script runs a model command outside delegation, and the slice is read on a lab host."
+    acceptance:
+      - id: AC1
+        statement: 'AC1: isolated: neither scripts/cron-unstick-queue.sh nor scripts/git-hooks/post-merge runs a model command outside delegation at the head of omniclaude#3509 -- falsifier: a direct model command line in either script at the head'
+      - id: AC2
+        statement: 'AC2: integrated: on a lab host at the resulting commit or reading, the pytest of this slice is run and its output is read back -- falsifier: pytest on the lab host fails, or no lab run row names the commit'
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn28915-no-model-command
+    description: "The tick script has no model command line, the post-merge script is absent, and the tick records an escalation."
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac:
+      - AC1
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/unit/test_unstick_and_post_merge_no_model_omn28915.py -q --no-cov"
+        cwd: "."
+  - id: dod-omn28915-lab-reading
+    description: "Runs the slice test on a lab host at the pushed revision; only the local Done gate can reach the lab runner."
+    source: manual
+    execution_scope: local_done_gate
+    binds_ac:
+      - AC2
+    checks:
+      - check_type: command
+        check_value: >-
+          env PYTHONDONTWRITEBYTECODE=1 onex lab-work run --repo OmniNode-ai/omniclaude --sha "$(git rev-parse HEAD)"
+          --lane dod-lab-reading-28915 --kind test -- env PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest
+          tests/unit/test_unstick_and_post_merge_no_model_omn28915.py -q --no-cov
+        cwd: "."

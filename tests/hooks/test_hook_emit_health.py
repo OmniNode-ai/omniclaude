@@ -388,7 +388,7 @@ class TestTheLegacyEmitPathIsGone:
         """The removal must not have taken a delivery path with it.
 
         This is the half that makes the removal safe rather than merely tidy:
-        all twelve classes plus dod.guard.fired reach the broker through the
+        all twelve classes reach the broker through the
         journal, and none of them lost its only caller.
         """
         expected = {
@@ -396,7 +396,6 @@ class TestTheLegacyEmitPathIsGone:
             "session.ended",
             "tool.executed",
             "prompt.submitted",
-            "dod.guard.fired",
             "skill.started",
             "skill.completed",
             "response.stopped",

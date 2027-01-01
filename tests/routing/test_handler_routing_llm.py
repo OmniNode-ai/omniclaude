@@ -28,6 +28,7 @@ from omniclaude.nodes.node_agent_routing_compute.models import (
     ModelRoutingCandidate,
     ModelRoutingRequest,
 )
+from tests.delegated_chat_fake import chat_over
 
 # ---------------------------------------------------------------------------
 # Helpers shared by multiple test classes
@@ -399,13 +400,13 @@ class TestHandlerRoutingLlm:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.post = AsyncMock(
+        mock_client.reply = AsyncMock(
             side_effect=httpx.ConnectError("connection refused")
         )
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             selected, pt, ct, tt = await handler._ask_llm(
                 candidates=candidates,
@@ -432,11 +433,11 @@ class TestHandlerRoutingLlm:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.post = AsyncMock(side_effect=httpx.TimeoutException("timed out"))
+        mock_client.reply = AsyncMock(side_effect=httpx.TimeoutException("timed out"))
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             selected, pt, ct, tt = await handler._ask_llm(
                 candidates=candidates,
@@ -472,11 +473,11 @@ class TestHandlerRoutingLlm:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.post = AsyncMock(return_value=mock_response)
+        mock_client.reply = AsyncMock(return_value=mock_response)
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             selected, pt, ct, tt = await handler._ask_llm(
                 candidates=candidates,
@@ -509,11 +510,11 @@ class TestHandlerRoutingLlm:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.post = AsyncMock(return_value=mock_response)
+        mock_client.reply = AsyncMock(return_value=mock_response)
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             selected, pt, ct, tt = await handler._ask_llm(
                 candidates=candidates,
@@ -546,11 +547,11 @@ class TestHandlerRoutingLlm:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.post = AsyncMock(return_value=mock_response)
+        mock_client.reply = AsyncMock(return_value=mock_response)
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             selected, pt, ct, tt = await handler._ask_llm(
                 candidates=candidates,
@@ -659,11 +660,11 @@ class TestHandlerRoutingLlm:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.post = capture_post
+        mock_client.reply = capture_post
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             await handler._ask_llm(
                 candidates=candidates,
@@ -701,11 +702,11 @@ class TestHandlerRoutingLlm:
         mock_client = AsyncMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.post = capture_post
+        mock_client.reply = capture_post
 
         with patch(
-            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.httpx.AsyncClient",
-            return_value=mock_client,
+            "omniclaude.nodes.node_agent_routing_compute.handler_routing_llm.delegated_chat",
+            chat_over(mock_client),
         ):
             await handler._ask_llm(
                 candidates=candidates,

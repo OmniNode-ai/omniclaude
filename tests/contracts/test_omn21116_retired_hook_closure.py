@@ -64,8 +64,9 @@ def test_ac4_baseline_preserves_exact_two_file_deletion() -> None:
     # delegation prompt-classifier stub was deleted (OMN-22498), and the 13
     # unaccounted hook scripts were deleted (OMN-24588), and the retired
     # transcript archive script was deleted (OMN-21328), and the sweep start
-    # script was deleted (OMN-28704).
-    assert len(baseline.splitlines()) == 957 - 2 - 1 - 2 - 2 - 9 - 1 - 13 - 1 - 1
+    # script was deleted (OMN-28704), and the direct model call places and
+    # retired hooks were removed (OMN-28883, OMN-28915).
+    assert len(baseline.splitlines()) == 957 - 2 - 1 - 2 - 2 - 9 - 1 - 13 - 1 - 1 - 31
     for suffix in (".sh", "-probe.sh"):
         name = PATTERNS[1] + suffix
         assert not (ROOT / "plugins/onex/hooks/scripts" / name).exists()

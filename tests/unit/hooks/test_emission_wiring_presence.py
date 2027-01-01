@@ -157,12 +157,6 @@ class TestEmissionWiringPresence:
         source = _read_source("friction_observer_adapter.py")
         assert "emit_event(" in source
 
-    # -- shadow_validation.py ------------------------------------------------
-
-    def test_shadow_validation_has_emit_call(self) -> None:
-        source = _read_source("shadow_validation.py")
-        assert "emit_event(" in source
-
     # -- commit_intent_binder.py ---------------------------------------------
 
     def test_commit_intent_binder_has_emit_call(self) -> None:

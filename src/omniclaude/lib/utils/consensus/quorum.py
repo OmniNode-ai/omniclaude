@@ -22,6 +22,7 @@ from typing import Any
 import yaml
 
 from omniclaude.delegation.runner import canonical_bifrost_contract_path
+from omniclaude.handlers.delegated_model_call import delegated_chat
 from omniclaude.models.model_endpoint_defaults import ModelEndpointDefaults
 from omniclaude.models.model_llm_parse_result import ModelLlmParseResult
 
@@ -656,29 +657,18 @@ Provide your evaluation:"""
         """
         url = f"{model.resolve_endpoint()}/v1/chat/completions"
 
-        payload = {
-            "model": model.name,
-            "messages": [{"role": "user", "content": scoring_prompt}],
-            "max_tokens": 512,
-            "temperature": 0.1,
-        }
-
         try:
-            async with httpx.AsyncClient(timeout=model.timeout) as client:
-                headers = {}
-                if model.api_key:
-                    headers["Authorization"] = f"Bearer {model.api_key}"
-                response = await client.post(url, json=payload, headers=headers)
-                response.raise_for_status()
+            response = await delegated_chat(
+                endpoint_url=url,
+                model=model.name,
+                prompt=scoring_prompt,
+                max_tokens=512,
+                temperature=0.1,
+                api_key=model.api_key,
+                timeout_seconds=model.timeout,
+            )
 
-                result = response.json()
-                response_text = (
-                    result.get("choices", [{}])[0]
-                    .get("message", {})
-                    .get("content", "{}")
-                )
-
-                return (model, _read_score_reply(response_text))
+            return (model, _read_score_reply(response.generated_text or "{}"))
 
         except Exception as e:
             print(
@@ -703,32 +693,21 @@ Provide your evaluation:"""
         Returns:
             Tuple of (model, score_dict)
         """
-        url = f"{model.resolve_endpoint()}/models/{model.name}:generateContent"
-
-        headers = {"Content-Type": "application/json"}
-
-        if model.api_key:
-            headers["Authorization"] = f"Bearer {model.api_key}"
-
-        payload = {
-            "contents": [{"parts": [{"text": scoring_prompt}]}],
-            "generationConfig": {"temperature": 0.1, "topP": 0.8, "topK": 40},
-        }
+        # The provider's OpenAI-compatible surface; the inference effect speaks it.
+        url = f"{model.resolve_endpoint()}/openai/chat/completions"
 
         try:
-            async with httpx.AsyncClient(timeout=model.timeout) as client:
-                response = await client.post(url, json=payload, headers=headers)
-                response.raise_for_status()
+            response = await delegated_chat(
+                endpoint_url=url,
+                model=model.name,
+                prompt=scoring_prompt,
+                temperature=0.1,
+                top_p=0.8,
+                api_key=model.api_key,
+                timeout_seconds=model.timeout,
+            )
 
-                result = response.json()
-                response_text = (
-                    result.get("candidates", [{}])[0]
-                    .get("content", {})
-                    .get("parts", [{}])[0]
-                    .get("text", "{}")
-                )
-
-                return (model, _read_score_reply(response_text))
+            return (model, _read_score_reply(response.generated_text or "{}"))
 
         except Exception as e:
             print(f"Error scoring with Gemini {model.name}: {e}", file=sys.stderr)
@@ -759,37 +738,20 @@ Provide your evaluation:"""
             )
         url = f"{model.resolve_endpoint()}/chat/completions"
 
-        payload = {
-            "model": model.name,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": "You are an expert code reviewer evaluating naming convention corrections. Respond in JSON format.",
-                },
-                {"role": "user", "content": scoring_prompt},
-            ],
-            "temperature": 0.3,
-            "max_tokens": 500,
-        }
-
-        headers = {}
-        if model.api_key:
-            headers["Authorization"] = f"Bearer {model.api_key}"
-
         try:
-            async with httpx.AsyncClient(timeout=model.timeout) as client:
-                response = await client.post(url, json=payload, headers=headers)
-                response.raise_for_status()
+            response = await delegated_chat(
+                endpoint_url=url,
+                model=model.name,
+                prompt=scoring_prompt,
+                system_prompt="You are an expert code reviewer evaluating naming convention corrections. Respond in JSON format.",
+                temperature=0.3,
+                max_tokens=500,
+                api_key=model.api_key,
+                timeout_seconds=model.timeout,
+            )
 
-                result = response.json()
-                response_text = (
-                    result.get("choices", [{}])[0]
-                    .get("message", {})
-                    .get("content", "{}")
-                )
-
-                # Parse JSON response - handle markdown code blocks
-                return (model, _read_score_reply(response_text))
+            # Parse JSON response - handle markdown code blocks
+            return (model, _read_score_reply(response.generated_text or "{}"))
 
         except Exception as e:
             print(f"Error scoring with OpenAI {model.name}: {e}", file=sys.stderr)

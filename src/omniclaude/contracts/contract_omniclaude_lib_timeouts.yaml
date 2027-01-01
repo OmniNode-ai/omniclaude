@@ -40,11 +40,19 @@ lib:
   demo_wait_seconds: 1.5
   # Quirk signal extractor worker shutdown wait.
   quirk_worker_stop_seconds: 5.0
-  # Verification: local verifier model call and mechanical check subprocess.
-  local_verifier_seconds: 30.0
   self_check_seconds: 120
   # Standalone inbox: file and lock lifetime.
   standalone_inbox_ttl_seconds: 7200
   # Linear effect lane repo evidence: scm write node call and git read.
   lane_evidence_scm_seconds: 90
   lane_evidence_git_seconds: 30
+
+  # Code context: one embedding request.
+  embedding_seconds: 30.0
+  # vLLM inference backend: one chat completion.
+  vllm_chat_seconds: 120.0
+
+  # Queue unstick tick (scripts/cron-unstick-queue.sh): runner bound and the
+  # age at which a lock left by an earlier tick is stale.
+  unstick_tick_seconds: 300
+  unstick_lock_stale_seconds: 600

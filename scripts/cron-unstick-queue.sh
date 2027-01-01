@@ -7,8 +7,8 @@
 # Invokes scripts/lib/run-unstick-queue.py which probes each repo's merge queue,
 # classifies the head PR via queue_stall_classifier, and performs
 # dequeue+re-enqueue for PRs stuck AWAITING_CHECKS with an orphaned third-party
-# check-run. Escalations (same PR unstuck >=3 times in 1h) emit a friction event
-# via /onex:record_friction instead of continuing to auto-heal.
+# check-run. Escalations (same PR unstuck >=3 times in 1h) are recorded as
+# a friction event instead of continuing to auto-heal.
 #
 # Usage:
 #   ./scripts/cron-unstick-queue.sh                   # live run
@@ -26,7 +26,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ONEX_REGISTRY_ROOT="${ONEX_REGISTRY_ROOT:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
-PHASE_TIMEOUT=300
+read -r PHASE_TIMEOUT LOCK_TIMEOUT < <(awk '$1 ~ /^unstick_(tick|lock_stale)_seconds:$/ { printf "%s ", $2 }' "${SCRIPT_DIR}/../src/omniclaude/contracts/contract_omniclaude_lib_timeouts.yaml") || true
+: "${PHASE_TIMEOUT:?unstick_tick_seconds missing}" "${LOCK_TIMEOUT:?unstick_lock_stale_seconds missing}"
 RUN_ID="unstick-queue-$(date -u +"%Y-%m-%dT%H-%M-%SZ")"
 
 DRY_RUN=false
@@ -72,7 +73,6 @@ preflight
 mkdir -p "${STATE_DIR}" "${LOG_DIR}"
 
 LOCK_DIR="${STATE_DIR}/cron-unstick-queue.lock.d"
-LOCK_TIMEOUT=600
 
 if ! mkdir "${LOCK_DIR}" 2>/dev/null; then
   lock_time=$(stat -f %m "${LOCK_DIR}" 2>/dev/null || stat -c %Y "${LOCK_DIR}" 2>/dev/null || echo 0)
@@ -145,26 +145,18 @@ fi
 SUMMARY="$(tail -n 1 "${OUTPUT_FILE}" 2>/dev/null || echo '{}')"
 log "summary: ${SUMMARY}"
 
-# Surface ESCALATE verdicts as friction events. Fail-open: best-effort.
-# The runner prints one JSON per repo; we look for "action":"escalate".
-ESCALATIONS="$(grep '"action": "escalate"' "${OUTPUT_FILE}" 2>/dev/null || true)"
-if [[ -n "${ESCALATIONS}" ]] && [[ "${DRY_RUN}" != "true" ]]; then
-  while IFS= read -r line; do
-    repo="$(echo "${line}" | python3 -c 'import json,sys; print(json.loads(sys.stdin.read()).get("repo",""))' 2>/dev/null || echo "")"
-    pr="$(echo "${line}" | python3 -c 'import json,sys; print(json.loads(sys.stdin.read()).get("head_pr",""))' 2>/dev/null || echo "")"
-    if [[ -z "${repo}" ]] || [[ -z "${pr}" ]]; then
-      continue
-    fi
-    log "ESCALATE: ${repo}#${pr} — emitting friction"
-    # Best-effort: if claude CLI present, call record_friction; else log only.
-    if command -v claude &>/dev/null; then
-      claude -p "/onex:record_friction --skill unstick_queue --surface queue_stall/${repo}#${pr} --severity high --description 'repeat-offender merge queue stall (>=3 unsticks in 1h, ticket OMN-9065)'" \
-        --print \
-        --allowedTools "Bash,Read,Write" \
-        >> "${LOG_DIR}/${RUN_ID}.log" 2>&1 || \
-        log "WARN: record_friction call failed for ${repo}#${pr}"
-    fi
-  done <<< "${ESCALATIONS}"
+# Record the runner's "escalate" verdicts with the shared friction recorder.
+if [[ "${DRY_RUN}" != "true" ]] && grep -q '"action": "escalate"' "${OUTPUT_FILE}"; then
+  PYTHONPATH="${SCRIPT_DIR}/.." uv run --project "${ONEX_REGISTRY_ROOT}/omniclaude" python -c '
+import json, sys
+from datetime import UTC, datetime
+from plugins.onex.skills._shared.friction_recorder import FrictionEvent, FrictionSeverity, record_friction
+for row in (json.loads(line) for line in open(sys.argv[1]) if "escalate" in line):
+    if row.get("action") == "escalate":
+        record_friction(FrictionEvent(skill="unstick_queue", surface="queue_stall/{repo}#{head_pr}".format(**row),
+            severity=FrictionSeverity.HIGH, description="repeat-offender merge queue stall (>=3 unsticks in 1h, ticket OMN-9065)",
+            context_ticket_id=None, session_id="", timestamp=datetime.now(UTC)))
+' "${OUTPUT_FILE}" 2>> "${LOG_DIR}/${RUN_ID}.log" || log "WARN: friction record failed"
 fi
 
 log "=== unstick-queue tick ${RUN_ID} complete ==="

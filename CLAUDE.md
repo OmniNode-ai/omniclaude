@@ -118,9 +118,8 @@ are the disabled-by-default trio, and bit-governance rule 7 forbids ordinal 63
 outright (it is the sign bit of a signed 64-bit integer), so a new bit is a cross-repo release
 chain plus an architecture review. This is the same constraint and the same resolution
 `pre_tool_use_pr_ownership_guard.sh` recorded for `BASH_GUARD`; the borrowed bit's contract
-description is "Validates dispatch envelope before any `Agent()` call is made", and its own
-script (`pre_tool_use_agent_dispatch_gate.sh`) is unregistered under the OMN-13244 baseline, so
-nothing else is gated by it.
+description is "Validates dispatch envelope before any `Agent()` call is made", and the script
+that first used it is removed, so nothing else is gated by it.
 
 **What the parser guarantees (OMN-17499 follow-up).** The scan is structural, and the first
 shipped revision's stated residual — "a regex literal the scanner does not tokenise ... yields an

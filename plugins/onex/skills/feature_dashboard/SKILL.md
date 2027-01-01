@@ -49,10 +49,10 @@ ticket: OMN-3503
 ## Overview
 
 ```
-POST-MERGE                 EPIC CLOSED               ON-DEMAND
-git hook (gated)           Linear relay              any caller
-    |  --mode=audit             |  --mode=ticketize        |
-    +---------------------------+--------------------------+
+        EPIC CLOSED               ON-DEMAND
+        Linear relay              any caller
+            |  --mode=ticketize        |
+            +---------------------------+
                                 |
                onex.cmd.omniclaude.feature-dashboard.v1
                                 |
@@ -76,8 +76,7 @@ git hook (gated)           Linear relay              any caller
 
 **Trigger assignment:**
 
-- Post-merge hook: `--mode=audit` (always writes stable.json; no Linear tools allowed)
-- Linear relay: `--mode=ticketize` (reads existing stable.json; assumes recent audit ran on merge)
+- Linear relay: `--mode=ticketize` (reads existing stable.json; assumes a recent audit ran)
 - On-demand callers choose explicitly
 
 ## Discovery Rule
