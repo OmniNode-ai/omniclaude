@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+schema_version: "1.0.0"
+ticket_id: OMN-21989
+title: "Dev runtime mutation guard refuses read-only docker calls (compose up --dry-run, docker events)"
+summary: >
+  The guard change is in omnimarket (node_dev_runtime_mutation_guard_effect, omnimarket#4855) and the lab-host
+  interpreter fix is OMN-22405. This change adds the hook-level regression tests: the recorded read-only calls,
+  copied from the omnimarket fixture, go through pre_tool_use_bash_guards.sh on a plugin host and a lab host.
+delivers: [AC1, AC2, AC3]
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+  - id: req-omn21989-readonly
+    statement: Read-only docker calls pass the dev runtime mutation guard and mutating calls stay refused.
+    acceptance:
+      - id: AC1
+        statement: "AC1: docker events, ps, inspect, logs, and docker compose config or up with --dry-run, aimed at the omnibase-infra project locally or over ssh, are classified non-mutating and never refused or reported could-not-judge -- falsifier: uv run pytest tests/unit/nodes/node_dev_runtime_mutation_guard_effect -k readonly_allow in omnimarket, failing on origin/dev before the fix"
+      - id: AC2
+        statement: "AC2: every mutating verb (up without --dry-run, down, rm, restart, stop, kill, start, create) aimed at omnibase-infra stays refused without a grant -- falsifier: uv run pytest tests/unit/nodes/node_dev_runtime_mutation_guard_effect -k refuse"
+      - id: AC3
+        statement: "AC3: a regression test built from the recorded refused calls (fixture path in the PR) fails on the unfixed guard and passes on the fix, and the hook-level test covers the same calls -- falsifier: uv run pytest tests/hooks/test_dev_runtime_mutation_guard_hook.py in omniclaude"
+evidence_requirements:
+  - kind: tests
+    description: "The dev runtime mutation hook tests pass"
+    command: "uv run pytest tests/hooks/test_dev_runtime_mutation_guard_hook.py -q --no-cov"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn21989-ac1-readonly
+    binds_ac: [AC1]
+    description: Each recorded read-only call is judged by the node and passes on a plugin host and a lab host, with a protected restart still refused.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_dev_runtime_mutation_guard_hook.py -k recorded_read_only_call_passes -q --no-cov"
+  - id: dod-omn21989-ac2-refuse
+    binds_ac: [AC2]
+    description: Each mutating verb, local and over ssh, and each recorded dry-run call without its flag, is refused without a grant.
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_dev_runtime_mutation_guard_hook.py -k 'mutating_verb_stays_refused or without_the_flag' -q --no-cov"
+  - id: dod-omn21989-ac3-hook
+    binds_ac: [AC3]
+    description: The hook-level test file covers the recorded calls (tests/hooks/fixtures/dev_runtime_recorded_refused_calls.json).
+    source: manual
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_dev_runtime_mutation_guard_hook.py -q --no-cov"
