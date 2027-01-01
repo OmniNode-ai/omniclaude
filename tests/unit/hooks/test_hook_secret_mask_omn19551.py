@@ -1032,7 +1032,7 @@ _ORDINARY["signs"] = (
 #: Names in code and paths hold capitals too, but no random mix.
 _ORDINARY["camel_names"] = (
     "the token is OmniNodeTokenRotationModel, the api key is ApiKeyCredentialProvider\n"
-    "the token is AwsKeyStore; auth = ***REDACTED*** token: /Users/Ab/Cd/README\n"
+    "the token is AwsKeyStore; auth = ***REDACTED*** token: /Opt/Ab/Cd/README\n"
 )
 
 #: Beside the forms of the second review: the same shapes with no key in them.
