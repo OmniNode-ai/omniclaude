@@ -128,7 +128,7 @@ if ! TOOL_NAME=$(echo "$TOOL_INFO" | jq -er '.tool_name // empty' 2>/dev/null); 
     # payload cannot strand any other tool. An unverifiable dispatch is
     # refused, never assumed clean.
     _block "unparseable hook JSON" \
-        "BLOCKED: the PreToolUse payload for this dispatch is not readable JSON, so the background agent's model cannot be verified (OMN-17499). An unverifiable dispatch is refused, never assumed clean. To disable this guard: onex hooks disable PRE_TOOL_AGENT_DISPATCH_GATE"
+        "BLOCKED (payload_chars=${#TOOL_INFO}): the PreToolUse payload for this dispatch is not readable JSON, so the background agent's model cannot be verified (OMN-17499). An unverifiable dispatch is refused, never assumed clean. To disable this guard: onex hooks disable PRE_TOOL_AGENT_DISPATCH_GATE"
 fi
 
 if [[ "$TOOL_NAME" != "Workflow" && "$TOOL_NAME" != "Agent" ]]; then
@@ -176,7 +176,7 @@ _resolve_python() {
 
 if ! GUARD_PYTHON="$(_resolve_python)"; then
     _block "no python interpreter" \
-        "BLOCKED: no Python interpreter could be resolved to run the OMN-17499 background-agent model guard, so this dispatch's model cannot be verified. Repair the plugin install, or disable the guard deliberately: onex hooks disable PRE_TOOL_AGENT_DISPATCH_GATE"
+        "BLOCKED: no Python interpreter could be resolved (guard=${GUARD_PY}) to run the OMN-17499 background-agent model guard, so this dispatch's model cannot be verified. Repair the plugin install, or disable the guard deliberately: onex hooks disable PRE_TOOL_AGENT_DISPATCH_GATE"
 fi
 
 set +e

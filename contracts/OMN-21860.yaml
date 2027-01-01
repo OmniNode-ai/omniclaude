@@ -23,6 +23,8 @@ requirements:
         statement: "AC1: each of defects D1 to D4 of OMN-17005 is re-read against omniclaude origin/dev and the PR states per defect whether it still holds -- falsifier: grep the PR body for D1, D2, D3 and D4 each with a held or fixed verdict"
       - id: AC3
         statement: "AC3: the gate code and its policy are unchanged in the diff -- falsifier: git diff origin/dev --stat -- plugins/onex/hooks/lib/hook_inventory.py shows no lines"
+      - id: AC2a
+        statement: "AC2a: the hook-inventory gate passes on omniclaude dev with each disabled dispatch-claim entry carrying an unlapsed review_by, a concrete reason and OMN-17005 -- falsifier: `uv run pytest tests/hooks/test_hook_inventory.py -q` in omniclaude reports DISABLE_REVIEW_LAPSED or a missing field"
 evidence_requirements:
   - kind: tests
     description: "The hook-inventory tests pass, including the per-defect verdict tests."
@@ -47,4 +49,13 @@ dod_evidence:
     checks:
       - check_type: command
         check_value: "bash -o pipefail -c 'test -z \"$(git diff origin/dev --stat -- plugins/onex/hooks/lib/hook_inventory.py)\" && grep -q \"OMN-17005 verdicts, re-read against origin/dev on 2026-12-23\" plugins/onex/hooks/contracts/hook_inventory.yaml'"
+        cwd: "${OMNI_HOME}/omniclaude"
+  - id: dod-omn21860-ac2a
+    description: "The hook-inventory tests pass with each disabled dispatch-claim entry carrying an unlapsed review_by, a reason and OMN-17005."
+    source: manual
+    binds_ac:
+      - AC2a
+    checks:
+      - check_type: test_passes
+        check_value: "uv run pytest tests/hooks/test_hook_inventory.py -q --no-cov"
         cwd: "${OMNI_HOME}/omniclaude"

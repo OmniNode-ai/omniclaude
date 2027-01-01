@@ -113,7 +113,10 @@ def _has_variable_component(argument):
     )
 
 
-def _refusal_calls(line: str) -> list[str]:
+def _refusal_calls(
+    line: str, name: str = "hook_record_refusal", position: int = 2
+) -> list[str]:
+    """Argument ``position`` of every call of ``name`` on one logical line."""
     segments: list[str] = []
     current: list[str] = []
     in_single = False
@@ -156,19 +159,19 @@ def _refusal_calls(line: str) -> list[str]:
 
     calls: list[str] = []
     for segment in segments:
-        stripped = segment.strip()
-        if not re.match(r"hook_record_refusal(?=\s|\(|$)", stripped):
+        stripped = re.sub(r"^\s*(?:(?:then|else|do)\s+)+", "", segment).strip()
+        if not re.match(rf"{name}(?=\s|\(|$)", stripped):
             continue
-        if re.match(r"hook_record_refusal\s*\(\)", stripped):
+        if re.match(rf"{name}\s*\(\)", stripped):
             continue
         try:
-            args = shlex.split(segment, comments=True, posix=False)
+            args = shlex.split(stripped, comments=True, posix=False)
         except ValueError:
             calls.append("")
             continue
-        if not args or args[0] != "hook_record_refusal":
+        if not args or args[0] != name:
             continue
-        calls.append(args[2] if len(args) >= 3 else "")
+        calls.append(args[position] if len(args) > position else "")
     return calls
 
 
@@ -187,17 +190,80 @@ def test_refusal_detail_not_constant_parser(argument, dynamic):
     assert _has_variable_component(argument) is dynamic
 
 
+def _logical_lines(text: str) -> list[tuple[int, str]]:
+    """Physical lines joined across trailing backslashes, numbered by the first."""
+    lines: list[tuple[int, str]] = []
+    start, pending = 0, ""
+    for number, line in enumerate(text.splitlines(), 1):
+        start = start or number
+        if line.endswith("\\") and not line.lstrip().startswith("#"):
+            pending += line[:-1]
+            continue
+        lines.append((start, pending + line))
+        start, pending = 0, ""
+    if pending:
+        lines.append((start, pending))
+    return lines
+
+
+def _forwarding_wrappers(text: str) -> dict[str, int]:
+    """Functions that hand one of their own arguments to the recorder as detail."""
+    wrappers: dict[str, int] = {}
+    for match in re.finditer(r"^(\w+)\(\)\s*\{\n(.*?)^\}", text, re.M | re.S):
+        name, body = match.groups()
+        local = dict(re.findall(r"\blocal\s+(\w+)=\"\$\{?([1-9])", body))
+        for _, line in _logical_lines(body):
+            for detail in _refusal_calls(line):
+                direct = re.match(r"\"\$\{?([1-9])", detail)
+                named = re.fullmatch(r"\"\$\{?(\w+)\}?\"", detail)
+                if direct:
+                    wrappers[name] = int(direct.group(1))
+                elif named and named.group(1) in local:
+                    wrappers[name] = int(local[named.group(1)])
+    return wrappers
+
+
+def _constant_details(text: str) -> list[int]:
+    """Line numbers where the recorder is reached with a constant detail."""
+    targets = {"hook_record_refusal": 2, **_forwarding_wrappers(text)}
+    return [
+        number
+        for number, line in _logical_lines(text)
+        for name, position in targets.items()
+        for detail in _refusal_calls(line, name, position)
+        if not _has_variable_component(detail)
+    ]
+
+
 def test_refusal_detail_not_constant():
     failures = []
-    for path in HOOKS.rglob("*.sh"):
-        for line_no, line in enumerate(path.read_text().splitlines(), 1):
-            for detail in _refusal_calls(line):
-                if not _has_variable_component(detail):
-                    failures.append(f"{path.name}:{line_no}")
+    wrapped = 0
+    for path in sorted(HOOKS.rglob("*.sh")):
+        text = path.read_text()
+        wrapped += bool(_forwarding_wrappers(text))
+        failures += [f"{path.name}:{number}" for number in _constant_details(text)]
     assert not failures, failures
+    # A parser that stops finding the wrappers would pass on nothing.
+    assert wrapped >= 11, wrapped
     assert (
         "uv run pytest tests/hooks/" in (ROOT / ".github/workflows/ci.yml").read_text()
     )
+
+
+@pytest.mark.parametrize(
+    "wrapper",
+    [
+        '_block() {\n    hook_record_refusal "$1" "$2" || true\n}\n',
+        '_stop() {\n    local why="$2"\n    hook_record_refusal "x" "$why"\n}\n',
+        '_rec() {\n    hook_record_refusal "$2" "${2%%x*}"\n}\n',
+    ],
+)
+def test_refusal_detail_not_constant_follows_wrappers(wrapper):
+    name = wrapper.partition("(")[0]
+    constant = f'{wrapper}{name} "reason" \\\n    "a constant detail"\n'
+    variable = f'{wrapper}{name} "reason" \\\n    "detail ${{PATH_X}}"\n'
+    assert _constant_details(constant), constant
+    assert not _constant_details(variable), variable
 
 
 def test_secret_leak_repeat_refusal_surfaces_pattern(tmp_path):

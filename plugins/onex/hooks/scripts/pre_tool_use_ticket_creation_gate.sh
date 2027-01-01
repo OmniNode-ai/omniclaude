@@ -175,7 +175,7 @@ if ! TOOL_NAME=$(echo "$TOOL_INFO" | jq -er '.tool_name // empty' 2>/dev/null); 
     # payload cannot strand any other tool. An unverifiable create is refused,
     # never assumed clean.
     _block "unparseable hook JSON" \
-        "BLOCKED: the PreToolUse payload for this Linear write is not readable JSON, so the guard cannot tell whether it creates a ticket or updates one (OMN-17942). An unverifiable create is refused, never assumed clean. To disable this guard: onex hooks disable LINEAR_DONE_VERIFY"
+        "BLOCKED (payload_chars=${#TOOL_INFO}): the PreToolUse payload for this Linear write is not readable JSON, so the guard cannot tell whether it creates a ticket or updates one (OMN-17942). An unverifiable create is refused, never assumed clean. To disable this guard: onex hooks disable LINEAR_DONE_VERIFY"
 fi
 
 case "$TOOL_NAME" in
@@ -226,7 +226,7 @@ _resolve_python() {
 
 if ! GUARD_PYTHON="$(_resolve_python)"; then
     _block "no python interpreter" \
-        "BLOCKED: no Python interpreter could be resolved to run the OMN-17942 ticket-creation admission gate, so this issue create cannot be checked. Repair the plugin install, or disable the guard deliberately: onex hooks disable LINEAR_DONE_VERIFY"
+        "BLOCKED: no Python interpreter could be resolved (guard=${GUARD_PY}) to run the OMN-17942 ticket-creation admission gate, so this issue create cannot be checked. Repair the plugin install, or disable the guard deliberately: onex hooks disable LINEAR_DONE_VERIFY"
 fi
 
 set +e

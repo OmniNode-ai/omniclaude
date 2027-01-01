@@ -242,6 +242,12 @@ def test_shipped_wrapper_allows_read_only_tools(tool_name: str, tmp_path: Path) 
 
 
 @pytest.mark.unit
+def test_wrapper_documents_no_mode_condition() -> None:
+    """The wrapper forwards Python's verdict, so it must claim no mode gate."""
+    assert "enforce mode only" not in _WRAPPER.read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
 def test_wrapper_explicit_enforcement_controls(tmp_path: Path) -> None:
     """Exercise real Python verdicts through the absolute-path shell entrypoint."""
     plugin_root = tmp_path / "plugin"

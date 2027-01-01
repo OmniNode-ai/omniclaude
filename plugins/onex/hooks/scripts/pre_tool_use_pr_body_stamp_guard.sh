@@ -193,7 +193,7 @@ fi
 
 if ! TOOL_NAME=$(echo "$TOOL_INFO" | jq -er '.tool_name // empty' 2>/dev/null); then
     _block "unparseable hook JSON carrying body-replacement vocabulary" \
-        "BLOCKED: the PreToolUse payload for this Bash call names a pull-request body replacement but is not readable JSON, so the guard cannot tell whether it drops a change-control evidence line (OMN-18335). An unverifiable body replacement is refused, never assumed harmless. To disable this guard: onex hooks disable BRANCH_PROTECTION_GUARD"
+        "BLOCKED (payload_chars=${#TOOL_INFO}): the PreToolUse payload for this Bash call names a pull-request body replacement but is not readable JSON, so the guard cannot tell whether it drops a change-control evidence line (OMN-18335). An unverifiable body replacement is refused, never assumed harmless. To disable this guard: onex hooks disable BRANCH_PROTECTION_GUARD"
 fi
 
 if [[ "$TOOL_NAME" != "Bash" ]]; then
@@ -241,7 +241,7 @@ _resolve_python() {
 
 if ! GUARD_PYTHON="$(_resolve_python)"; then
     _block "no python interpreter" \
-        "BLOCKED: no Python interpreter could be resolved to run the OMN-18335 pull-request body stamp-preservation gate, so this command cannot be checked. Repair the plugin install, or disable the guard deliberately: onex hooks disable BRANCH_PROTECTION_GUARD"
+        "BLOCKED: no Python interpreter could be resolved (guard=${GUARD_PY}) to run the OMN-18335 pull-request body stamp-preservation gate, so this command cannot be checked. Repair the plugin install, or disable the guard deliberately: onex hooks disable BRANCH_PROTECTION_GUARD"
 fi
 
 # OMN-20118: the decision core runs through onex_guard_core, which runs it in its
