@@ -11,7 +11,7 @@ projection path. This gate reads the two registries the emit drainer publishes f
 than ``None``/``passthrough`` on any capture route. It parses source text only, so it
 needs no package import.
 
-The operator's yes of 2026-12-31 (group DM) changes that ruling for keys and passwords only
+The decision of 2026-12-31 changes that ruling for keys and passwords only
 (OMN-19551): they are masked on the machine, before the local queue. So the gate also reads
 ``append_event``, the one door to that queue, and refuses it when the mask is missing, comes
 after a queue write, or is joined by any other cut, hash or redaction.

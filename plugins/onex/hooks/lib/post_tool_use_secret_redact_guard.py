@@ -51,10 +51,8 @@ text". Concretely:
       (unmodified -- do not touch text we already proved clean).
     - Text extracted, scan completes, matches found: replace with the
       redacted text.
-    - Text extracted, the scan itself raises: replace with a withheld
-      placeholder, NEVER pass the raw text through. We cannot prove it is
-      clean, and unlike the SubagentStop guard there is no "block and ask
-      the agent to retry" option available at this hook point.
+    - Text extracted, the scan raises or cannot be loaded: NEVER pass it
+      through; a placeholder names the cause and the repair (OMN-19551).
 
 No artifact-store dependency (unlike ``skill_output_suppressor.py``): this
 guard masks specific matched substrings within the same string, in place --
@@ -69,10 +67,9 @@ from __future__ import annotations
 
 import json
 import sys
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
-
-from pydantic import BaseModel, ConfigDict
 
 
 class EnumRedactionDecision(StrEnum):
@@ -84,16 +81,15 @@ class EnumRedactionDecision(StrEnum):
     redacted_fail_safe = "redacted_fail_safe"
 
 
-class ModelRedactionEvaluation(BaseModel):
+@dataclass(frozen=True)
+class ModelRedactionEvaluation:
     """Result of evaluating one hook payload (pure decision, no I/O)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
     decision: EnumRedactionDecision
     redacted_count: int = 0
 
 
-_FAIL_SAFE_PLACEHOLDER = "[REDACTED: secret-scan error, output withheld]"
+_FAIL_SAFE_PLACEHOLDER = "[REDACTED: secret-scan error, output withheld. Cause: {}. Repair: install the plugin again]"
 
 
 def _extract_stdout_stderr(tool_response: object) -> tuple[str, str]:
@@ -178,10 +174,13 @@ def evaluate_and_redact(
 
         stdout_result = redact_secrets_with_count(stdout) if stdout else None
         stderr_result = redact_secrets_with_count(stderr) if stderr else None
-    except Exception:  # noqa: BLE001 - fail SAFE: cannot prove clean, never pass through raw
+    except Exception as exc:  # noqa: BLE001 - fail SAFE: cannot prove clean, never pass through raw
+        # Any other fault may quote the output.
+        cause = exc if isinstance(exc, ImportError) else type(exc).__name__
+        withheld = _FAIL_SAFE_PLACEHOLDER.format(cause)
         replacement = build_redaction_output(
-            stdout=_FAIL_SAFE_PLACEHOLDER if stdout else "",
-            stderr=_FAIL_SAFE_PLACEHOLDER if stderr else "",
+            stdout=withheld if stdout else "",
+            stderr=withheld if stderr else "",
             original=original,
         )
         return (

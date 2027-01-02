@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Keys and passwords are masked before a hook event is queued (OMN-19551 AC6).
 
-The operator's yes of 2026-12-31 (group DM), for keys and passwords only, changes rulings
+The decision of 2026-12-31, for keys and passwords only, changes rulings
 2026-10-15T04:24:42Z and 2026-12-06T22:19:23Z: everything else stays in full.
 
 The failures these tests catch, each seen on the code before the change:
@@ -1277,7 +1277,7 @@ def test_the_reference_length_is_the_length_of_the_masked_value(jdir: Path) -> N
 _BROKEN = """
 
 class _Broken:
-    def sub(self, _replacement, text):
+    def subn(self, _replacement, text):
         raise ValueError("cannot mask " + text)
 
 

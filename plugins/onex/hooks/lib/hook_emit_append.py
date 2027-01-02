@@ -27,7 +27,7 @@ import hook_turn_id  # noqa: E402
 
 def mask_secret_values(value: Any) -> Any:
     """Mask keys and passwords, for every producer and last here (OMN-19551)."""
-    # Imported in the call: without the mask module the producer's own boundary says so
+    # Imported in the call: without the data file the producer's own boundary says so
     # in one line, and nothing is queued.
     from secret_redactor import mask_secret_values as mask
 

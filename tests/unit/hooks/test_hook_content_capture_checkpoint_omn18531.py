@@ -184,7 +184,7 @@ def test_a_drainer_that_cannot_publish_the_type_journals_no_checkpoint(
 
 def test_a_checkpoint_rides_raw_but_for_a_credential_in_it(jdir: Path) -> None:
     """RULING 2026-10-15T04:24:42Z (raw), changed for keys and passwords only by
-    The operator's yes of 2026-12-31 (group DM)."""
+    The decision of 2026-12-31."""
     text = json.dumps({"schema": "omni.session-checkpoint/1", "t": GITHUB_FAKE})
 
     capture_mod.capture(

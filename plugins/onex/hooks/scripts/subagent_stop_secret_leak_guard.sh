@@ -76,7 +76,7 @@ _fail_safe_block() {
     local reason="$1"
     # OMN-18946: see hook_record_refusal in error-guard.sh.
     hook_record_refusal "degraded: $reason" "$reason" 2>/dev/null || true
-    printf '{"hookSpecificOutput":{"hookEventName":"SubagentStop","decision":"block","additionalContext":"SubagentStop secret-leak guard degraded (%s) — cannot prove the final message is clean, blocking rather than passing through unredacted. Retry."}}\n' "$reason"
+    printf '{"hookSpecificOutput":{"hookEventName":"SubagentStop","decision":"block","additionalContext":"SubagentStop secret-leak guard degraded (%s) — cannot prove the final message is clean, blocking rather than passing through unredacted. Repair: install the plugin again."}}\n' "$reason"
     exit 2
 }
 

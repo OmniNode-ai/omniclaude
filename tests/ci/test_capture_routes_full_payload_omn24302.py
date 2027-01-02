@@ -8,7 +8,7 @@ reads the Python registry and the deployed registry and refuses a ``transform`` 
 capture route. Each check takes source text, so each has a negative control, and the
 positive control counts the routes it inspected.
 
-The operator's yes of 2026-12-31 (group DM), for keys and passwords only: the gate also demands the
+The decision of 2026-12-31, for keys and passwords only: the gate also demands the
 mask of OMN-19551 in ``append_event`` and still refuses any other change of the content.
 """
 

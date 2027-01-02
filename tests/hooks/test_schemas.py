@@ -828,7 +828,7 @@ class TestPromptPreviewSanitization:
         """OMN-15062: prose-form 'the password is <token>' is redacted here too.
 
         Mirrors plugins/onex/hooks/lib/secret_redactor.py's equivalent test:
-        both use the one list of omniclaude.handlers.secret_mask (OMN-19551).
+        both read the one list in hooks/contracts/secret_mask.json (OMN-19551).
         """
         event = ModelHookPromptSubmittedPayload(
             entity_id=make_entity_id(),
@@ -2207,8 +2207,8 @@ class TestSanitizeText:
 # =============================================================================
 # OMN-18827: prose false positives in the packaged pattern set
 # =============================================================================
-# schemas.py and plugins/onex/hooks/lib/secret_redactor.py share the one list of
-# omniclaude.handlers.secret_mask (OMN-19551). This class mirrors
+# schemas.py and plugins/onex/hooks/lib/secret_redactor.py read the one list in
+# hooks/contracts/secret_mask.json (OMN-19551). This class mirrors
 # tests/hooks/test_secret_redactor.py's OMN-18827 classes on the value-shape floor.
 
 # Built by concatenation so the literal phrase is not a single token here --

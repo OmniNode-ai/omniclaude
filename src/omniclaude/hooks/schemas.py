@@ -61,9 +61,12 @@ See Also:
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import warnings
 from datetime import datetime
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -71,8 +74,6 @@ from omnibase_core.enums import EnumClaudeCodeSessionOutcome
 from omnibase_infra.utils import ensure_timezone_aware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.functional_validators import BeforeValidator
-
-from omniclaude.handlers.secret_mask import SECRET_PATTERNS as _SECRET_PATTERNS
 
 # =============================================================================
 # Event Types
@@ -171,6 +172,35 @@ class ContextSource(StrEnum):
 
 # Privacy: Maximum length for prompt preview to limit exposure of sensitive data
 PROMPT_PREVIEW_MAX_LENGTH: int = 100
+
+# The rules of the key mask. The plugin reads its own, byte-identical copy of this file
+# (plugins/onex/hooks/lib/secret_redactor.py), because it runs without this package.
+_SECRET_MASK_FILE = Path(__file__).parent / "contracts" / "secret_mask.json"
+
+
+def _load_secret_patterns() -> list[tuple[re.Pattern[str], str]]:
+    """The patterns of the data file, each with its replacement (OMN-19551)."""
+    mask = json.loads(_SECRET_MASK_FILE.read_text(encoding="utf-8"))
+    parts: dict[str, str] = {}
+
+    def fill(rows: list[str]) -> str:
+        return re.sub(r"\{\{(\w+)\}\}", lambda found: parts[found[1]], "".join(rows))
+
+    for name, part in mask["parts"].items():
+        parts[name] = fill(part["pattern"])
+    return [
+        (
+            re.compile(
+                fill(rule["pattern"]),
+                sum(re.RegexFlag[flag] for flag in rule.get("flags", ())),
+            ),
+            rule["replace"],
+        )
+        for rule in mask["rules"]
+    ]
+
+
+_SECRET_PATTERNS = _load_secret_patterns()
 
 # Flag to track if sanitization has been bypassed (for defensive monitoring)
 _SANITIZATION_BYPASS_WARNING_ISSUED: bool = False

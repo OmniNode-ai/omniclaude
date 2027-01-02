@@ -114,7 +114,7 @@ def test_a_failed_call_is_captured_raw_like_a_completed_one(jdir: Path) -> None:
     records = _records(jdir)
     assert len(records) == 2
     by_kind = {r["content_kind"]: r for r in records}
-    # Raw but for the key (the operator's yes of 2026-12-31, group DM).
+    # Raw but for the key (the decision of 2026-12-31).
     assert "token ghp_***REDACTED***' x" in by_kind["tool_input"]["content"]
     assert (
         by_kind["tool_error"]["content"]

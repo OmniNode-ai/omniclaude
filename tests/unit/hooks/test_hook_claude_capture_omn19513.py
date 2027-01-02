@@ -148,7 +148,7 @@ def test_every_registered_hook_type_journals_one_contract_event(
 
 def test_the_event_carries_the_raw_tool_response_but_for_its_key(jdir: Path) -> None:
     """RULING 2026-10-15T04:24:42Z: raw content, no hash. Changed for keys and
-    passwords only by the operator's yes of 2026-12-31 (group DM): those are masked."""
+    passwords only by the decision of 2026-12-31: those are masked."""
     stdin = _stdin("PostToolUse")
     response = {"output": "private output " + ANTHROPIC_FAKE}
     stdin["tool_response"] = response
@@ -164,7 +164,7 @@ def test_the_event_carries_the_raw_tool_response_but_for_its_key(jdir: Path) -> 
 
 
 # Every content field the harness sends, per hook, rides the event verbatim but for
-# its keys and passwords (the operator's yes of 2026-12-31, group DM).
+# its keys and passwords (the decision of 2026-12-31).
 _RAW_FIELDS = (
     ("PreToolUse", "tool_input", {"command": "cat .env " + ANTHROPIC_FAKE}),
     ("UserPromptSubmit", "prompt", "prompt with " + ANTHROPIC_FAKE),

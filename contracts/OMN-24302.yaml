@@ -73,7 +73,7 @@ dod_evidence:
         check_value: uv run pytest tests/hooks/test_sibling_refresh_capture_metadata_omn13902.py -q --no-cov -k refreshed_capture_fan_out
         cwd: ${OMNI_HOME}/omniclaude
   - id: dod-omn24302-full-payload-no-redaction
-    description: RULING 2026-12-06T22:19:23Z. The registry routes for content.captured and hook.event publish the full payload with no transform; a planted credential-shaped span and a command cross unchanged and no redaction_state or sha256 digest is stamped. Keys and passwords, and nothing else, are masked on the machine before that (OMN-19551, the operator's yes of 2026-12-31 in the group DM).
+    description: RULING 2026-12-06T22:19:23Z. The registry routes for content.captured and hook.event publish the full payload with no transform; a planted credential-shaped span and a command cross unchanged and no redaction_state or sha256 digest is stamped. Keys and passwords, and nothing else, are masked on the machine before that (OMN-19551, the decision of 2026-12-31).
     source: manual
     binds_ac:
       - AC4

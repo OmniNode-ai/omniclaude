@@ -1,16 +1,20 @@
 # SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
-"""One module holds the secret mask, and a machine without it queues nothing (OMN-19551).
+"""One data file holds the secret mask, and without it nothing passes (OMN-19551).
 
 The failures these tests catch:
 
-1. the module is missing, broken or cut off, and a hook event is queued all the same, or
+1. the data file is missing, empty or broken, and a hook event is queued all the same, or
    the log says nothing, or says it with a part of the fault's own text (AC6e);
-2. in the same state the guard of the Bash output passes the output on as it is, or the
-   guard of a subagent's last message lets the message through;
-3. the hooks and ``omniclaude.hooks.schemas`` hold two pattern lists again, which can
-   differ;
-4. loading the mask on a hook imports the whole package, which costs seconds.
+2. in the same state, or when another import fails, the guard of the Bash output passes
+   the output on as it is, or the guard of a subagent's last message lets it through, or
+   neither says what is wrong and how to repair it;
+3. the plugin needs a package for the mask: beside an older package, or without any, all
+   Bash output is withheld and every subagent is blocked;
+4. the two copies of the data file, or the two lists made of them, differ, a Python file
+   holds a pattern of its own again, or a rule has another name than the guards print;
+5. the appender hands the raw value on when the mask cannot be imported;
+6. loading the mask on a hook imports the whole package, which costs seconds.
 
 Every planted value is made up and put together from parts.
 """
@@ -23,6 +27,7 @@ import os
 import shutil
 import subprocess
 import sys
+import venv
 from collections.abc import Callable
 from pathlib import Path
 
@@ -33,20 +38,29 @@ pytestmark = pytest.mark.unit
 _REPO = Path(__file__).resolve().parents[3]
 _LIB = Path("plugins/onex/hooks/lib")
 _SCRIPTS = Path("plugins/onex/hooks/scripts")
-_MASK = Path("src/omniclaude/handlers/secret_mask.py")
+_MASK = Path("plugins/onex/hooks/contracts/secret_mask.json")
+_COPY = Path("src/omniclaude/hooks/contracts/secret_mask.json")
 _SESSION = "0f0f0f0f-1111-2222-3333-777777777777"
 _KEY = "lin" + "_api_" + "Zq7Xw4Kp9" * 5
 _CONTROL = "marmaladecontrolword"
 #: Stands in the fault itself: a log that quotes the fault would quote this.
-_DETAIL = "text-of-the-fault"
+_DETAIL = "TEXT_OF_THE_FAULT"
+#: What the person reads in every message: what is wrong, and the repair.
+_CAUSE, _REPAIR = "secret_mask.json", "install the plugin again"
+
+
+def _with_a_bad_rule(mask: Path) -> None:
+    data = json.loads(mask.read_text(encoding="utf-8"))
+    data["rules"][0]["pattern"] = ["{{" + _DETAIL + "}}"]
+    mask.write_text(json.dumps(data), encoding="utf-8")
+
 
 _FAULTS: dict[str, Callable[[Path], object]] = {
     "missing": Path.unlink,
-    "no_python": lambda mask: mask.write_text(f"def ({_DETAIL}\n", encoding="utf-8"),
-    "raises": lambda mask: mask.write_text(
-        f"raise ValueError({_DETAIL!r})\n", encoding="utf-8"
-    ),
-    "cut_off": lambda mask: mask.write_text("", encoding="utf-8"),
+    "empty": lambda mask: mask.write_text("", encoding="utf-8"),
+    "cut_off": lambda mask: mask.write_bytes(mask.read_bytes()[:9000]),
+    "no_rules": lambda mask: mask.write_text("{}", encoding="utf-8"),
+    "bad_rule": _with_a_bad_rule,
 }
 
 
@@ -152,6 +166,13 @@ def test_without_the_mask_nothing_is_queued_and_one_line_says_so(
         assert hidden not in said
 
 
+def _is_withheld(said: str, cause: str) -> None:
+    assert said.startswith("[REDACTED: ") and "output withheld" in said
+    assert cause in said and _REPAIR in said
+    for hidden in (_KEY, _CONTROL, _DETAIL):
+        assert hidden not in said
+
+
 @pytest.mark.parametrize("fault", sorted(_FAULTS))
 def test_without_the_mask_the_bash_output_is_withheld(
     fault: str, tree: Path, tmp_path: Path
@@ -173,7 +194,7 @@ def test_without_the_mask_the_bash_output_is_withheld(
     assert _KEY not in control
 
     _FAULTS[fault](tree / _MASK)
-    assert shown()["stdout"] == "[REDACTED: secret-scan error, output withheld]"
+    _is_withheld(str(shown()["stdout"]), _CAUSE)
 
 
 @pytest.mark.parametrize("fault", sorted(_FAULTS))
@@ -185,16 +206,205 @@ def test_without_the_mask_a_subagent_message_is_blocked(
     event["last_assistant_message"] = f"{_CONTROL}, all tests are green"
     env = _env(tree, tmp_path)
 
-    def verdict() -> tuple[int, str]:
+    def verdict() -> tuple[int, str, str]:
         done = _run(["bash", script], event, env)
         assert _CONTROL not in done.stdout
-        return done.returncode, json.loads(done.stdout)["hookSpecificOutput"][
-            "decision"
-        ]
+        said = json.loads(done.stdout)["hookSpecificOutput"]
+        return done.returncode, said["decision"], said.get("additionalContext", "")
 
-    assert verdict() == (0, "allow"), "control: with the mask a clean message passes"
+    assert verdict() == (0, "allow", ""), "control: with the mask it passes"
     _FAULTS[fault](tree / _MASK)
-    assert verdict() == (2, "block")
+    code, decision, said = verdict()
+    assert (code, decision) == (2, "block")
+    assert _CAUSE in said and _REPAIR in said
+    assert _DETAIL not in said
+    assert "credential" not in said, "the message itself is not at fault"
+
+
+def _break_import(tree: Path, name: str) -> None:
+    path = tree / _LIB / name
+    source = path.read_text(encoding="utf-8")
+    assert source.count("\nimport json\n") == 1
+    broken = source.replace("\nimport json\n", "\nimport no_such_module_x\n")
+    path.write_text(broken, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "name", ["post_tool_use_secret_redact_guard.py", "secret_redactor.py"]
+)
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"stdout": f"{_CONTROL} {_KEY}", "stderr": "", "interrupted": True},
+        {"stdout": "", "stderr": f"{_CONTROL} {_KEY}", "interrupted": True},
+        {"output": f"{_CONTROL} {_KEY}", "interrupted": True},
+        f"{_CONTROL} {_KEY}",
+    ],
+    ids=["stdout", "stderr", "output", "text"],
+)
+def test_when_another_import_fails_the_bash_output_is_withheld(
+    response: object, name: str, tree: Path, tmp_path: Path
+) -> None:
+    _break_import(tree, name)
+    call = {"tool_name": "Bash", "tool_input": {}, "tool_response": response}
+    script = str(tree / _SCRIPTS / "post_tool_use_secret_redact_guard.sh")
+    done = _run(["bash", script], call, _env(tree, tmp_path))
+    assert done.returncode == 0, done.stderr
+    output = json.loads(done.stdout)["hookSpecificOutput"]["updatedToolOutput"]
+    assert output["interrupted"] is isinstance(response, dict)
+    assert output["isImage"] is False
+    full = (
+        "stderr" if isinstance(response, dict) and response.get("stderr") else "stdout"
+    )
+    _is_withheld(output.pop(full), "secret-scan error")
+    assert output.pop("stderr" if full == "stdout" else "stdout") == ""
+
+
+@pytest.mark.parametrize(
+    "name", ["subagent_secret_leak_guard.py", "secret_redactor.py"]
+)
+def test_when_another_import_fails_a_subagent_message_is_blocked(
+    name: str, tree: Path, tmp_path: Path
+) -> None:
+    _break_import(tree, name)
+    event = {"session_id": _SESSION, "last_assistant_message": f"{_CONTROL}, all done"}
+    script = str(tree / _SCRIPTS / "subagent_stop_secret_leak_guard.sh")
+    done = _run(["bash", script], event, _env(tree, tmp_path))
+    said = json.loads(done.stdout)["hookSpecificOutput"]
+    assert (done.returncode, said["decision"]) == (2, "block")
+    assert _REPAIR in said["additionalContext"]
+
+
+#: What an older package has beside the plugin: the admission handler, and no mask.
+_ADMISSION = Path("src/omniclaude/handlers/handler_hook_local_bus_publish.py")
+
+
+@pytest.mark.parametrize("package", ["none", "older", "no_pydantic"])
+@pytest.mark.parametrize("layout", ["plugin_alone", "cache"])
+def test_the_plugin_needs_no_package_for_the_mask(
+    layout: str, package: str, tree: Path, tmp_path: Path
+) -> None:
+    shutil.rmtree(tree / "src")
+    plugin = tree / "plugins/onex"
+    if layout == "cache":
+        plugin = tmp_path / "cache/omninode-tools/onex/9.9.9"
+        plugin.parent.mkdir(parents=True)
+        (tree / "plugins/onex").rename(plugin)
+    env = _env(tree, tmp_path) | {"CLAUDE_PLUGIN_ROOT": str(plugin)}
+    del env["PYTHONPATH"]
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    if package == "no_pydantic":
+        (extra / "pydantic.py").write_text("raise ImportError('pydantic')\n")
+        env["PYTHONPATH"] = str(extra)
+    else:
+        venv.create(tmp_path / "bare", with_pip=False, symlinks=True)
+        env["PLUGIN_PYTHON_BIN"] = str(tmp_path / "bare/bin/python3")
+    if package == "older":
+        handlers = extra / "omniclaude/handlers"
+        handlers.mkdir(parents=True)
+        (extra / "omniclaude/__init__.py").write_text("raise ImportError('costly')\n")
+        (handlers / "__init__.py").write_text("")
+        shutil.copy(_REPO / _ADMISSION, handlers)
+        env["PYTHONPATH"] = str(extra)
+    python = env["PLUGIN_PYTHON_BIN"]
+    probe = _run([python, "-c", "import pydantic"], None, env)
+    assert probe.returncode == 1, "control: this Python has no pydantic"
+
+    def bash(text: str) -> str:
+        call = {
+            "tool_name": "Bash",
+            "tool_input": {},
+            "tool_response": {"stdout": text},
+        }
+        script = str(plugin / "hooks/scripts/post_tool_use_secret_redact_guard.sh")
+        done = _run(["bash", script], call, env)
+        assert done.returncode == 0, done.stderr
+        return done.stdout
+
+    assert bash("a plain listing") == "", "normal output passes as it is"
+    shown = json.loads(bash(f"{_CONTROL} {_KEY}"))["hookSpecificOutput"]
+    assert _CONTROL in shown["updatedToolOutput"]["stdout"]
+    assert _KEY not in shown["updatedToolOutput"]["stdout"]
+
+    def stop(text: str) -> int:
+        script = str(plugin / "hooks/scripts/subagent_stop_secret_leak_guard.sh")
+        event = {"session_id": _SESSION, "last_assistant_message": text}
+        return _run(["bash", script], event, env).returncode
+
+    assert (stop("all tests are green"), stop(f"the key is {_KEY}")) == (0, 2)
+
+    journal = tmp_path / "state/hook_emit_journal"
+    append = [python, str(plugin / "hooks/lib/hook_emit_append.py")]
+    append += ["--event-type", "pr.state.observed", "--journal-dir", str(journal)]
+    payload = json.dumps({"session_id": _SESSION, "note": f"{_CONTROL} {_KEY}"})
+    done = _run([*append, "--payload", payload], None, env)
+    assert done.returncode == 0, done.stderr
+    queued = "".join(p.read_text() for p in journal.rglob("*") if p.is_file())
+    assert _CONTROL in queued and _KEY not in queued
+
+
+@pytest.mark.parametrize("gone", ["the_file", "the_name"])
+def test_the_appender_never_hands_on_a_value_it_could_not_mask(gone: str) -> None:
+    """Called itself: in the whole hook another import fails first and hides this."""
+    door = "None" if gone == "the_file" else "types.ModuleType('secret_redactor')"
+    code = (
+        f"import sys, types\nsys.path.insert(0, {str(_REPO / _LIB)!r})\n"
+        f"import hook_emit_append\nsys.modules['secret_redactor'] = {door}\n"
+        "try:\n    hook_emit_append.mask_secret_values('x')\n"
+        "except ImportError:\n    print('refused')\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert (done.returncode, done.stdout) == (0, "refused\n"), done.stderr
+
+
+#: The names the guard of a subagent prints, and a person looks up.
+_RULE_NAMES = (
+    "openai-key",
+    "aws-access-key",
+    "aws-temporary-key",
+    "github-pat",
+    "github-fine-grained-pat",
+    "linear-key",
+    "webhook-secret",
+    "slack-token",
+    "webhook-address",
+    "stripe-key",
+    "google-api-key",
+    "provider-key",
+    "jwt",
+    "private-key",
+    "bearer-token",
+    "basic-auth",
+    "url-password",
+    "quoted-password",
+    "named-password",
+    "labelled-secret",
+    "secret-assignment",
+    "password-flag",
+    "secret-flag",
+    "setenv-call",
+    "plain-secret",
+    "env-entry",
+    "prose-mix",
+    "prose-password",
+    "prose-credential",
+    "password-sentence",
+    "signed-value",
+    "signed-sentence",
+)
+
+
+def test_the_two_data_files_are_one_and_its_rules_keep_their_names() -> None:
+    plugin, package = ((_REPO / path).read_bytes() for path in (_MASK, _COPY))
+    assert plugin == package, "copy the plugin's file over the package's"
+    assert tuple(rule["id"] for rule in json.loads(plugin)["rules"]) == _RULE_NAMES
 
 
 _SAME = {
@@ -204,12 +414,14 @@ _SAME = {
 
 
 @pytest.mark.parametrize("order", sorted(_SAME))
-def test_the_hooks_and_the_schemas_share_one_pattern_list(order: str) -> None:
+def test_the_hooks_and_the_schemas_have_the_same_patterns(order: str) -> None:
     code = (
         f"import sys\nsys.path.insert(0, {str(_REPO / _LIB)!r})\n{_SAME[order]}"
         "import subagent_secret_leak_guard as guard\n"
         "one = secret_redactor.SECRET_PATTERNS\n"
-        "assert schemas._SECRET_PATTERNS is one and guard.SECRET_PATTERNS is one\n"
+        "shape = lambda rules: [(p.pattern, p.flags, mark) for p, mark in rules]\n"
+        "assert shape(schemas._SECRET_PATTERNS) == shape(one)\n"
+        "assert guard.PATTERN_IDS == secret_redactor.PATTERN_IDS\n"
         "assert len(one) == len(secret_redactor.PATTERN_IDS) > 25\n"
     )
     done = subprocess.run(
@@ -223,15 +435,19 @@ def test_the_hooks_and_the_schemas_share_one_pattern_list(order: str) -> None:
 
 
 def test_the_patterns_are_written_down_once() -> None:
-    """The mark of a key behind ``sk-`` stands in every copy of the list."""
+    """Each Python file compiles what it read, and nothing it holds itself."""
     for path in (_LIB / "secret_redactor.py", Path("src/omniclaude/hooks/schemas.py")):
         source = (_REPO / path).read_text(encoding="utf-8")
         calls = [
-            ast.unparse(n.func)
+            n
             for n in ast.walk(ast.parse(source))
-            if isinstance(n, ast.Call)
+            if isinstance(n, ast.Call) and ast.unparse(n.func).startswith("re.")
         ]
-        assert "re.compile" not in calls, f"{path} compiles a pattern of its own"
+        names = sorted(ast.unparse(n.func) for n in calls)
+        assert names == ["re.compile", "re.sub"], f"{path}: one reader of the file"
+        (made,) = [n for n in calls if ast.unparse(n.func) == "re.compile"]
+        assert not isinstance(made.args[0], (ast.Constant, ast.BinOp, ast.JoinedStr))
+    assert not (_REPO / "src/omniclaude/handlers/secret_mask.py").exists()
 
 
 def test_a_hook_loads_the_mask_without_the_package() -> None:
@@ -252,4 +468,4 @@ def test_a_hook_loads_the_mask_without_the_package() -> None:
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == "['omniclaude', 'secret_redactor']"
+    assert done.stdout.strip() == "['secret_redactor']"

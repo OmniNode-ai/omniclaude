@@ -5,7 +5,7 @@ summary: >
   Every Claude Code hook event is captured in full, and so was a key or password in it. The hook
   producers and the journal appender now mask keys and passwords before the event is cut into
   chunks, sealed or written to the local queue, and so before the cloud queue, a hard link of it.
-  Everything else stays in full. The operator's yes of 2026-12-31 (group DM), for keys and passwords only,
+  Everything else stays in full. The decision of 2026-12-31, for keys and passwords only,
   changes RULINGs 2026-10-15T04:24:42Z and 2026-12-06T22:19:23Z. Only AC6 of the ticket is delivered here.
 is_seam_ticket: false
 interface_change: false

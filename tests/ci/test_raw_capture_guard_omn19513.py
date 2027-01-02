@@ -17,7 +17,7 @@ change that brings a scrub, a content hash or a redaction field back:
   and keeps the ``payload_encryption`` block with its ``enabled`` and
   ``key_secret_ref`` keys.
 
-The operator's yes of 2026-12-31 (group DM) changes the ruling for keys and passwords only
+The decision of 2026-12-31 changes the ruling for keys and passwords only
 (OMN-19551): they are masked on the machine before the local queue. So this guard now also
 RUNS the shipped producers and the appender on a text with keys in it, one across a chunk
 border, and refuses a record that still holds a key in any field, and one that differs from
@@ -473,33 +473,28 @@ def queue_write_findings(sources: dict[str, str]) -> tuple[list[str], int]:
     return findings, len(readers)
 
 
-#: The one pattern list and the mask, and the door the hooks use to it.
-_MASK = "src/omniclaude/handlers/secret_mask.py"
+#: The one pattern list, and the code that reads and applies it.
+_MASK = "secret_mask.json"
 _DOOR_FILE = "secret_redactor.py"
 #: What each may import: nothing that could be a switch.
 _MASK_IMPORTS = {
-    _MASK: {"__future__", "json", "re", "typing"},
     _DOOR_FILE: {
         "__future__",
         "importlib.machinery",
         "importlib.util",
-        "omniclaude.handlers.secret_mask",
+        "json",
         "pathlib",
-        "sys",
+        "re",
         "types",
         "typing",
     },
 }
 _MASK_BODY = """
 try:
-    return mask_values(value)
+    return _mask(value)
 except Exception as exc:
     raise SecretMaskError(f'masking failed ({type(exc).__name__})') from None
 """.strip()
-
-
-#: Between the door and the mask: nothing but the call.
-_PASSED_ON = {"mask_values": "return _mask(value)"}
 
 
 def mask_switch_findings(sources: dict[str, str]) -> tuple[list[str], int]:
@@ -518,9 +513,8 @@ def mask_switch_findings(sources: dict[str, str]) -> tuple[list[str], int]:
             findings.append(f"{name} reads more than its input: {sorted(extra)}")
         functions += [n for n in tree.body if isinstance(n, ast.FunctionDef)]
     bodies = {f.name: "\n".join(ast.unparse(n) for n in f.body[1:]) for f in functions}
-    for name, body in (("mask_secret_values", _MASK_BODY), *_PASSED_ON.items()):
-        if bodies.get(name) != body:
-            findings.append(f"{name} does more or less than mask or raise")
+    if bodies.get("mask_secret_values") != _MASK_BODY:
+        findings.append("mask_secret_values does more or less than mask or raise")
     inspected = 0
     for function in functions:
         for node in ast.walk(function):
@@ -580,7 +574,7 @@ def test_there_is_no_way_around_the_mask() -> None:
     assert producer_mask_findings(sources) == ([], 2)
 
 
-_DOOR = "    try:\n        return mask_values(value)\n"
+_DOOR = "    try:\n        return _mask(value)\n"
 _STEP = "    text = _mask_text(value)\n"
 _JOURNAL = "import hook_emit_journal as j\n"
 #: way around -> (check, file, text to replace or None for a new file, new text)
@@ -641,21 +635,15 @@ _WAYS_AROUND = {
     ),
     "a_switch_deeper": (
         mask_switch_findings,
-        _MASK,
+        _DOOR_FILE,
         _STEP,
         "    import os\n    text = _mask_text(value) if os.getenv('X') else value\n",
     ),
     "a_size_limit": (
         mask_switch_findings,
-        _MASK,
+        _DOOR_FILE,
         _STEP,
         "    if len(value) > 2_000_000:\n        return value\n" + _STEP,
-    ),
-    "a_switch_between": (
-        mask_switch_findings,
-        _MASK,
-        "    return _mask(value)\n",
-        "    return _mask(value) if len(str(value)) < 999 else value\n",
     ),
     "the_appender_hands_on_no_mask": (
         producer_mask_findings,
@@ -786,7 +774,7 @@ _FAULTS = {
         "append payload: changed besides its key",
     ),
     "one_field_is_redacted": (
-        _MASK,
+        _DOOR_FILE,
         [(_STEP, _STEP + "    if field == 'email':\n        return '<mail>'\n")],
         "hook.event value: changed besides its key",
     ),
@@ -794,9 +782,9 @@ _FAULTS = {
         _MASK,
         [
             (
-                "SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [\n",
-                "SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [\n"
-                '    (re.compile(r"\\S+@\\S+"), "<mail>"),\n',
+                '  "rules": [\n',
+                '  "rules": [\n    {"id": "mail", "pattern": ["\\\\S+@\\\\S+"], '
+                '"replace": "<mail>"},\n',
             )
         ],
         "append payload: changed besides its key",
@@ -811,10 +799,7 @@ def test_a_planted_fault_in_the_mask_is_refused(fault: str, tmp_path: Path) -> N
     skip = shutil.ignore_patterns("__pycache__")
     shutil.copytree(_LIB, hooks / "lib", ignore=skip)
     shutil.copytree(_LIB.parent / "contracts", hooks / "contracts", ignore=skip)
-    # Laid out as in a checkout, so that the copied hooks load the copied mask.
-    (tmp_path / _MASK).parent.mkdir(parents=True)
-    shutil.copy(REPO / _MASK, tmp_path / _MASK)
-    target = tmp_path / name if name == _MASK else hooks / "lib" / name
+    target = hooks / ("contracts" if name == _MASK else "lib") / name
     source = _read(target)
     for old, new in edits:
         assert source.count(old) == 1, "the planted fault no longer fits the source"

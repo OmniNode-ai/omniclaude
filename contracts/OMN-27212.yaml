@@ -13,7 +13,7 @@ delivers:
   - AC2
 requirements:
   - id: req-omn27212-full-payload
-    statement: The four hook topics publish the full payload with no redaction or digest, except that keys and passwords are masked on the machine before the event is queued (OMN-19551, the operator's yes of 2026-12-31 in the group DM, for keys and passwords only).
+    statement: The four hook topics publish the full payload with no redaction or digest, except that keys and passwords are masked on the machine before the event is queued (OMN-19551, the decision of 2026-12-31, for keys and passwords only).
     acceptance:
       - id: AC1
         statement: 'AC1: the four hook topics (session started, session ended, prompt submitted, tool executed) publish the prompt, command and assistant text in full, not a digest -- falsifier: a test emits each of the four events with known text and asserts the published payload carries that text unchanged'

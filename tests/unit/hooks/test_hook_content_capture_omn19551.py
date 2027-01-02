@@ -150,7 +150,7 @@ def test_content_capture_masks_a_planted_key_and_keeps_the_rest_raw(
     jdir: Path,
 ) -> None:
     """RULING 2026-10-15T04:24:42Z (raw), changed for keys and passwords only by
-    The operator's yes of 2026-12-31 (group DM)."""
+    The decision of 2026-12-31."""
     capture_mod.capture(
         {"session_id": SESSION, "prompt": "use " + GITHUB_FAKE + " to push"},
         kind="prompt",
@@ -193,7 +193,7 @@ def test_content_capture_needs_no_secret_store(
         journal_dir=jdir,
     )
     (record,) = _records(jdir)
-    # Masked on the machine, by pattern (the operator's yes of 2026-12-31): no store.
+    # Masked on the machine, by pattern (the decision of 2026-12-31): no store.
     assert record["content"] == "token ghp_***REDACTED***"
 
 
@@ -217,7 +217,7 @@ def test_chunks_join_back_to_the_raw_item_with_its_key_masked(jdir: Path) -> Non
 
     records = sorted(_records(jdir), key=lambda r: r["chunk_index"])
     assert len(records) == 2
-    # the operator's yes of 2026-12-31 (group DM): the key goes, header to footer.
+    # the decision of 2026-12-31: the key goes, header to footer.
     masked = "-----BEGIN ***REDACTED*** PRIVATE" + " KEY-----"
     assert "".join(r["content"] for r in records) == head + masked + tail
     assert len({r["content_sha256"] for r in records}) == 1
