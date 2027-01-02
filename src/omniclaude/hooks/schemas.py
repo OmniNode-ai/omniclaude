@@ -61,10 +61,12 @@ See Also:
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import warnings
 from datetime import datetime
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -171,139 +173,34 @@ class ContextSource(StrEnum):
 # Privacy: Maximum length for prompt preview to limit exposure of sensitive data
 PROMPT_PREVIEW_MAX_LENGTH: int = 100
 
-# Privacy: Patterns that may indicate secrets (compiled for performance)
-# These patterns are intentionally simple to avoid false negatives
-#
-# KNOWN FALSE POSITIVES (intentionally not matched):
-#   - Short passwords: "password=short" (less than 8 chars) - not matched to reduce  # pragma: allowlist secret
-#     false positives on common non-secret patterns like "password=placeholder"
-#   - URL parameters: "reset_password=true" - the boolean "true" is only 4 chars
-#     so it won't match the 8+ char requirement
-#   - Base64 strings that happen to start with "eyJ" but aren't JWT tokens -
-#     we require the full three-part JWT structure to minimize false positives
-#
-# PATTERN DESIGN PRINCIPLES:
-#   1. All patterns are compiled at module load time for O(1) lookup
-#   2. Patterns use word boundaries (\b) where appropriate to avoid partial matches
-#   3. Minimum length requirements reduce false positives
-#   4. Capturing groups (parentheses) are ONLY used when the replacement needs
-#      backreferences like \1 or \2. Otherwise, use non-capturing groups (?:...)
-#      for alternation.
-#
-# IMPORTANT: These patterns are designed for use with sub()/subn(), NOT findall().
-#   - subn() correctly counts substitutions regardless of capturing groups
-#   - findall() with capturing groups returns ONLY captured groups, not full matches,
-#     which would cause incorrect counts or unexpected behavior
-#   - If you need to count matches without replacing, use sum(1 for _ in pattern.finditer(text))
-#
-_SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    # API keys with common prefixes
-    # Note: No capturing groups - sub()/subn() replace the full match
-    (re.compile(r"\bsk-[a-zA-Z0-9]{20,}", re.IGNORECASE), "sk-***REDACTED***"),
-    (re.compile(r"\bAKIA[A-Z0-9]{16}", re.IGNORECASE), "AKIA***REDACTED***"),
-    (re.compile(r"\bghp_[a-zA-Z0-9]{36}", re.IGNORECASE), "ghp_***REDACTED***"),
-    (re.compile(r"\bgho_[a-zA-Z0-9]{36}", re.IGNORECASE), "gho_***REDACTED***"),
-    (
-        re.compile(r"\bxox[baprs]-[a-zA-Z0-9-]{10,}", re.IGNORECASE),
-        "xox*-***REDACTED***",
-    ),
-    # Stripe API keys (publishable, secret, and restricted)
-    # Format: (sk|pk|rk)_(live|test)_[a-zA-Z0-9]{24,}
-    # Reference: https://stripe.com/docs/keys
-    # Note: (?:...) is non-capturing group for alternation, not for backreference
-    (
-        re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[a-zA-Z0-9]{24,}", re.IGNORECASE),
-        "stripe_***REDACTED***",
-    ),
-    # Google Cloud Platform API keys
-    # Format: AIza[0-9A-Za-z-_]{35}
-    # Reference: https://cloud.google.com/docs/authentication/api-keys
-    (re.compile(r"\bAIza[0-9A-Za-z\-_]{35}"), "AIza***REDACTED***"),
-    # JWT tokens (JSON Web Tokens)
-    # Format: base64url(header).base64url(payload).base64url(signature)
-    # Header always starts with eyJ (base64 of '{"')
-    # Reference: RFC 7519 (JSON Web Token)
-    (
-        re.compile(r"\beyJ[a-zA-Z0-9_-]*\.eyJ[a-zA-Z0-9_-]*\.[a-zA-Z0-9_-]*"),
-        "jwt_***REDACTED***",
-    ),
-    # Private keys (PEM format)
-    # Matches RSA, EC, DSA, OPENSSH, generic, and encrypted private key headers
-    # Reference: RFC 7468 (Textual Encodings of PKIX, PKCS, and CMS Structures)
-    # Reference: OpenSSH PROTOCOL.key format for OPENSSH keys
-    (
-        re.compile(
-            r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"
-        ),
-        "-----BEGIN ***REDACTED*** PRIVATE KEY-----",
-    ),
-    # Bearer tokens
-    (
-        re.compile(
-            r"(Bearer\s+)[a-zA-Z0-9._-]{20,}",
-            re.IGNORECASE,  # pragma: allowlist secret
-        ),
-        r"\1***REDACTED***",
-    ),
-    # Password in URLs (postgres://user:password@host, mysql://user:password@host, mongodb://...)  # pragma: allowlist secret
-    # This pattern intentionally covers all database connection string formats.
-    # Bounded to a URL authority -- no whitespace/slash/@ inside the userinfo
-    # (OMN-15462/OMN-16277 fix). MUST stay in sync with
-    # plugins/onex/hooks/lib/secret_redactor.py -- the prior unbounded
-    # classes (`[^:]+`/`[^@]+`) matched "any later colon, any later @"
-    # across whitespace and newlines, mass-redacting ordinary multi-line
-    # text that merely contained a URL followed eventually by a colon and
-    # an @ref-pin.
-    (re.compile(r"(://[^:/\s@]+:)[^@/\s]+(@)"), r"\1***REDACTED***\2"),
-    # Generic secret patterns in key=value format
-    # Note: Requires 8+ char values to reduce false positives like "password=true"
-    # Word boundary \b ensures we don't match "reset_password" when looking for "password"
-    (
-        re.compile(
-            r"(\b(?:password|passwd|secret|token|api_key|apikey|auth)\s*[=:]\s*)['\"]?[^\s'\"]{8,}['\"]?",
-            re.IGNORECASE,
-        ),
-        r"\1***REDACTED***",
-    ),
-    # Secret-bearing key NAMES with no word boundary before the label root
-    # (OMN-16277). MUST stay in sync with
-    # plugins/onex/hooks/lib/secret_redactor.py -- see that module's
-    # comment for the full rationale (JSON/map keys like "clientSecret"
-    # have no \b between "client" and "Secret", both word characters).
-    (
-        re.compile(
-            r'(["\']?[A-Za-z][A-Za-z0-9_]*(?:secret|token|passwd|password|'
-            r'apikey|api_key|credential)[A-Za-z0-9_]*["\']?\s*[:=]\s*)'
-            r"""["']?[A-Za-z0-9+/=_.\-]{8,}""",
-            re.IGNORECASE,
-        ),
-        r"\1***REDACTED***",
-    ),
-    # Prose-form credential mentions (OMN-15062). MUST stay in sync with
-    # plugins/onex/hooks/lib/secret_redactor.py's SECRET_PATTERNS -- see
-    # that module's docstring for the coverage-limit rationale (bare
-    # unlabeled high-entropy strings are NOT caught by this or any pattern
-    # here; a labeled mention like "the password is <token>" is).
-    (
-        re.compile(
-            # The LABEL half is case-insensitive. The VALUE half deliberately
-            # is not: the mixed-case branch of the shape floor below needs
-            # real case, and a module-level re.IGNORECASE would make
-            # ``[a-z][A-Z]`` match any two letters and nullify it.
-            r"((?i:\b(?:password|passwd|secret|credential|api[_ ]?key|token)\b"
-            r"(?:\s+\S+){0,4}?\s+(?:is|was|[=:])\s*)[`'\"]?)"
-            # OMN-18827: the value must be VALUE-SHAPED, not merely long.
-            # Same charset and the same 10-character floor as before, plus a
-            # shape floor -- the token must carry a digit, a non-word special,
-            # or a lowercase-to-uppercase transition. An ordinary hyphenated
-            # English word ("fail-closed", "rotation-pending") carries none of
-            # the three, and was being redacted out of ordinary prose.
-            r"(?=[A-Za-z0-9!@#$%^&*()_+\-.]*(?:[0-9!@#$%^&*()+]|[a-z][A-Z]))"
-            r"([A-Za-z0-9!@#$%^&*()_+\-.]{10,})"
-        ),
-        r"\1***REDACTED***",
-    ),
-]
+# The rules of the key mask. The plugin reads its own, byte-identical copy of this file
+# (plugins/onex/hooks/lib/secret_redactor.py), because it runs without this package.
+_SECRET_MASK_FILE = Path(__file__).parent / "contracts" / "secret_mask.json"
+
+
+def _load_secret_patterns() -> list[tuple[re.Pattern[str], str]]:
+    """The patterns of the data file, each with its replacement (OMN-19551)."""
+    mask = json.loads(_SECRET_MASK_FILE.read_text(encoding="utf-8"))
+    parts: dict[str, str] = {}
+
+    def fill(rows: list[str]) -> str:
+        return re.sub(r"\{\{(\w+)\}\}", lambda found: parts[found[1]], "".join(rows))
+
+    for name, part in mask["parts"].items():
+        parts[name] = fill(part["pattern"])
+    return [
+        (
+            re.compile(
+                fill(rule["pattern"]),
+                sum(re.RegexFlag[flag] for flag in rule.get("flags", ())),
+            ),
+            rule["replace"],
+        )
+        for rule in mask["rules"]
+    ]
+
+
+_SECRET_PATTERNS = _load_secret_patterns()
 
 # Flag to track if sanitization has been bypassed (for defensive monitoring)
 _SANITIZATION_BYPASS_WARNING_ISSUED: bool = False

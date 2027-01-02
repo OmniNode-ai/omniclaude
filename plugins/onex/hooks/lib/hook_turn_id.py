@@ -21,7 +21,7 @@ session that was already running when this hook was installed) is turn 0 of
 its session. Session start and end are not turns, and stay null, which is what
 ``hooks/contracts/hook_actor_envelope.yaml`` declares for both actors.
 
-A host-supplied turn id (Codex sends one) always wins and is never rewritten.
+A host-supplied turn id (Codex sends one) always wins. It is kept unless it holds a key.
 
 CONCURRENCY. The appender is forked and disowned per hook, so two allocations
 for one session can overlap. The counter file is read and rewritten under an

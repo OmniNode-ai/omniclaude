@@ -11,6 +11,11 @@ projection path. This gate reads the two registries the emit drainer publishes f
 than ``None``/``passthrough`` on any capture route. It parses source text only, so it
 needs no package import.
 
+The decision of 2026-12-31 changes that ruling for keys and passwords only
+(OMN-19551): they are masked on the machine, before the local queue. So the gate also reads
+``append_event``, the one door to that queue, and refuses it when the mask is missing, comes
+after a queue write, or is joined by any other cut, hash or redaction.
+
 Exit 0 when clean, 1 with one line per offending route.
 """
 
@@ -25,6 +30,11 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PY_REGISTRY = "src/omniclaude/hooks/event_registry.py"
 YAML_REGISTRY = "plugins/onex/lib/event_registry/omniclaude.yaml"
+APPENDER = "plugins/onex/hooks/lib/hook_emit_append.py"
+MASK = "mask_secret_values"
+_QUEUE_WRITES = frozenset({"journal.append", "journal.defer"})
+#: Parts of a call name that say the content is changed in some other way.
+_OTHER_CHANGES = ("redact", "scrub", "sanitiz", "mask", "hash", "sha", "md5", "truncat")
 
 CAPTURE_EVENT_TYPES = (
     "content.captured",
@@ -90,6 +100,51 @@ def check_yaml_source(text: str) -> tuple[list[str], int]:
     return violations, inspected
 
 
+def check_append_source(source: str) -> tuple[list[str], int]:
+    """Return (violations, queue writes inspected) for the appender's text."""
+    append = next(
+        (
+            node
+            for node in ast.parse(source).body
+            if isinstance(node, ast.FunctionDef) and node.name == "append_event"
+        ),
+        None,
+    )
+    if append is None:
+        return [f"{APPENDER}: append_event is missing"], 0
+    calls = [node for node in ast.walk(append) if isinstance(node, ast.Call)]
+    writes = [c for c in calls if ast.unparse(c.func) in _QUEUE_WRITES]
+    # The mask counts only as a top-level statement that sets the payload: one inside
+    # a condition could be skipped.
+    masks = [
+        stmt.lineno
+        for stmt in append.body
+        if isinstance(stmt, ast.Assign)
+        and ast.unparse(stmt.targets[0]) == "payload"
+        and any(
+            isinstance(c, ast.Call) and ast.unparse(c.func) == MASK
+            for c in ast.walk(stmt.value)
+        )
+    ]
+    violations: list[str] = []
+    if len(masks) != 1 or any(w.lineno < masks[0] for w in writes):
+        violations.append(
+            f"{APPENDER}: append_event does not mask keys and passwords ({MASK}) before the queue"
+        )
+    for call in calls:
+        name = ast.unparse(call.func)
+        if name != MASK and any(part in name.lower() for part in _OTHER_CHANGES):
+            violations.append(
+                f"{APPENDER}: append_event changes the content with {name}"
+            )
+    violations.extend(
+        f"{APPENDER}: append_event cuts the content ({ast.unparse(node)})"
+        for node in ast.walk(append)
+        if isinstance(node, ast.Slice)
+    )
+    return violations, len(writes)
+
+
 def check(root: Path) -> tuple[list[str], int]:
     py_v, py_n = check_python_source((root / PY_REGISTRY).read_text(encoding="utf-8"))
     yml_v, yml_n = check_yaml_source((root / YAML_REGISTRY).read_text(encoding="utf-8"))
@@ -98,6 +153,13 @@ def check(root: Path) -> tuple[list[str], int]:
 
 def main() -> int:
     violations, inspected = check(REPO_ROOT)
+    appender = (REPO_ROOT / APPENDER).read_text(encoding="utf-8")
+    append_violations, writes = check_append_source(appender)
+    violations += append_violations
+    if writes != len(_QUEUE_WRITES):
+        violations.append(
+            f"inspected {writes} queue writes, expected {len(_QUEUE_WRITES)}"
+        )
     if inspected != EXPECTED_ROUTES:
         violations.append(
             f"inspected {inspected} capture routes, expected {EXPECTED_ROUTES}"

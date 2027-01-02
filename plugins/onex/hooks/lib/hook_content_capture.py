@@ -7,7 +7,7 @@
 OMN-19551, the hook half of OMN-19550. Operator ruling 2026-09-25 (ledger
 RULING row 2026-09-25T11:23:30Z): full content is captured through hooks, not
 an API proxy, local-first. OMN-19513 (operator RULING 2026-10-15T04:24:42Z):
-the content is captured raw, with no redaction and no hashing.
+the content is captured raw but for masked keys and passwords; nothing is hashed.
 
 What this does, per hook call
 -----------------------------
@@ -42,10 +42,10 @@ journalled once per session; a first Stop looks back at most
 ``OPERATOR_LOOKBACK_SECONDS``. A message typed while a turn was running never
 fires UserPromptSubmit and is recorded here too.
 
-Each item is captured raw and split only by the content topic's size bound
+Each item is captured in full and split only by the content topic's size bound
 (``content_policy`` in the capture contract: the broker's message cap); every
-chunk is journalled as one ``content.captured`` record. Nothing is scrubbed,
-hashed in place or swapped for a secret-store reference.
+chunk is one ``content.captured`` record. Nothing but keys and passwords is masked,
+before the split (:func:`raw_chunks`).
 
 It runs AFTER the bus mirror's own metadata append, in the same backgrounded
 subshell, so a content record reads the turn that append just stamped: the
@@ -667,14 +667,14 @@ _SRC = {
 def raw_chunks(
     resolver: ModuleType, record: dict[str, Any], *, topic: str
 ) -> list[dict[str, Any]]:
-    """Split one content item into records, its content exactly as captured.
+    """Mask one content item, then split it into records.
 
-    OMN-19513 (operator RULING 2026-10-15T04:24:42Z): nothing is scrubbed,
-    hashed in place or swapped for a secret-store reference. The split is the
-    topic's size bound only (``content_policy``: the broker's message cap), and
-    ``content_sha256`` is the content address of the published chunks, beside
-    the raw text and never in place of it.
+    Only keys and passwords are masked (OMN-19513, OMN-19551), in the whole record, so
+    that none survives across a chunk border. The split is the topic's size bound only
+    (``content_policy``: the broker's message cap), and ``content_sha256`` is the content
+    address of the published chunks, beside the text and never in place of it.
     """
+    record = appender.mask_secret_values(record)
     content = record.get("content")
     text = content if isinstance(content, str) else _as_text(content)
     plan = resolver.plan_content_chunks(text, topic)
@@ -798,6 +798,8 @@ def capture(
             transcript_path=transcript_path,
             session_id=session,
             journal_dir=str(journal_dir),
+            # Masked whole before the cut, and before the seal (OMN-19551).
+            masked_fields=frozenset({"content", "payload_encryption"}),
         )
     if operator_ids:
         record_operator_marker(turn_dir, session, operator_ids)
@@ -809,6 +811,11 @@ def _loads_or_none(raw: str) -> Any:
         return json.loads(raw)
     except ValueError:
         return None
+
+
+def journal_dir_for(option: str | None) -> Path:
+    """The journal a producer writes: its ``--journal-dir``, else the default."""
+    return Path(option) if option else journal.default_journal_dir()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -837,11 +844,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             parsed = json.loads(raw) if raw.strip() else {}
             hook_input = parsed if isinstance(parsed, dict) else {}
-        journal_dir = (
-            Path(args.journal_dir)
-            if args.journal_dir
-            else journal.default_journal_dir()
-        )
+        journal_dir = journal_dir_for(args.journal_dir)
         count = capture(
             hook_input,
             kind=args.kind,

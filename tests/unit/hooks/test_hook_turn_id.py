@@ -17,8 +17,8 @@ What each test pins
 * AC1 -- a prompt-submitted record opens a new turn for its session, and the
   tool-executed records after it carry that turn; turns differ across prompts
   and across sessions, and concurrent prompts never allocate the same turn.
-* AC2 -- a host-supplied turn id (Codex) is kept verbatim, and the two session
-  lifecycle events keep a null turn id, as the envelope contract says.
+* AC2 -- a host-supplied turn id (Codex) is kept unless it holds a key, and the
+  two session lifecycle events keep a null turn id, as the envelope contract says.
 """
 
 from __future__ import annotations

@@ -688,8 +688,8 @@ EVENT_REGISTRY: dict[str, EventRegistration] = {
     # session content -- the complete prompt, tool input, tool result and
     # assistant reply -- one item or one chunk per record. OMN-24302, operator
     # RULING 2026-12-06T22:19:23Z: team hook capture stores the full payload of
-    # every hook event, with no redaction step, so this route is passthrough
-    # (no transform). Access control is on the store, not in the record.
+    # every hook event, with no redaction step here, so this route is passthrough
+    # (no transform); keys and passwords are masked before the queue (OMN-19551). Access control is on the store, not in the record.
     "content.captured": EventRegistration(
         event_type="content.captured",
         fan_out=[

@@ -12,8 +12,6 @@ failure exits 1, which ``hook_emit_bounded.py`` turns into a block (OMN-20110).
 from __future__ import annotations
 
 import argparse
-import importlib.machinery
-import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -26,6 +24,18 @@ import hook_emit_journal as journal  # noqa: E402
 import hook_lane_attribution as lane_attribution  # noqa: E402
 import hook_turn_id  # noqa: E402
 
+
+def mask_secret_values(value: Any) -> Any:
+    """Mask keys and passwords, for every producer and last here (OMN-19551)."""
+    # Imported in the call: without the data file the producer's own boundary says so
+    # in one line, and nothing is queued.
+    from secret_redactor import mask_secret_values as mask
+
+    return mask(value)
+
+
+lane_attribution.mask_name = mask_secret_values
+
 # OMN-17427: the stdlib handler that owns developer-principal admission. A
 # missing file (a plugin tree without src/) falls back to the installed package.
 _HANDLER = "handlers/handler_hook_local_bus_publish.py"
@@ -33,19 +43,9 @@ _BUS_HANDLER = Path(__file__).resolve().parents[4] / "src/omniclaude" / _HANDLER
 
 
 def _load_bus_handler() -> Any:
-    source: Path | None = _BUS_HANDLER
-    if not _BUS_HANDLER.is_file():
-        # Plugin caches carry no src tree. Locate the installed package without
-        # executing its expensive __init__; the verified plugin venv owns it.
-        package = importlib.machinery.PathFinder.find_spec("omniclaude")
-        roots = (package.submodule_search_locations if package else None) or []
-        source = next((p for r in roots if (p := Path(r) / _HANDLER).is_file()), None)
-    spec = source and importlib.util.spec_from_file_location("hook_local_bus", source)
-    if not spec or spec.loader is None:
-        return None
-    bus = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bus)
-    return bus
+    from secret_redactor import load_handler
+
+    return load_handler(_BUS_HANDLER, _HANDLER, "hook_local_bus")
 
 
 def developer_event_suppressed(event_type: str) -> bool:
@@ -95,11 +95,15 @@ def append_event(
     session_id: str | None,
     journal_dir: str | None,
     drainer_status: str | None = None,
+    masked_fields: frozenset[str] = frozenset(),
 ) -> str | None:
     """Admit, stamp and journal one event, returning its turn id.
 
     Unknown work-ledger types are deferred beside the journal until the drainer
     lists them as publishable. A journal failure propagates to main's error path.
+
+    ``masked_fields`` were masked whole by the caller before it cut or sealed them;
+    masking a piece would break their sha256 or seal (OMN-19551).
     """
     # OMN-17427: drop the complete class before turn allocation, transport or
     # journal. Filtering a fan-out topic downstream would leave its evt half and
@@ -122,7 +126,8 @@ def append_event(
     # reason lane attribution is: a caller-supplied key is never trusted.
     # The registration that the host resolved is the authority.
     payload["actor"] = hook_actor.resolve_actor(actor)
-    # OMN-19517: a host-supplied turn id (Codex) is kept verbatim. Claude
+    # OMN-19517: a host-supplied turn id (Codex) is kept, unless it holds a key
+    # (the mask below), and then only the key in it is replaced. Claude
     # Code sends none, and a null here reached the bus as sha256("null"),
     # one digest shared by every session, so the appender mints a turn per
     # session prompt instead. Session start and end stay null.
@@ -135,9 +140,15 @@ def append_event(
         session_id=session_id or _str_or_none(payload.get("session_id")),
         host_turn_id=host_turn_id,
     )
-    payload["turn_id"] = turn_id
+    # The ids are free text of the host, so they pass the mask too (OMN-19551).
+    payload["turn_id"] = turn_id = _str_or_none(mask_secret_values(turn_id))
+    # OMN-19551: the last gate before the queue, and so before the cloud queue, a
+    # hard link of it. A fault in the mask raises and the event is not queued.
+    kept = {k: v for k, v in payload.items() if k in masked_fields}
+    rest = {k: v for k, v in payload.items() if k not in masked_fields}
+    payload = {**mask_secret_values(rest), **kept}
     event = {"event_type": event_type, "payload": payload}
-    event["correlation_id"] = correlation_id
+    event["correlation_id"] = mask_secret_values(correlation_id)
     if _deferred_by_status(event_type, drainer_status):
         journal.defer(target, **event)
     else:
@@ -166,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "The host's per-turn identifier, when it supplies one. Codex does "
-            "and it is kept verbatim. Claude Code's hook input carries none, "
+            "and it is kept unless it holds a key. Claude Code's input carries none, "
             "so the appender mints one per session prompt (OMN-19517, "
             "hook_turn_id); session start and end records carry null."
         ),

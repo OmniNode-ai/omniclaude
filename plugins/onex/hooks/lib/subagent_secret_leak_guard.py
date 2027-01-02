@@ -64,7 +64,17 @@ from enum import StrEnum
 from typing import Any
 
 from extract_last_assistant_message_utils import _extract_last_assistant_message
-from secret_redactor import SECRET_PATTERNS, redact_secrets_with_count
+
+#: Why the mask cannot be loaded, if it cannot (OMN-19551).
+_NOT_LOADED = ""
+try:
+    from secret_redactor import (
+        PATTERN_IDS,
+        SECRET_PATTERNS,
+        redact_secrets_with_count,
+    )
+except ImportError as exc:
+    _NOT_LOADED = str(exc)
 
 
 class EnumSecretGuardVerdict(StrEnum):
@@ -117,30 +127,16 @@ def scan_stop_event(stop_event: dict[str, Any]) -> ModelSecretGuardResult:
         )
 
     try:
+        if _NOT_LOADED:
+            raise ImportError(_NOT_LOADED)
         result = redact_secrets_with_count(message)
         # IDs describe rules, never captured labels or values. Scan the original
         # message for line positions: prior replacements can change offsets.
-        pattern_ids = (
-            "openai-key",
-            "aws-access-key",
-            "github-pat",
-            "github-oauth",
-            "slack-token",
-            "stripe-key",
-            "google-api-key",
-            "jwt",
-            "private-key",
-            "bearer-token",
-            "url-password",
-            "labelled-secret",
-            "secret-key-name",
-            "prose-credential",
-        )
         locations = tuple(
             dict.fromkeys(
                 f"pattern={pattern_id} line={message.count(chr(10), 0, match.start()) + 1}"
                 for pattern_id, (pattern, _) in zip(
-                    pattern_ids, SECRET_PATTERNS, strict=True
+                    PATTERN_IDS, SECRET_PATTERNS, strict=True
                 )
                 for match in pattern.finditer(message)
             )
@@ -193,7 +189,12 @@ def _hook_output(result: ModelSecretGuardResult) -> dict[str, Any]:
             "decision": result.verdict.value,
         }
     }
-    if result.verdict is EnumSecretGuardVerdict.BLOCK:
+    if result.reason == "scan_error_fail_safe" and _NOT_LOADED:
+        envelope["hookSpecificOutput"]["additionalContext"] = (
+            "SubagentStop secret-leak guard: the final message cannot be scanned and "
+            f"is blocked. Cause: {_NOT_LOADED}. Repair: install the plugin again."
+        )
+    elif result.verdict is EnumSecretGuardVerdict.BLOCK:
         envelope["hookSpecificOutput"]["additionalContext"] = (
             f"SubagentStop secret-leak guard: {'; '.join(result.locations[:8])} "
             f"{result.reason} (matches={result.redacted_count}). "

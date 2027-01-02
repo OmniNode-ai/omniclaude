@@ -27,7 +27,8 @@
 # way the SubagentStop guard does — the fail-safe logic instead lives
 # inside the Python guard itself (any scan-time exception AFTER text was
 # extracted routes to a withheld-placeholder replacement, never raw
-# passthrough). A missing/broken interpreter here is caught by common.sh's
+# passthrough). If the guard does not run at all, this script writes the same
+# placeholder (OMN-19551). A missing/broken interpreter here is caught by common.sh's
 # hard-fail (see below) before this script can silently no-op.
 #
 # Refs: OMN-16277.
@@ -70,13 +71,9 @@ HOOKS_LIB="${HOOKS_DIR}/lib"
 # OFF for you"). Only the lite-mode short-circuit above applies.
 source "${HOOKS_DIR}/scripts/common.sh"
 
-GUARD="${HOOKS_LIB}/post_tool_use_secret_redact_guard.py"
-if [[ ! -f "$GUARD" ]]; then
-    # Passthrough: emit nothing. No text was ever extracted (the guard
-    # module itself is missing), so this is the "nothing to scan" branch,
-    # not a scan-time failure.
-    exit 0
-fi
+# Called by name: an empty or cut-off file has no main, so it fails like a missing one
+# (OMN-19551). The library takes the place of the working directory in the search path.
+GUARD='import sys; sys.path[0] = sys.argv[1]; import post_tool_use_secret_redact_guard as guard; sys.exit(guard.main())'
 
 # Read stdin once.
 TOOL_INFO=$(cat)
@@ -87,8 +84,12 @@ if [[ "$TOOL_NAME" != "Bash" ]]; then
     exit 0
 fi
 
-RESULT=$(printf '%s' "$TOOL_INFO" | "$PYTHON_CMD" "$GUARD" 2>>"${LOG_FILE:-/dev/null}") || {
-    exit 0
+RESULT=$(printf '%s' "$TOOL_INFO" | "$PYTHON_CMD" -c "$GUARD" "$HOOKS_LIB" 2>>"${LOG_FILE:-/dev/null}") || {
+    # The guard is missing or broken, or an import of it failed: nothing was scanned.
+    RESULT=$(printf '%s' "$TOOL_INFO" | jq -c --arg said "[REDACTED: secret-scan error, output withheld. Cause: the guard did not run. Repair: install the plugin again]" '
+        def withhold: if map(. // "" | tostring) | add == "" then "" else $said end;
+        (.tool_response | if type == "object" then . else {stdout: .} end) as $r
+        | {hookSpecificOutput: {hookEventName: "PostToolUse", updatedToolOutput: {stdout: ([$r.stdout, $r.output] | withhold), stderr: ([$r.stderr] | withhold), interrupted: ($r.interrupted == true), isImage: ($r.isImage == true)}}}')
 }
 
 if [[ -n "$RESULT" ]]; then

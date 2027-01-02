@@ -62,7 +62,7 @@ import importlib
 import json
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 __all__ = [
@@ -125,6 +125,10 @@ CLAUDE_PROJECTS_ENV = "CLAUDE_PROJECTS_DIR"
 
 #: Set by the emitter: where the capture remembers a Workflow agent's run.
 sidecar_index_dir: Path | None = None
+
+#: Set by the emitter: masks a key in an agent's name before the name is cut
+#: (OMN-19551). Not imported here: this file is also installed on its own.
+mask_name: Callable[[str], str] = str
 
 #: Longest lane name carried onto an event, matching the close-time guard.
 _LANE_NAME_CHARS = 120
@@ -256,6 +260,28 @@ def _sidecar_candidates(
         yield from found
 
 
+def _sidecars(
+    transcript_path: str | Path | None, session_id: str | None, agent_id: str | None
+) -> Iterator[tuple[Path, dict[str, object]]]:
+    """Every readable sidecar of *agent_id* and its place, Workflow ones included."""
+    if not agent_id:
+        return
+    # The id is interpolated into a filename. A value carrying separators would
+    # read a file outside the directory this lookup is scoped to, so it is
+    # refused rather than sanitised -- a legitimate harness agent id has none.
+    if "/" in agent_id or "\\" in agent_id or agent_id in (".", ".."):
+        return
+    for candidate in _sidecar_candidates(
+        transcript_path, session_id, agent_id, include_workflows=True
+    ):
+        try:
+            payload = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, ValueError):
+            continue
+        if isinstance(payload, dict):
+            yield candidate, payload
+
+
 def sidecar_lane_name(
     transcript_path: str | Path | None,
     session_id: str | None,
@@ -272,27 +298,12 @@ def sidecar_lane_name(
     ``description`` are a type and a label, so only its ``name`` counts.
     Never raises.
     """
-    if not agent_id:
-        return ""
-    # The id is interpolated into a filename. A value carrying separators would
-    # read a file outside the directory this lookup is scoped to, so it is
-    # refused rather than sanitised -- a legitimate harness agent id has none.
-    if "/" in agent_id or "\\" in agent_id or agent_id in (".", ".."):
-        return ""
-    for candidate in _sidecar_candidates(
-        transcript_path, session_id, agent_id, include_workflows=True
-    ):
+    for candidate, payload in _sidecars(transcript_path, session_id, agent_id):
         workflow = candidate.parent.parent.name == "workflows"
-        try:
-            payload = json.loads(candidate.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError, ValueError):
-            continue
-        if not isinstance(payload, dict):
-            continue
         for key in ("name",) if workflow else keys:
             value = payload.get(key)
             if isinstance(value, str) and value.strip():
-                return value.strip()[:_LANE_NAME_CHARS]
+                return mask_name(value.strip())[:_LANE_NAME_CHARS]
     return ""
 
 
@@ -309,20 +320,8 @@ def read_sidecar(
     pinned to the close-time guard. ``None`` -- never a guess -- when there is
     no agent id or no sidecar. Never raises.
     """
-    if not agent_id:
-        return None
-    if "/" in agent_id or "\\" in agent_id or agent_id in (".", ".."):
-        return None
-    for candidate in _sidecar_candidates(
-        transcript_path, session_id, agent_id, include_workflows=True
-    ):
-        try:
-            payload = json.loads(candidate.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError, ValueError):
-            continue
-        if isinstance(payload, dict):
-            return payload
-    return None
+    found = _sidecars(transcript_path, session_id, agent_id)
+    return next((payload for _, payload in found), None)
 
 
 #: The longest first transcript line :func:`read_agent_first_message` reads. A

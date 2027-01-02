@@ -96,16 +96,26 @@ content_reference:
   fields: [field, value, length, content_record_id]
   event_rule: >
     The envelope content_refs tuple lists each content reference used by the
-    typed payload exactly once. Each reference carries the field's raw value.
+    typed payload exactly once. Each reference carries the field's raw value,
+    with its keys and passwords masked (mask_rule).
   record_model: ModelHookContentRecord
   content_value_rule: >
     String values remain strings; non-string arbitrary JSON is serialized as
-    canonical JSON. The value is exactly what the harness sent.
+    canonical JSON. The value is exactly what the harness sent, but for the
+    masked keys and passwords (mask_rule).
   raw_rule: >
     OMN-19513, operator RULING 2026-10-15T04:24:42Z: no content field is
     scrubbed or hashed. map_hook_stdin takes no scrubber, the reference and the
     content record carry the raw value, and neither carries a digest or a
-    redaction state.
+    redaction state. Changed for keys and passwords only by mask_rule.
+  mask_rule: >
+    OMN-19551, the decision of 2026-12-31, for keys and passwords only, changing
+    RULINGs 2026-10-15T04:24:42Z and 2026-12-06T22:19:23Z: the producers and the
+    journal appender mask them on the machine, before the event is cut, sealed or
+    queued (mask_secret_values in plugins/onex/hooks/lib/secret_redactor.py, which
+    reads the one pattern list, plugins/onex/hooks/contracts/secret_mask.json).
+    length is the length of the masked value. A fault in the mask, or a mask that
+    cannot be loaded, queues nothing.
 
 # OMN-19513: payload encryption, one setting, off by default. When on, both
 # capture producers read the key from the secret store by key_secret_ref and
@@ -132,7 +142,8 @@ outside_repo_capture:
   host_overlay: ".omninode/hooks/capture.yaml"
 
 # In the coverage table, content_fields name the class each field takes.
-# capture_verbatim means the raw value, unscrubbed (OMN-19513).
+# capture_verbatim means the raw value, unscrubbed (OMN-19513) but for masked
+# keys and passwords (content_reference.mask_rule, OMN-19551).
 coverage:
   - hook: PreToolUse
     registered_today: true
