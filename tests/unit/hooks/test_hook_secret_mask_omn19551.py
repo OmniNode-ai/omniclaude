@@ -1040,6 +1040,7 @@ def test_a_piece_of_a_masked_text_is_not_masked_again(jdir: Path, before: int) -
         "\n-",
         "\n# ",
         "\nkeys/k.pem:12:",
+        "\nkeys/my-k.pem-12-",
         "\n    12\u2192",
     ],
     ids=[
@@ -1054,6 +1055,7 @@ def test_a_piece_of_a_masked_text_is_not_masked_again(jdir: Path, before: int) -
         "diff_removed",
         "comment",
         "search",
+        "search_context",
         "arrow",
     ],
 )
@@ -1173,6 +1175,7 @@ def test_a_private_key_with_a_line_in_each_item_of_a_list_is_masked(
             "12:{}",
             "12-{}",
             "k/x.pem:12:{}",
+            "k/my-x.pem-12-{}",
             "  12\t{}",
             "12\u2192{}",
             " " * 17 + "{}",
@@ -1260,12 +1263,13 @@ def test_a_line_like_a_hash_in_a_whole_private_key_is_masked() -> None:
 
 @pytest.mark.parametrize("footer", [True, False], ids=["whole", "cut_off"])
 @pytest.mark.parametrize("between", ["", "\n", "--\n", "+"])
+@pytest.mark.parametrize("kind", ["RSA ", "", "OPENSSH ", "EC ", "ENCRYPTED "])
 @pytest.mark.parametrize("listed", [False, True], ids=["one_text", "list"])
 def test_a_private_key_right_after_a_cut_off_one_is_masked(
-    listed: bool, between: str, footer: bool
+    listed: bool, kind: str, between: str, footer: bool
 ) -> None:
     first = "\n".join(_pem("\n").split("\n")[:3])
-    second = _pem("\n", footer=footer)
+    second = _pem("\n", kind=kind, footer=footer)
     text = f"{first}\n{between}{second}\nthe end"
     value: Any = text.split("\n") if listed else text
     written = json.dumps(secret_redactor.mask_secret_values(value))

@@ -153,6 +153,18 @@ def test_a_short_row_of_one_piece_takes_no_time(unit: str, label: str) -> None:
     assert time.process_time() - start < 0.5
 
 
+@pytest.mark.parametrize("unit", ["1:", "1-", "12:", "1-1:", "'12:12:", "-a:1:", "a-1-"])
+@pytest.mark.parametrize("lines", [0, 1], ids=["header", "header_and_line"])
+def test_a_short_row_of_numbers_after_a_key_header_takes_no_time(
+    lines: int, unit: str
+) -> None:
+    """Two ways to read what stands between key lines double the time with each piece."""
+    head = mask._pem("\n").split("\n")[: lines + 1]
+    start = time.process_time()
+    mask.secret_redactor.redact_secrets("\n".join([*head, (unit * 64)[:64] + "!"]))
+    assert time.process_time() - start < 0.2
+
+
 def test_a_name_with_many_label_words_costs_no_more_than_one() -> None:
     """Each label word of one name must not read the value again."""
 
