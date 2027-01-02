@@ -120,13 +120,16 @@ def _is_random(text: str) -> bool:
     return any(c.isdigit() for c in text) or len(text) >= 12
 
 
-def _each_string(value: Any, change: Any, place: tuple[Any, ...] = ()) -> Any:
-    """``value`` with ``change(place, string)`` in the place of each string in it."""
+def _walk(value: Any, act: Any, far: Any = (0, 0, ""), near: Any = (1, 0, "")) -> Any:
+    """``value`` with ``act((far, near), string)`` in the place of each string in it."""
+    # ``near`` is the place in the innermost list and ``far`` the one in the list around
+    # it: the list's id (0 and 1 are none), the item's index, the steps within the item.
+    # No more than these two, so the work for a string does not grow with its depth.
     if isinstance(value, dict):
-        return {k: _each_string(v, change, (*place, k)) for k, v in value.items()}
+        return {k: _walk(v, act, (*far, k), (*near, k)) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_each_string(v, change, (*place, at)) for at, v in enumerate(value)]
-    return change(place, value) if isinstance(value, str) else value
+        return [_walk(v, act, (*near, n), (id(value), n)) for n, v in enumerate(value)]
+    return act((far, near), value) if isinstance(value, str) else value
 
 
 def _mask_key_lines(value: Any) -> Any:
@@ -134,17 +137,18 @@ def _mask_key_lines(value: Any) -> Any:
     # The lines of a diff (structuredPatch) or of a listing are one string each, or one
     # string in an object or a pair each, so no string holds a whole key.
     texts: dict[tuple[Any, ...], str] = {}
-    _each_string(value, texts.setdefault)
+    # A copy first: a list that is in ``value`` twice would have one id for two places.
+    value = _walk(value, lambda _, text: text)
+    _walk(value, texts.setdefault)
     # A column holds the strings that stand at the same place in the items of one list.
     columns: dict[Any, list[Any]] = {}
     for place in texts:
-        for at, step in enumerate(place):
-            if isinstance(step, int):
-                columns.setdefault((place[:at], place[at + 1 :]), []).append(place)
+        for items, _, *inside in place:
+            columns.setdefault((items, *inside), []).append(place)
     # What to mask in a string: the part of a key that began before it, and the last one
     # that begins in it. Any other key in it is whole, and the pattern itself masks it.
     parts: dict[tuple[Any, bool], tuple[int, int]] = {}
-    for (_, inside), column in columns.items():
+    for (_, *inside), column in columns.items():
         row = at = 0
         starts = [0, *(at := at + len(texts[place]) + 1 for place in column)]
         joined = "\n".join(texts[place] for place in column)
@@ -162,7 +166,7 @@ def _mask_key_lines(value: Any) -> Any:
     for (place, _), (low, high) in sorted(parts.items(), key=lambda part: part[0][1]):
         if texts[place][low:high]:
             texts[place] = texts[place][:low] + _MARK + texts[place][high:]
-    return _each_string(value, lambda place, _: texts[place])
+    return _walk(value, lambda place, _: texts[place])
 
 
 def _mask_text(text: str) -> str:

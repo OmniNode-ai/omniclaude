@@ -126,7 +126,8 @@ def append_event(
     # reason lane attribution is: a caller-supplied key is never trusted.
     # The registration that the host resolved is the authority.
     payload["actor"] = hook_actor.resolve_actor(actor)
-    # OMN-19517: a host-supplied turn id (Codex) is kept verbatim. Claude
+    # OMN-19517: a host-supplied turn id (Codex) is kept, unless it holds a key
+    # (the mask below), and then only the key in it is replaced. Claude
     # Code sends none, and a null here reached the bus as sha256("null"),
     # one digest shared by every session, so the appender mints a turn per
     # session prompt instead. Session start and end stay null.
@@ -176,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "The host's per-turn identifier, when it supplies one. Codex does "
-            "and it is kept verbatim. Claude Code's hook input carries none, "
+            "and it is kept unless it holds a key. Claude Code's input carries none, "
             "so the appender mints one per session prompt (OMN-19517, "
             "hook_turn_id); session start and end records carry null."
         ),

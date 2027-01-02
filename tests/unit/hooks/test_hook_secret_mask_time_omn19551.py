@@ -9,6 +9,7 @@ its square, and the longest text of a hook is masked within the hook's time budg
 from __future__ import annotations
 
 import time
+import tracemalloc
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -184,14 +185,16 @@ _BODY = "aB3dE5gH7jK9mN1p" * 4
     "lines",
     [
         ["+" + _BODY] * 14,
-        ["--k.pem:12:" + _BODY] * 12,
-        ["+" * 8 + _BODY] * 8,
+        ["--k.pem:12:" + _BODY] * 9,
+        ["+" * 8 + _BODY] * 5,
         [" " * 12] * 6 + ["plain"],
+        [""] * 21 + ["plain words " * 5],
     ],
-    ids=["diff", "search", "signs", "blanks"],
+    ids=["diff", "search", "signs", "blanks", "empty"],
 )
 def test_a_cut_off_private_key_in_objects_never_takes_long(lines: list[str]) -> None:
     """Two ways to read one line double the time with every further line."""
+    # As few lines as show it: a fault fails here within seconds and does not hang.
     rows = [{"line": line} for line in [_HEADER, *lines, "the end"]]
     start = time.process_time()
     mask.secret_redactor.mask_secret_values(rows)
@@ -211,3 +214,26 @@ def test_many_key_headers_in_a_list_cost_no_more_than_their_length(form: str) ->
 
     # Four times the length: four times the time, where the square would be sixteen.
     assert cost(12_000) < 8 * cost(3_000)
+
+
+def test_lists_deep_in_other_lists_cost_no_more_than_their_length() -> None:
+    """Ten times the depth, where its square would be a hundred times the work."""
+
+    def cost(depth: int) -> tuple[float, int]:
+        nested: list[Any] = ["a"] * 2_000
+        for _ in range(depth):
+            nested = [nested]
+        spent = []
+        for _ in range(3):
+            start = time.process_time()
+            mask.secret_redactor.mask_secret_values([_HEADER, nested])
+            spent.append(time.process_time() - start)
+        tracemalloc.start()
+        mask.secret_redactor.mask_secret_values([_HEADER, nested])
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        return min(spent), peak
+
+    (flat_time, flat_peak), (deep_time, deep_peak) = cost(20), cost(200)
+    assert deep_time < 3 * flat_time
+    assert deep_peak < 3 * flat_peak

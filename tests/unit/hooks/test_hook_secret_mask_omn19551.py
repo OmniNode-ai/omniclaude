@@ -1175,6 +1175,8 @@ def test_a_private_key_with_a_line_in_each_item_of_a_list_is_masked(
             "k/x.pem:12:{}",
             "  12\t{}",
             "12\u2192{}",
+            " " * 17 + "{}",
+            "12:" + " " * 9 + "{}",
         ),
     ],
 )
@@ -1204,6 +1206,65 @@ def test_a_private_key_of_short_lines_in_objects_is_masked(size: int) -> None:
     rows = [{"line": part} for part in (head, *parts, foot)]
     masked = secret_redactor.mask_secret_values(rows)
     assert masked == [{"line": MARK}] * len(rows)
+
+
+@pytest.mark.parametrize("form", ["objects", "pairs", "lists_in_objects"])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize("together", [1, 2], ids=["one_line", "two_lines"])
+@pytest.mark.parametrize("footer", [True, False], ids=["whole", "cut_off"])
+def test_lines_that_end_or_begin_with_a_newline_are_masked_as_in_plain_strings(
+    footer: bool, together: int, newline: str, form: str
+) -> None:
+    key = _pem("\n", footer=footer).split("\n")
+    parts = [key[at : at + together] for at in range(0, len(key), together)]
+    for texts in (
+        [newline.join(part) + newline for part in parts],
+        [newline + newline.join(part) for part in parts],
+        [newline.join(part) for part in parts],
+    ):
+        plain = secret_redactor.mask_secret_values([CONTROL, *texts, "the end"])
+        assert plain[0] == CONTROL and plain[-1] == "the end"
+        assert all(MARK in text for text in plain[1:-1])
+        rows = [_ITEMS[form](0, text) for text in [CONTROL, *texts, "the end"]]
+        masked = secret_redactor.mask_secret_values(rows)
+        expected = [_ITEMS[form](0, text) for text in plain]
+        # The carriage return behind the last line may go with that line.
+        written = [json.dumps(v).replace("\\r", "") for v in (masked, expected)]
+        assert written[0] == written[1]
+
+
+_HASH = hashlib.sha256(b"a file").hexdigest()
+_PICTURE = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo" * 2
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        *(_HASH, _HASH[:40], _HASH.upper()),
+        *(f"{start}{_PICTURE}" for start in ("iVBORw0KGgo", "/9j/", "R0lGOD", "UklGR")),
+    ],
+    ids=["sha256", "sha1", "capitals", "png", "jpeg", "gif", "webp"],
+)
+def test_hashes_and_pictures_below_a_key_header_stay(first: str) -> None:
+    header = "-----BEGIN PRIVATE" + " KEY-----"
+    rows = [{"line": line} for line in [header, first, _PICTURE, "the end"]]
+    alone = {"line": secret_redactor.redact_secrets(header)}
+    assert secret_redactor.mask_secret_values(rows) == [alone, *rows[1:]]
+
+
+def test_a_private_key_in_pairs_deep_in_other_lists_is_masked() -> None:
+    rows: Any = [[n, line] for n, line in enumerate(_pem("\n").split("\n"))]
+    left: Any = [[n, MARK] for n in range(len(rows))]
+    for _ in range(30):
+        rows, left = [rows, "x"], [left, "x"]
+    assert secret_redactor.mask_secret_values(rows) == left
+
+
+def test_a_list_that_stands_in_two_places_is_masked_in_each_by_itself() -> None:
+    rows = ["12345678", *_pem("\n", footer=False).split("\n")[:3]]
+    value = {"a": rows, "b": [rows, "x"]}
+    left = ["12345678", *[MARK] * 3]
+    assert secret_redactor.mask_secret_values(value) == {"a": left, "b": [left, "x"]}
 
 
 @pytest.mark.parametrize("after", ["the end", "thanks", "OMN-19551", "", "12345678"])
