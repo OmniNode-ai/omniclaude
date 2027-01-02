@@ -1255,6 +1255,17 @@ def test_hashes_and_pictures_below_a_key_header_stay(first: str) -> None:
     assert secret_redactor.mask_secret_values(rows) == [alone, *rows[1:]]
 
 
+@pytest.mark.parametrize("end", ["-12-", ":12:", "-2027-01-02", ".bak-3-"])
+@pytest.mark.parametrize("number", ["1-", "12:"])
+def test_a_numbered_key_line_with_a_number_at_its_end_is_masked(
+    number: str, end: str
+) -> None:
+    key = _pem("\n", footer=False).split("\n")[:4]
+    text = "\n".join([key[0], *(f"{number}{line}{end}" for line in key[1:])])
+    masked = secret_redactor.redact_secrets(text)
+    assert [line for line in key[1:2] if line in masked] == []
+
+
 def test_a_line_like_a_hash_in_a_whole_private_key_is_masked() -> None:
     header, *body = _pem("\n").split("\n")
     rows = [{"line": line} for line in [header, _HASH, *body]]
