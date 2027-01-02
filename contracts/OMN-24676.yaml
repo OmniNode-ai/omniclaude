@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
+# SPDX-License-Identifier: MIT
+schema_version: "1.0.0"
+ticket_id: OMN-24676
+title: "The omnimarket the plugin pins reads the reset time zone key of a quota rule"
+summary: >-
+  A quota code rule may name the time zone of a reset that states no offset. The rule model forbids unknown
+  keys, so the pinned omnimarket refused the key. The pin moves to a dev tag whose rule model accepts it and
+  refuses an unknown zone, with the floors that build declares.
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers: [AC8]
+requirements:
+  - id: req-omn24676-pinned-reader-knows-the-zone-key
+    statement: "The pinned omnimarket loads a quota rule with the reset time zone key and refuses an unknown zone."
+    acceptance:
+      - id: "AC8"
+        statement: |-
+          AC8: isolated: the omnimarket build that the plugin repository pins loads a quota rule carrying the optional naive reset time zone key and refuses an unknown zone, so the gate that checks the pinned reader lets the key into the delivered rules -- falsifier: uv run pytest tests/hooks/test_pinned_omnimarket_reads_reset_zone.py -q in omniclaude fails at the merge base and passes on the change
+evidence_requirements:
+  - kind: tests
+    description: "The pinned reader test passes on the branch and fails at the merge base."
+    command: uv run pytest tests/hooks/test_pinned_omnimarket_reads_reset_zone.py -q --no-cov
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+  - id: dod-omn24676-pinned-reader-knows-the-zone-key
+    description: >-
+      The locked omnimarket loads a quota code rule that names a reset time zone, refuses an unknown zone for its
+      value and refuses a misspelt key.
+    source: manual
+    execution_scope: hosted_and_local
+    binds_ac: [AC8]
+    checks:
+      - check_type: test_passes
+        check_value: uv run pytest tests/hooks/test_pinned_omnimarket_reads_reset_zone.py -q --no-cov
+        cwd: ${OMNI_HOME}/omniclaude
