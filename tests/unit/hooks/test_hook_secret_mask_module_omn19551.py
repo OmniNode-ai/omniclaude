@@ -2,19 +2,19 @@
 # SPDX-License-Identifier: MIT
 """One data file holds the secret mask, and without it nothing passes (OMN-19551).
 
-The failures these tests catch:
+What these tests guard:
 
-1. the data file is missing, empty or broken, and a hook event is queued all the same, or
-   the log says nothing, or says it with a part of the fault's own text (AC6e);
-2. in the same state, or when another import fails, the guard of the Bash output passes
-   the output on as it is, or the guard of a subagent's last message lets it through, or
-   neither says what is wrong and how to repair it;
-3. the plugin needs a package for the mask: beside an older package, or without any, all
-   Bash output is withheld and every subagent is blocked;
-4. the two copies of the data file, or the two lists made of them, differ, a Python file
-   holds a pattern of its own again, or a rule has another name than the guards print;
-5. the appender hands the raw value on when the mask cannot be imported;
-6. loading the mask on a hook imports the whole package, which costs seconds.
+1. without the data file, or with an empty or broken one, no hook event is queued, and one
+   line of the log says so, with nothing of the fault's own text (AC6e);
+2. in the same state, or when another import fails, the guard of the Bash output withholds
+   the output, the guard of a subagent's last message blocks it, and both say what is
+   wrong and how to repair it. The same holds for a guard file that is not whole;
+3. the plugin needs no package for the mask: beside an older package, and without any,
+   ordinary Bash output passes and a subagent may finish;
+4. the two copies of the data file and the two lists made of them are the same, no Python
+   file holds a pattern of its own, and each rule has the name that the guards print;
+5. the appender hands on no value that it could not mask;
+6. a hook loads the mask without the whole package, which costs seconds.
 
 Every planted value is made up and put together from parts.
 """
@@ -55,12 +55,25 @@ def _with_a_bad_rule(mask: Path) -> None:
     mask.write_text(json.dumps(data), encoding="utf-8")
 
 
+def _with_replacement(text: str | None) -> Callable[[Path], object]:
+    """The last rule puts ``text`` in the place of a secret."""
+
+    def fault(mask: Path) -> None:
+        data = json.loads(mask.read_text(encoding="utf-8"))
+        data["rules"][-1]["replace"] = text
+        mask.write_text(json.dumps(data), encoding="utf-8")
+
+    return fault
+
+
 _FAULTS: dict[str, Callable[[Path], object]] = {
     "missing": Path.unlink,
     "empty": lambda mask: mask.write_text("", encoding="utf-8"),
     "cut_off": lambda mask: mask.write_bytes(mask.read_bytes()[:9000]),
     "no_rules": lambda mask: mask.write_text("{}", encoding="utf-8"),
     "bad_rule": _with_a_bad_rule,
+    "replacement_with_an_unknown_group": _with_replacement("\\9***REDACTED***"),
+    "no_replacement": _with_replacement(None),
 }
 
 
@@ -92,7 +105,7 @@ def _env(tree: Path, tmp_path: Path) -> dict[str, str]:
 
 
 def _run(
-    command: list[str], given: object, env: dict[str, str]
+    command: list[str], given: object, env: dict[str, str], cwd: Path = _REPO
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         command,
@@ -100,7 +113,7 @@ def _run(
         capture_output=True,
         text=True,
         env=env,
-        cwd=_REPO,
+        cwd=cwd,
         timeout=120,
         check=False,
     )
@@ -195,6 +208,57 @@ def test_without_the_mask_the_bash_output_is_withheld(
 
     _FAULTS[fault](tree / _MASK)
     _is_withheld(str(shown()["stdout"]), _CAUSE)
+
+
+def _keep_until(text: str) -> Callable[[Path], object]:
+    """The file ends where ``text`` stood: what is left of it is still valid Python."""
+
+    def fault(guard: Path) -> None:
+        source = guard.read_text(encoding="utf-8")
+        guard.write_text(source[: source.index(text)], encoding="utf-8")
+
+    return fault
+
+
+_GUARD_FAULTS: dict[str, Callable[[Path], object]] = {
+    "missing": Path.unlink,
+    "empty": lambda guard: guard.write_text("", encoding="utf-8"),
+    "blank": lambda guard: guard.write_text("\n\n", encoding="utf-8"),
+    "comments_only": _keep_until('"""PostToolUse'),
+    "cut_off_in_a_function": lambda guard: guard.write_bytes(guard.read_bytes()[:7000]),
+    "cut_off_before_main": _keep_until("def main("),
+}
+
+
+@pytest.mark.parametrize("fault", sorted(_GUARD_FAULTS))
+def test_without_a_whole_guard_the_bash_output_is_withheld(
+    fault: str, tree: Path, tmp_path: Path
+) -> None:
+    _GUARD_FAULTS[fault](tree / _LIB / "post_tool_use_secret_redact_guard.py")
+    response = {"stdout": f"{_CONTROL} {_KEY}", "stderr": ""}
+    call = {"tool_name": "Bash", "tool_input": {}, "tool_response": response}
+    script = str(tree / _SCRIPTS / "post_tool_use_secret_redact_guard.sh")
+    done = _run(["bash", script], call, _env(tree, tmp_path))
+    assert done.returncode == 0, done.stderr
+    output = json.loads(done.stdout)["hookSpecificOutput"]["updatedToolOutput"]
+    _is_withheld(output["stdout"], "the guard did not run")
+
+
+def test_the_bash_guard_loads_nothing_from_the_working_directory(
+    tree: Path, tmp_path: Path
+) -> None:
+    """A project may hold files with the names of Python's own modules."""
+    project = tmp_path / "project"
+    project.mkdir()
+    for name in ("json", "dataclasses", "secret_redactor"):
+        (project / f"{name}.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+    response = {"stdout": f"{_CONTROL} {_KEY}", "stderr": ""}
+    call = {"tool_name": "Bash", "tool_input": {}, "tool_response": response}
+    script = str(tree / _SCRIPTS / "post_tool_use_secret_redact_guard.sh")
+    done = _run(["bash", script], call, _env(tree, tmp_path), cwd=project)
+    output = json.loads(done.stdout)["hookSpecificOutput"]["updatedToolOutput"]
+    assert _CONTROL in output["stdout"]
+    assert _KEY not in output["stdout"]
 
 
 @pytest.mark.parametrize("fault", sorted(_FAULTS))

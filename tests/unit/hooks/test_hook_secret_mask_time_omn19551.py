@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: MIT
 """The mask of hook events stays inside the hook's time (OMN-19551 AC6g).
 
-The failure these tests catch: a long text makes the mask run past the hook's time budget,
-because a pattern costs the square of the text. They stand apart from
-test_hook_secret_mask_omn19551.py because the patterns before the change do not finish
-them, so that file could not be run on the merge base.
+What these tests guard: the time of the mask grows with the length of a text and not with
+its square, and the longest text of a hook is masked within the hook's time budget.
 """
 
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -50,7 +50,7 @@ def _long_texts() -> dict[str, str]:
         "header_then_base64": header + fill("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo"),
         "headers": fill(header + " "),
         "brackets": "[" * _MB,
-        # Each cost the square of its length in the first version.
+        # Rows of one piece that a pattern can start at every place of.
         "backslashes_after_a_label": "password=" + "\\" * _MB,
         "backslashes": "\\" * _MB,
         "labels_with_equals": fill("passphrase="),
@@ -166,3 +166,48 @@ def test_a_name_with_many_label_words_costs_no_more_than_one() -> None:
         return min(spent)
 
     assert cost(11) < 2 * cost(1)
+
+
+#: ``n`` headers of a private key: in strings of their own, in objects, in one string.
+_HEADER = "-----BEGIN PRIVATE" + " KEY-----"
+_HEADERS: dict[str, Callable[[int], list[Any]]] = {
+    "strings": lambda n: [_HEADER] * n,
+    "objects": lambda n: [{"n": at, "line": _HEADER} for at in range(n)],
+    "one_string": lambda n: ["\n".join([_HEADER] * n), "x"],
+}
+
+
+_BODY = "aB3dE5gH7jK9mN1p" * 4
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["+" + _BODY] * 14,
+        ["--k.pem:12:" + _BODY] * 12,
+        ["+" * 8 + _BODY] * 8,
+        [" " * 12] * 6 + ["plain"],
+    ],
+    ids=["diff", "search", "signs", "blanks"],
+)
+def test_a_cut_off_private_key_in_objects_never_takes_long(lines: list[str]) -> None:
+    """Two ways to read one line double the time with every further line."""
+    rows = [{"line": line} for line in [_HEADER, *lines, "the end"]]
+    start = time.process_time()
+    mask.secret_redactor.mask_secret_values(rows)
+    assert time.process_time() - start < 0.1
+
+
+@pytest.mark.parametrize("form", sorted(_HEADERS))
+def test_many_key_headers_in_a_list_cost_no_more_than_their_length(form: str) -> None:
+    def cost(headers: int) -> float:
+        rows = _HEADERS[form](headers)
+        spent = []
+        for _ in range(3):
+            start = time.process_time()
+            mask.secret_redactor.mask_secret_values({"rows": rows})
+            spent.append(time.process_time() - start)
+        return min(spent)
+
+    # Four times the length: four times the time, where the square would be sixteen.
+    assert cost(12_000) < 8 * cost(3_000)

@@ -71,7 +71,9 @@ HOOKS_LIB="${HOOKS_DIR}/lib"
 # OFF for you"). Only the lite-mode short-circuit above applies.
 source "${HOOKS_DIR}/scripts/common.sh"
 
-GUARD="${HOOKS_LIB}/post_tool_use_secret_redact_guard.py"
+# Called by name: an empty or cut-off file has no main, so it fails like a missing one
+# (OMN-19551). The library takes the place of the working directory in the search path.
+GUARD='import sys; sys.path[0] = sys.argv[1]; import post_tool_use_secret_redact_guard as guard; sys.exit(guard.main())'
 
 # Read stdin once.
 TOOL_INFO=$(cat)
@@ -82,8 +84,8 @@ if [[ "$TOOL_NAME" != "Bash" ]]; then
     exit 0
 fi
 
-RESULT=$(printf '%s' "$TOOL_INFO" | "$PYTHON_CMD" "$GUARD" 2>>"${LOG_FILE:-/dev/null}") || {
-    # The guard is missing or an import of it failed: nothing was scanned.
+RESULT=$(printf '%s' "$TOOL_INFO" | "$PYTHON_CMD" -c "$GUARD" "$HOOKS_LIB" 2>>"${LOG_FILE:-/dev/null}") || {
+    # The guard is missing or broken, or an import of it failed: nothing was scanned.
     RESULT=$(printf '%s' "$TOOL_INFO" | jq -c --arg said "[REDACTED: secret-scan error, output withheld. Cause: the guard did not run. Repair: install the plugin again]" '
         def withhold: if map(. // "" | tostring) | add == "" then "" else $said end;
         (.tool_response | if type == "object" then . else {stdout: .} end) as $r

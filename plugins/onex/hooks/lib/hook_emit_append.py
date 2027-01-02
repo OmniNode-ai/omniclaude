@@ -139,14 +139,15 @@ def append_event(
         session_id=session_id or _str_or_none(payload.get("session_id")),
         host_turn_id=host_turn_id,
     )
-    payload["turn_id"] = turn_id
+    # The ids are free text of the host, so they pass the mask too (OMN-19551).
+    payload["turn_id"] = turn_id = _str_or_none(mask_secret_values(turn_id))
     # OMN-19551: the last gate before the queue, and so before the cloud queue, a
     # hard link of it. A fault in the mask raises and the event is not queued.
     kept = {k: v for k, v in payload.items() if k in masked_fields}
     rest = {k: v for k, v in payload.items() if k not in masked_fields}
     payload = {**mask_secret_values(rest), **kept}
     event = {"event_type": event_type, "payload": payload}
-    event["correlation_id"] = correlation_id
+    event["correlation_id"] = mask_secret_values(correlation_id)
     if _deferred_by_status(event_type, drainer_status):
         journal.defer(target, **event)
     else:

@@ -2,30 +2,23 @@
 # SPDX-License-Identifier: MIT
 """Keys and passwords are masked before a hook event is queued (OMN-19551 AC6).
 
-The decision of 2026-12-31, for keys and passwords only, changes rulings
-2026-10-15T04:24:42Z and 2026-12-06T22:19:23Z: everything else stays in full.
+What these tests guard:
 
-The failures these tests catch, each seen on the code before the change:
+1. no key or password of a prompt, a tool input, a tool result or a reply is in the local
+   queue, or through its hard link in the cloud queue (AC6a);
+2. a key across two content chunks is masked, and the chunks add up to their
+   ``content_sha256`` (AC6b);
+3. the whole body of a private key is masked (AC6c), also when each of its lines is a
+   string of its own, as in the ``structuredPatch`` of an Edit or a Write result;
+4. text that holds no key stays byte for byte: a name, a type, a path or a word in code,
+   also behind a label such as ``token`` or ``authorization`` (AC6d);
+5. a fault in the mask queues nothing, and its message names no value (AC6e);
+6. a label is known as people write it in chat, in markdown and in code;
+7. a value is masked whole, and the text behind it stays;
+8. the guard of a subagent's last message blocks each of these forms.
 
-1. a key or password in a prompt, a tool input, a tool result or a reply reaches the
-   local queue, and through its hard link the cloud queue (AC6a);
-2. a key that lies across two content chunks is whole again once they are joined, or
-   the masked chunks no longer add up to their ``content_sha256`` (AC6b);
-3. a private key loses only its header line and its body is queued (AC6c);
-4. the mask rewrites text that holds no key (AC6d);
-5. a fault in the mask lets the event through, or prints the value (AC6e);
-6. a long text makes the mask run past the hook's time budget (AC6g): these tests are in
-   test_hook_secret_mask_time_omn19551.py;
-7. a private key passes because each of its lines is a string of its own, as in the
-   ``structuredPatch`` of an Edit or a Write result;
-8. a name, a type, a path or a word in ordinary code is masked because it stands
-   behind a label such as ``token`` or ``authorization``.
-9. a label as people write it in chat, in markdown or in code is not seen as one: two
-   words, bold, backticks, a sentence, a name in square brackets, a setenv call;
-10. a guard that blocked a labelled secret before the change now lets it pass;
-11. a value is masked only in part, or the text behind it goes with it: the tail of a
-   base64 value in a sentence, a plain word in backticks, the next setting of a
-   connection string.
+The time limit (AC6g) has its own file, test_hook_secret_mask_time_omn19551.py, and the
+forms of each rule have test_hook_secret_mask_rules_omn19551.py.
 
 Every planted value is made up and put together from parts, so no key-shaped literal
 sits in this file.
@@ -42,6 +35,7 @@ import string
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -139,7 +133,7 @@ LABELLED = {
 }
 
 
-#: More labelled forms, each seen to leak in the review of the first version.
+#: Short values, flags, connection strings, signs and blanks inside a value.
 _P2 = "Tr0ub4dor" + "Zebra99"
 _SHORT_PW = "Ab3" + "$xY7"
 _WORDS_PW = "Corr3ct horse " + "battery staple"
@@ -176,7 +170,7 @@ LABELLED |= {
     "authorization_scheme": (f"Authorization: token {_P2}", _P2),
 }
 
-#: Forms the second review found, as people write them in chat, markdown and code.
+#: Labels as people write them in chat, markdown and code.
 _K = _AN[:32]
 LABELLED |= {
     "two_words": (f"api key: {_K}", _K),
@@ -215,7 +209,7 @@ LABELLED |= {
     ),
 }
 
-#: Forms the third review found.
+#: Base64 in a sentence, plain words in backticks, and setenv calls.
 _B64 = "Zr7kTq29mB4x" + "/" + "Lw8pXc4Vn6Bd3" + "+" + "Hs5Jf"
 LABELLED |= {
     "sentence_base64": (f"the secret is {_B64} ok", _B64[14:]),
@@ -240,8 +234,7 @@ LABELLED |= {
     )
 }
 
-#: Forms the fourth review found: a value with a sign inside that ends other values,
-#: late (the rest stayed) and early (the whole value stayed).
+#: A value with a sign inside that ends other values, late and early in it.
 _LATE = "Kd8aPz2qWx"
 _EARLY = "Kd8a"
 _REST = "Vn6Bd3Lw8p"
@@ -832,7 +825,7 @@ def test_a_field_named_in_two_words_is_masked() -> None:
 
 
 _LOWER = "violet" + "harborlantern"
-#: Blocked before the mask patterns grew stricter on ordinary code.
+#: Values of plain words or digits that their exact label makes a secret.
 _BLOCKED = {
     "client_secret_yaml": f"client_secret: {_LOWER}",
     "client_secret_json": f'{{"clientSecret":"{_LOWER}"}}',
@@ -845,7 +838,7 @@ _BLOCKED = {
 
 
 @pytest.mark.parametrize("name", sorted(_BLOCKED))
-def test_the_leak_guard_still_blocks_what_it_blocked(name: str) -> None:
+def test_the_leak_guard_blocks_plain_words_behind_an_exact_label(name: str) -> None:
     event = {"hook_event_name": "SubagentStop"}
     event["last_assistant_message"] = "Report. " + _BLOCKED[name]
     result = subagent_secret_leak_guard.scan_stop_event(event)
@@ -884,6 +877,45 @@ def test_a_payload_given_to_the_append_command_is_masked(jdir: Path) -> None:
     assert CONTROL in found
     assert KEYS["linear"] not in found
     assert KEYS["github_ghs"] not in found
+
+
+def _append(jdir: Path, correlation_id: str | None, turn_id: str | None) -> str | None:
+    return appender.append_event(
+        event_type="prompt.submitted",
+        payload={"note": CONTROL},
+        correlation_id=correlation_id,
+        cwd=None,
+        actor=None,
+        host_turn_id=turn_id,
+        agent_id=None,
+        transcript_path=None,
+        session_id=SESSION,
+        journal_dir=str(jdir),
+    )
+
+
+def test_a_key_in_the_ids_of_an_event_is_masked(jdir: Path) -> None:
+    turn = _append(jdir, f"run {KEYS['linear']}", f"turn {KEYS['github_ghs']}")
+    (entry,) = journal.list_pending(jdir)
+    assert entry.record.correlation_id == f"run lin_{MARK}"
+    assert entry.record.payload["turn_id"] == turn == f"turn ghs_{MARK}"
+    found = _text(jdir.parent)
+    assert CONTROL in found
+    assert KEYS["linear"] not in found
+    assert KEYS["github_ghs"] not in found
+
+
+@pytest.mark.parametrize(
+    "ordinary",
+    [SESSION, "unknown", "run-28817263512", "9f86d081" * 5, f"{SESSION}:turn-3", None],
+)
+def test_the_ordinary_ids_of_an_event_stay(ordinary: str | None, jdir: Path) -> None:
+    turn = _append(jdir, ordinary, ordinary)
+    # Without an id of the host the appender counts the turns of the session itself.
+    expected = ordinary or f"{SESSION}:turn-1"
+    (entry,) = journal.list_pending(jdir)
+    assert entry.record.correlation_id == ordinary
+    assert entry.record.payload["turn_id"] == turn == expected
 
 
 def test_a_payload_is_masked_before_it_is_encrypted(
@@ -1105,6 +1137,135 @@ def test_a_list_keeps_its_length_and_its_other_lines(prefix: str, footer: bool) 
     assert [line for line in _pem_body() if line in json.dumps(masked)] == []
 
 
+#: How one line of a file stands in an item of a list: ``(number, line) -> item``.
+_ITEMS: dict[str, Callable[[int, str], Any]] = {
+    "objects": lambda n, line: {"n": n, "line": line},
+    "objects_with_more_text": lambda n, line: {"type": "add", "line": line, "by": "me"},
+    "pairs": lambda n, line: [n, line],
+    "pairs_of_strings": lambda n, line: [f"L{n}", line],
+    "objects_in_objects": lambda n, line: {"node": {"n": n, "text": {"raw": line}}},
+    "lists_in_objects": lambda n, line: {"content": [{"type": "text", "text": line}]},
+}
+
+
+@pytest.mark.parametrize("form", sorted(_ITEMS))
+@pytest.mark.parametrize("footer", [True, False], ids=["whole", "cut_off"])
+def test_a_private_key_with_a_line_in_each_item_of_a_list_is_masked(
+    form: str, footer: bool
+) -> None:
+    key = _pem("\n", footer=footer).split("\n")
+    lines = [CONTROL, *key, "", "the end"]
+    left = [CONTROL, *[MARK] * len(key), "", "the end"]
+    rows = {"rows": [_ITEMS[form](n, line) for n, line in enumerate(lines)]}
+    masked = {"rows": [_ITEMS[form](n, line) for n, line in enumerate(left)]}
+    assert secret_redactor.mask_secret_values(rows) == masked
+    written = secret_redactor.mask_secret_values({"text": json.dumps(rows)})
+    assert json.loads(written["text"]) == masked
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        *(" {}", "+{}", "-{}", "# {}", "> {}", "  - {}", "{}\r", "{} "),
+        *(
+            '"{}\\\\n"',
+            "'{}',",
+            "12:{}",
+            "12-{}",
+            "k/x.pem:12:{}",
+            "  12\t{}",
+            "12\u2192{}",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "extra", ["", "Proc-Type: 4,x", "DEK-Info: x,1", "Version: x y", "Comment: x"]
+)
+@pytest.mark.parametrize("block", ["", " BLOCK"])
+@pytest.mark.parametrize("footer", [True, False], ids=["whole", "cut_off"])
+def test_what_stands_around_a_line_of_a_private_key_does_not_hide_it(
+    footer: bool, block: str, extra: str, line: str
+) -> None:
+    kind = "PRIVATE" + f" KEY{block}-----"
+    head = [f"-----BEGIN {kind}", *([extra, ""] if extra else []), *_pem_body()]
+    key = head + [f"-----END {kind}"] * footer
+    rows = [{"line": line.replace("{}", part)} for part in [CONTROL, *key, CONTROL]]
+    masked = [row["line"] for row in secret_redactor.mask_secret_values(rows)]
+    assert all(MARK in text for text in masked[1:-1] if text.strip(" +-#>\r"))
+    assert [part for part in _pem_body() if part in "".join(masked)] == []
+    assert masked[0] == rows[0]["line"] and masked[-1] == rows[-1]["line"]
+
+
+@pytest.mark.parametrize("size", [16, 30, 39])
+def test_a_private_key_of_short_lines_in_objects_is_masked(size: int) -> None:
+    head, *body, foot = _pem("\n").split("\n")
+    text = "".join(body)
+    parts = [text[at : at + size] for at in range(0, len(text), size)]
+    rows = [{"line": part} for part in (head, *parts, foot)]
+    masked = secret_redactor.mask_secret_values(rows)
+    assert masked == [{"line": MARK}] * len(rows)
+
+
+@pytest.mark.parametrize("after", ["the end", "thanks", "OMN-19551", "", "12345678"])
+@pytest.mark.parametrize("footer", [True, False], ids=["whole", "cut_off"])
+def test_a_private_key_within_one_text_leaves_the_next_text(
+    footer: bool, after: str
+) -> None:
+    whole = _pem("\n")
+    key = whole if footer else whole[: whole.index(_pem_body()[-1]) - 1]
+    alone = secret_redactor.redact_secrets(key)
+    rows = [{"text": text} for text in (key, after, key, key, after)]
+    masked = secret_redactor.mask_secret_values(rows)
+    assert [row["text"] for row in masked] == [alone, after, alone, alone, after]
+
+
+@pytest.mark.parametrize("last", [[], ["Kd8a" + "Pz2qWx"], ["Kd8="]])
+@pytest.mark.parametrize("lines", [1, 24])
+def test_a_cut_off_private_key_in_objects_is_masked_to_the_end(
+    lines: int, last: list[str]
+) -> None:
+    head = "-----BEGIN PRIVATE" + " KEY-----"
+    rows = [{"line": part} for part in [head, *_pem_body()[:lines], *last]]
+    masked = secret_redactor.mask_secret_values(rows)
+    assert masked == [{"line": MARK}] * len(rows)
+
+
+def test_a_private_key_in_tuples_is_masked() -> None:
+    rows = tuple(enumerate(_pem("\n").split("\n")))
+    masked = secret_redactor.mask_secret_values(rows)
+    assert masked == [[n, MARK] for n in range(len(rows))]
+
+
+def test_a_list_within_a_list_is_masked_for_its_own_key_too() -> None:
+    """The third items are the start and a line of two keys, and each list holds one."""
+    key = _pem("\n", footer=False).split("\n")
+    masked = secret_redactor.mask_secret_values([["a", "a", *key], ["a", *key]])
+    assert masked == [["a", "a", *[MARK] * len(key)], ["a", *[MARK] * len(key)]]
+
+
+def test_a_string_that_ends_one_key_and_starts_the_next_is_masked_twice() -> None:
+    lines = _pem("\n").split("\n")
+    half = len(lines) // 2
+    between = "\n".join([*lines[half:], "between", *lines[:half]])
+    given = ["\n".join(lines[:half]), between, "\n".join(lines[half:])]
+    masked = secret_redactor.mask_secret_values(given)
+    assert masked == [MARK, f"{MARK}\nbetween\n{MARK}", MARK]
+
+
+def test_key_headers_in_the_texts_of_a_list_do_not_join_them() -> None:
+    """Only a key that runs over several items makes them one text."""
+    header = "-----BEGIN PRIVATE" + " KEY-----"
+    texts = [
+        f"A key file starts with {header} and",
+        "then its lines.",
+        f"See {header}.",
+    ]
+    masked = secret_redactor.mask_secret_values([{"text": text} for text in texts])
+    alone = [secret_redactor.redact_secrets(text) for text in texts]
+    assert masked == [{"text": text} for text in alone]
+    assert "and" in alone[0] and alone[1] == texts[1]
+
+
 def test_a_private_key_header_alone_does_not_eat_the_document(jdir: Path) -> None:
     label = "PRIVATE" + " KEY"
     text = (
@@ -1140,8 +1301,7 @@ _ORDINARY = {
 }
 
 
-#: Code and prose behind a token, auth or credential label, each changed by the first
-#: version: none of it is a key.
+#: Code and prose behind a token, auth or credential label: none of it is a key.
 _ORDINARY |= {
     "code_count": "self._token_count = context_size_bytes\nn = usage.token_total",
     "code_budget": "max_token_budget: int = DEFAULT_TOKEN_BUDGET",
@@ -1177,7 +1337,7 @@ _ORDINARY["camel_names"] = (
     "the token is AwsKeyStore; auth = ***REDACTED*** token: /Opt/Ab/Cd/README\n"
 )
 
-#: Beside the forms of the second review: the same shapes with no key in them.
+#: The labels of chat, markdown and code with no key behind them.
 _ORDINARY |= {
     "sentence": "the password is required! The password is SecretStr, the password is "
     "OMN-19551; the password is in step2. The token is omninode-dev-2 (the secret is not).",
