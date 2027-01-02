@@ -4,9 +4,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -83,11 +87,46 @@ def _place(
     return path, done
 
 
+class _StubHandler(BaseHTTPRequestHandler):
+    """A local model server that lists one model; the pinned router asks it."""
+
+    def _send_json(self, status: int, payload: dict[str, object]) -> None:
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if self.path.split("?", 1)[0] == "/v1/models":
+            self._send_json(200, {"data": [{"id": "onboarding-stub"}]})
+        else:
+            self._send_json(404, {})
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+@pytest.fixture
+def stub_local_server_port() -> Iterator[int]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _StubHandler)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 @pytest.mark.parametrize("task", ["document", "summarization", "code_generation"])
 def test_registered_local_url_is_on_the_unpinned_ladder(
-    tmp_path: Path, task: str
+    tmp_path: Path, task: str, stub_local_server_port: int
 ) -> None:
-    path, done = _place(tmp_path)
+    path, done = _place(tmp_path, OVERLAY.replace("18973", str(stub_local_server_port)))
     assert done.returncode == 0, done.stderr
     # The packaged ladder names its local rung only when an overlay root declares
     # that backend's input ceilings (OMN-23631), so the probe mounts one.

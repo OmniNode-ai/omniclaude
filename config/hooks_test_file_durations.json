@@ -144,6 +144,7 @@
   "tests/hooks/test_pattern_sync.py": 0.08,
   "tests/hooks/test_permission_denied_logger.py": 0.22,
   "tests/hooks/test_phase_instrumentation.py": 0.7,
+  "tests/hooks/test_pinned_omnimarket_reads_reset_zone.py": 0.26,
   "tests/hooks/test_plugin_deploy_readback.py": 1.97,
   "tests/hooks/test_post_tool_use_agent_result_verifier_sh.py": 0.24,
   "tests/hooks/test_post_tool_use_aislop_gate.py": 0.05,
