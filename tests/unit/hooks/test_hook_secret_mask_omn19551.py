@@ -1252,6 +1252,27 @@ def test_hashes_and_pictures_below_a_key_header_stay(first: str) -> None:
     assert secret_redactor.mask_secret_values(rows) == [alone, *rows[1:]]
 
 
+def test_a_line_like_a_hash_in_a_whole_private_key_is_masked() -> None:
+    header, *body = _pem("\n").split("\n")
+    rows = [{"line": line} for line in [header, _HASH, *body]]
+    assert secret_redactor.mask_secret_values(rows) == [{"line": MARK}] * len(rows)
+
+
+@pytest.mark.parametrize("footer", [True, False], ids=["whole", "cut_off"])
+@pytest.mark.parametrize("between", ["", "\n", "--\n", "+"])
+@pytest.mark.parametrize("listed", [False, True], ids=["one_text", "list"])
+def test_a_private_key_right_after_a_cut_off_one_is_masked(
+    listed: bool, between: str, footer: bool
+) -> None:
+    first = "\n".join(_pem("\n").split("\n")[:3])
+    second = _pem("\n", footer=footer)
+    text = f"{first}\n{between}{second}\nthe end"
+    value: Any = text.split("\n") if listed else text
+    written = json.dumps(secret_redactor.mask_secret_values(value))
+    left = [n for n, line in enumerate(second.split("\n")) if line in written]
+    assert left == [] and "the end" in written
+
+
 def test_a_private_key_in_pairs_deep_in_other_lists_is_masked() -> None:
     rows: Any = [[n, line] for n, line in enumerate(_pem("\n").split("\n"))]
     left: Any = [[n, MARK] for n in range(len(rows))]
