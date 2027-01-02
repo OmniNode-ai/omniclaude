@@ -153,7 +153,9 @@ def test_a_short_row_of_one_piece_takes_no_time(unit: str, label: str) -> None:
     assert time.process_time() - start < 0.5
 
 
-@pytest.mark.parametrize("unit", ["1:", "1-", "12:", "1-1:", "'12:12:", "-a:1:", "a-1-"])
+@pytest.mark.parametrize(
+    "unit", ["1:", "1-", "12:", "1-1:", "'12:12:", "-a:1:", "a-1-"]
+)
 @pytest.mark.parametrize("lines", [0, 1], ids=["header", "header_and_line"])
 def test_a_short_row_of_numbers_after_a_key_header_takes_no_time(
     lines: int, unit: str
